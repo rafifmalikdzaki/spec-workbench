@@ -12,7 +12,7 @@ export const EXPORT_PATH = 'docs/design/pipeline.mmd'
 // The graph mounts at every width; jsdom measures nothing, so the first guess is
 // a desktop panel rather than zero.
 const FALLBACK_WIDTH = 1104
-const MIN_PANEL_WIDTH = 320
+const MIN_PANEL_WIDTH = 200
 // A node is its name plus 32px. The "Review needed" badge is 93px wide, so a box
 // under 120px + 95px cannot hold both the shortest title and the badge.
 const BADGE_MIN_WIDTH = 215
