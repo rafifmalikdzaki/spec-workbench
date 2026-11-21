@@ -183,6 +183,17 @@ const kinds = (manifest?: Manifest) => [...new Set(Object.values(manifest?.diagr
 
 function matches(text: string, query: string) { return text.toLowerCase().includes(query) }
 
+// One select, one option list: the trigger label and the menu are written from
+// the same array, so the two cannot drift apart.
+function Filter({ label, value, options, onChange }: {
+  label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void
+}) {
+  return <Select value={value} items={options} onValueChange={next => { if (next) onChange(next) }}>
+    <SelectTrigger aria-label={label}><SelectValue /></SelectTrigger>
+    <SelectContent>{options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+  </Select>
+}
+
 // Search and filters run over the manifest already in memory: no request, no
 // debounce, and the count beside the field is the number of cards below it.
 export function Library({ manifest, previews, report, selected, onOpen, onOpenBoard, token }: {
@@ -229,26 +240,12 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
     <div className="library-filters">
       <Input className="library-search" type="search" aria-label="Search the library" placeholder="Search processes and diagrams"
         value={query} onValueChange={value => setQuery(value)} />
-      <Select value={status} items={[
-        { value: 'all', label: 'All' }, { value: 'affected', label: 'Affected' }, { value: 'review', label: 'Review needed' }]}
-        onValueChange={value => { if (value) setStatus(value as typeof status) }}>
-        <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All</SelectItem>
-          <SelectItem value="affected">Affected</SelectItem>
-          <SelectItem value="review">Review needed</SelectItem>
-        </SelectContent>
-      </Select>
-      <Select value={kind} items={[{ value: 'all', label: 'All kinds' },
-        ...diagramKinds.map(value => ({ value, label: capital(value) + ' diagrams' }))]}
-        onValueChange={value => { if (value) setKind(value) }}>
-        <SelectTrigger aria-label="Diagram kind"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All kinds</SelectItem>
-          {diagramKinds.map(value => <SelectItem key={value} value={value}>{capital(value)} diagrams</SelectItem>)}
-        </SelectContent>
-      </Select>
-      <output className="library-result" aria-live="polite">{total} {total === 1 ? 'result' : 'results'}</output>    </div>
+      <Filter label="Status" value={status} onChange={value => setStatus(value as typeof status)}
+        options={[{ value: 'all', label: 'All' }, { value: 'affected', label: 'Affected' }, { value: 'review', label: 'Review needed' }]} />
+      <Filter label="Diagram kind" value={kind} onChange={setKind}
+        options={[{ value: 'all', label: 'All kinds' }, ...diagramKinds.map(value => ({ value, label: capital(value) + ' diagrams' }))]} />
+      <output className="library-result" aria-live="polite">{total} {total === 1 ? 'result' : 'results'}</output>
+    </div>
     <main className="library-main">
       <button type="button" className="library-protocol" onClick={() => onOpen('protocol')} aria-label="Research protocol"
         data-selected={selected === 'protocol' || undefined}>
