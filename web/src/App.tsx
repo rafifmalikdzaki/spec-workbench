@@ -145,20 +145,47 @@ function Choice({ label, value, choices, change }: {
   </Field>
 }
 
-function ReviewDialog({ submit }: { submit: (version: string) => Promise<void> }) {
+// The server refuses any other shape (design.VERSION), so the dialog refuses it first.
+const VERSION = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/
+
+function ReviewDialog({ head, revisions, submit }: {
+  head?: string; revisions: string[]; submit: (version: string) => Promise<void>
+}) {
   const [version, setVersion] = useState('')
   const [open, setOpen] = useState(false)
+  const tag = 'spec/' + version
+  const existing = revisions.includes(tag) ? tag : undefined
+  // The server also refuses uncommitted sources or a moved HEAD; a failed submit
+  // keeps the dialog open on its message in the page alert.
+  const ready = Boolean(head) && VERSION.test(version) && !existing
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger render={<Button />}>Approve checkpoint</DialogTrigger>
     <DialogContent className="dialog">
       <DialogTitle>Approve the committed snapshot</DialogTitle>
-      <p>Commit the design sources and lock before assigning a version.</p>
-      <Field><FieldLabel>Checkpoint version</FieldLabel><Input value={version} onValueChange={setVersion} placeholder="v0.2.0" /></Field>
+      <p>Approval creates a checkpoint. Committing the design sources and the lock is a
+        separate, earlier step.</p>
+      <p>Creating it writes an annotated Git tag to the repository; it does not create a
+        commit and does not rewrite history. Git cannot re-point a tag afterwards, and removing
+        it means deleting and re-creating it by hand.</p>
+      <dl className="checkpoint-effect">
+        <dt>Checkpoint</dt>
+        <dd>{version ? tag : 'Enter a checkpoint version to name it.'}</dd>
+        <dt>Approving commit</dt>
+        <dd>{head ? <code>{head}</code> : 'No committed design sources and lock to approve.'}</dd>
+      </dl>
+      <Field><FieldLabel>Checkpoint version</FieldLabel>
+        <Input value={version} onValueChange={value => setVersion(value.trim())} placeholder="v0.2.0" />
+      </Field>
+      {version && !VERSION.test(version) && <p role="status">Use a version such as v0.1.0.</p>}
+      {!head && <p className="error" role="alert">No commit to approve. Commit the design sources
+        and the lock, then reload.</p>}
+      {existing && <p className="error" role="alert">{existing} already pins this commit.</p>}
       <div className="actions">
         <DialogClose render={<Button />}>Cancel</DialogClose>
-        <Button data-agent-confirm="Create a named Git checkpoint" disabled={!version} onClick={() => {
-          void submit(version).then(() => setOpen(false)).catch(() => {})
-        }}>Create checkpoint</Button>
+        <Button data-agent-confirm={ready ? `Create checkpoint ${version}` : 'Needs a version and a commit'}
+          disabled={!ready} onClick={() => {
+            void submit(version).then(() => setOpen(false)).catch(() => {})
+          }}>{ready ? `Create checkpoint ${version}` : 'Create checkpoint'}</Button>
       </div>
     </DialogContent>
   </Dialog>
@@ -290,7 +317,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
           <Choice label="Compare from" value={base} choices={['HEAD', ...(session?.revisions ?? [])]} change={setBase} />
           <Choice label="View revision" value={at} choices={['Working tree', 'HEAD', ...(session?.revisions ?? [])]}
             change={value => changeSource(() => setAt(value))} />
-          <ReviewDialog submit={async version => {
+          <ReviewDialog head={session?.head} revisions={session?.revisions ?? []} submit={async version => {
             await post('/api/checkpoint', { version, commit: session!.head })
             setRefresh(value => value + 1); setNotice('Checkpoint created.')
           }} />
