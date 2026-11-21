@@ -9,3 +9,16 @@ installed React package's docs/llms.txt.
 
 Keep credentials, raw traces, datasets, and outputs out of Git. GitHub reviews
 come from the designated human owners. Keep commits free of AI attribution.
+
+## Local hooks and CI guardrails
+
+Install the git hooks once per clone: `hk install` (hk 2.13+, see hk.pkl).
+pre-commit formats and lints staged Python files; pre-push runs the fast CI
+suite (lint, pytest, web tests, TUI tests and typecheck). Do not bypass hooks
+with `--no-verify`; if a hook is wrong, fix hk.pkl in a PR.
+
+CI failure classification: tag every fixed CI failure as `regression` or
+`change-detector` in the PR description (see docs/ci/failure-classification.md).
+Pure change-detector patterns are banned, and tests covering authorization,
+privacy, migrations, or concurrency must never be deleted or pruned. No
+retries, skips, or inflated timeouts anywhere in CI.
