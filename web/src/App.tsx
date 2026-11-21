@@ -12,6 +12,7 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { readDraft, writeDraft } from './drafts'
 import { title } from './labels'
 import { HistoryPanel } from './HistoryPanel'
+import type { DiffStats } from './DiffView'
 import { Library, clearPreviews, diagramHashes, type Manifest } from './library'
 import { TraceWaterfall } from './TraceWaterfall'
 import type { Span } from './trace'
@@ -217,8 +218,11 @@ export function App({ initialId, onOpenBoard }: {
   const [record, setRecord] = useState<RecordSource>()
   const [draft, setDraft] = useState('')
   const [report, setReport] = useState<Report>()
-  const [tab, setTab] = useState('design')
+  // A #L12 link names a line in the History tab's diff, so the hash opens that
+  // tab; without it the reading room still lands on the document.
+  const [tab, setTab] = useState(() => /^#L\d+$/.test(window.location.hash) ? 'history' : 'design')
   const [diff, setDiff] = useState('')
+  const [diffStats, setDiffStats] = useState<DiffStats>()
   const [blame, setBlame] = useState('')
   const [blameFailed, setBlameFailed] = useState(false)
   const [stack, setStack] = useState<Stack>()
@@ -279,8 +283,14 @@ export function App({ initialId, onOpenBoard }: {
     if (tab === 'history') {
       const params = query(historical ? { from: base, to: at } : { from: base })
       setBlameFailed(false)
-      get<{ diffs: Record<string, string> }>('/api/context?' + params)
-        .then(data => setDiff(data.diffs[id ?? ''] || '')).catch(err => setError(message(err)))
+      // The previous document's counts must not sit beside the new one's
+      // heading while its own request is still in flight.
+      setDiffStats(undefined)
+      get<{ diffs: Record<string, string>; stats?: Record<string, DiffStats> }>('/api/context?' + params)
+        .then(data => {
+          setDiff(data.diffs[id ?? ''] || '')
+          setDiffStats(data.stats?.[id ?? ''])
+        }).catch(err => setError(message(err)))
       get<{ blame: string }>('/api/blame?' + query({ id: id ?? '', at: historical ? at : 'HEAD' }))
         .then(data => { setBlame(data.blame ?? ''); setBlameFailed(false) })
         .catch(err => { setBlame(''); setBlameFailed(true); setError(message(err)) })
@@ -442,7 +452,7 @@ export function App({ initialId, onOpenBoard }: {
           </>}
         </TabsPanel>
         <TabsPanel value="history">
-          <HistoryPanel diff={diff} blame={blame} loadError={blameFailed} />
+          <HistoryPanel comparison={{ diff, stats: diffStats }} blame={blame} loadError={blameFailed} />
         </TabsPanel>
         <TabsPanel value="stack">
           <h2>Tech stack</h2>

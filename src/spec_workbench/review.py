@@ -17,6 +17,7 @@ from .design import (
     impact,
     json_bytes,
     line_diff,
+    line_stats,
     manifest,
     matches,
     sha,
@@ -29,24 +30,28 @@ from .design import (
 def context(before, after):
     report = impact(before, after)
     mapping = report["records"]
-    diffs = {
-        name: line_diff(
-            before,
-            after,
-            item["before"]["path"] if item["before"] else None,
-            item["after"]["path"] if item["after"] else None,
-        )
-        for name, item in mapping.items()
-        if item["change"] != "unchanged"
-    }
+
+    def change(old, new):
+        return line_diff(before, after, old, new), line_stats(before, after, old, new)
+
+    diffs = {}
+    stats = {}
+    for name, item in mapping.items():
+        if item["change"] != "unchanged":
+            diffs[name], stats[name] = change(
+                item["before"]["path"] if item["before"] else None,
+                item["after"]["path"] if item["after"] else None,
+            )
     paths = [path for path in report["paths"] if not path.startswith("reports/evidence/")]
-    diffs.update({path: line_diff(before, after, path, path) for path in paths})
+    for path in paths:
+        diffs[path], stats[path] = change(path, path)
     if before.read(MANIFEST) != after.read(MANIFEST):
-        diffs[MANIFEST] = line_diff(before, after, MANIFEST, MANIFEST)
+        diffs[MANIFEST], stats[MANIFEST] = change(MANIFEST, MANIFEST)
     return {
         "schema": 1,
         "impact": report,
         "diffs": diffs,
+        "stats": stats,
         "design": {
             name: (after.read(mapping[name]["after"]["path"]) or b"").decode()
             for name in sorted(set(report["processes"]) | set(report["diagrams"]))
