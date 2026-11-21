@@ -1,0 +1,191 @@
+# Library, pipeline, and board: how the three surfaces divide
+
+Status: proposed for review. Owner: operator. Decision owner: operator.
+
+## Why this document exists
+
+The reading room has been asked to be four things at once: a shelf of
+documents, a flow diagram in the style of n8n, an editable canvas in the style
+of Lucid Chart, and a place to add custom processes. Those are not four
+features of one surface. Two of them contradict each other, and the
+contradiction is what makes the design feel jumbled.
+
+The contradiction: a **process** is a file in the repository with one canonical
+position in a research method, owned by a named person and carrying decisions
+and checks. A **board card** is a free object a person places, moves, wires and
+deletes. A process cannot be both, because the file has exactly one truth and a
+dragged box has none.
+
+This document settles the division, then states what each surface does.
+
+## The three surfaces
+
+| Surface | What it is | Who owns the data | Editable |
+|---|---|---|---|
+| **Library** (reading room, no document open) | A shelf: protocol, processes, diagrams | Generated from the repository on every request | No |
+| **Pipeline** (above the process grid) | A read-only flow of the processes and their `depends_on` edges | Same manifest, derived | No |
+| **Board** | A freeform canvas of cards and connections | SQLite, board operations | Yes |
+
+The rule that removes the contradiction: **a repository item is read-only wherever
+it is presented — in the Library, in the Pipeline, and in the document view by
+default — and everything a person invents lives on a board.** One deliberate
+exception, already shipped, is the document view's Edit mode, which writes the
+registered source file after an explicit Save. This document does not add a
+second writing surface; the Library and the Pipeline never write. The board
+never claims to be the canonical record of a repository file.
+
+Every write in the product is one of four named things, and this document adds
+only the fourth: the source editor's Save (`/api/source`), a checkpoint
+(`/api/checkpoint`), a review disposition (`/api/disposition`), and a Pipeline
+export. Nothing else writes, and the Library and the Pipeline never write
+except through their export button.
+
+## Library
+
+### Landing
+
+A reader who opens the reading room with no document selected sees the Library.
+It contains, in order:
+
+1. A bar with the product name and a link back to boards.
+2. One search field and two filters: status (All / Affected / Review needed)
+   and kind (diagrams only).
+3. The protocol card, marked "Read this first".
+4. The **Pipeline** (see below).
+5. The **Processes** grid.
+6. The **Diagrams** grid.
+
+Selecting any card opens that document in the existing document view, which
+keeps its revision controls, checkpoint control and dispositions exactly where
+they are today. The document view gains a control back to the Library. The open
+document is kept in the URL as `?view=design&id=<id>` alongside the existing
+`mode`, so a reload and a shared link both land on the same page.
+
+### Process card
+
+Fixed height of 176 pixels at every width, so the grid never rags. Fields in
+visual priority order:
+
+1. Name. One line, ellipsised, full text on hover.
+2. Owner. One line.
+3. Dependency chips: up to two process names plus `+N`. "No dependencies"
+   when empty.
+4. A counts line: decisions, diagrams, code paths, checks. Clamped to one
+   line with a middle dot separator, so it never wraps and never resizes the
+   card.
+5. The path, in monospace, end-ellipsised.
+
+States: the card most recently opened carries the accent edge. A card is
+**affected** when the current comparison reports paths for that process, where
+the comparison base is the same `base` the Impact tab uses (default `HEAD`,
+overridable by the existing "Compare from" control). A card is **review needed**
+when it is affected and has no recorded disposition for that base. The affected
+marker and the review badge share one row at the foot of the card; the counts
+line never wraps into them.
+
+### Data the Library reads
+
+The Library reads one payload: `/api/session`, whose `manifest` field carries,
+per process, `owner`, `depends_on`, `decisions`, `code`, `checks` and
+`diagrams`, and per diagram `kind`, `nodes` and `path`. That is already what
+the endpoint returns. The client type must be widened to declare those fields;
+no new endpoint and no new query parameter is needed.
+
+### Diagram card
+
+A live Mermaid thumbnail, rendered lazily when the card comes within 200
+pixels of the viewport and cached by source hash for the life of the page. A
+card whose source fails to parse, or whose source cannot be fetched, shows a
+neutral "Preview unavailable" placeholder and remains openable; the parse
+error paragraph appears only in the document view. The card
+shows the diagram name, its kind, and its node count.
+
+### Pipeline
+
+Above the process grid, a compact diagram of the processes and their
+dependencies, laid out top to bottom by dependency depth: a process with no
+dependencies sits at the top, a process that depends on another sits below it.
+Each node is a rounded rectangle carrying the process name, coloured by review
+state (neutral, affected, review needed). Edges are drawn from each process to
+the processes it depends on.
+
+Layout is fixed, so two people render the same picture:
+
+- A process's row is `1 + max(row of each dependency)`, computed over the
+  dependency graph with a memoised depth-first walk; a process with no
+  dependencies is row 0.
+- A cycle is possible in the manifest, so a dependency that is already on the
+  walk's stack is skipped when computing depth and drawn as an edge with a
+  `data-cycle` marker. It never blocks rendering and never throws.
+- Within a row, nodes keep manifest order. Rows are separated by one gap of
+  64 pixels; nodes in a row are separated by 24 pixels, and a row wider than
+  the container wraps at the container edge.
+- A node's width is its name's width plus 32 pixels, minimum 120, maximum
+  240, ellipsised past the maximum.
+- Colours: neutral paper, affected ochre `#a56c12`, review needed the same
+  ochre with a badge. No other hue is introduced.
+
+The Pipeline is read-only. Pressing a node opens that process.
+
+The Pipeline is exported by a button that writes an equivalent Mermaid
+`flowchart` to `docs/design/pipeline.mmd`. Export is a repository write, so it
+is an explicit action with its own confirm, not a live sync.
+
+Export needs a route that does not exist yet: the current source endpoint only
+writes paths registered in the manifest, and the exported file is a new one.
+The route is `POST /api/pipeline/export` with body `{mermaid: string,
+expected: string | null}`. It writes the text atomically to the fixed path
+`docs/design/pipeline.mmd` and replies `{hash}`. `expected` is the hash of that
+file when the page read it, or `null` when the file did not exist; a mismatch is
+a conflict, answered `409` with the current hash, and the file is not touched.
+The export never reads design state to decide its content: the request carries
+the exact text.
+
+## Board
+
+The board is unchanged in role: freeform cards, connections, threads, and
+review snapshots. It gains nothing from this document.
+
+**Custom processes are created on the board, never in the Library.** A person
+who wants a stage that is not in the repository adds a board card of kind
+`card` and connects it. Promoting a board card into a repository file is a
+separate, deliberate act that writes a file and opens a pull request; it is out
+of scope here.
+
+## What is deliberately not built
+
+- No drag-and-drop, node graph editor, or freeform canvas in the reading room.
+- No editing of repository files from the Library, the Pipeline, or the
+  document view beyond the existing source editor.
+- No second store for processes. The board's store stays the only writable one.
+- No live export. Export is a button that writes one file.
+- No diagram thumbnail served from the backend. Thumbnails are rendered in the
+  browser from source the page already has.
+
+## Acceptance
+
+1. Opening the reading room with no `id` shows the Library, its bar shows the
+   product name and a link back to boards, and the document rail no longer
+   exists.
+2. The Library renders one card per process and one per diagram from the
+   manifest, plus the protocol card.
+3. Process cards are exactly 176 pixels tall at 1440 and at 390, and the
+   counts line occupies one line.
+4. The Pipeline draws one node per process and one edge per `depends_on`
+   entry, with a process placed on a lower row than every process it depends
+   on, and cycles drawn and marked rather than blocking.
+5. Pressing a Pipeline node opens that process.
+6. A diagram card with invalid Mermaid shows "Preview unavailable" and still
+   opens.
+7. Search filters the Processes and Diagrams grids with no network request,
+   and the result count equals the number of visible cards.
+8. Export writes `docs/design/pipeline.mmd` containing one node per process
+   and one edge per dependency; declining the confirm leaves the file
+   unchanged, and a stale `expected` hash is refused with the file unchanged.
+9. At 390 pixels the Library is one column, has no horizontal overflow, and
+   every card is reachable by keyboard and opens with Enter.
+
+## Open questions
+
+None that block implementation. The promotion path for a board card into a
+repository file is named as out of scope rather than left ambiguous.
