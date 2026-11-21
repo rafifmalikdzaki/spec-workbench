@@ -272,7 +272,16 @@ function CardBody({ text }: { text: string }) {
   useEffect(() => {
     const node = ref.current
     if (!node) return
-    const measure = () => setClipped(node.scrollHeight > node.clientHeight + 1)
+    // The paragraph is the flex child that takes the leftover card height, so
+    // scrollHeight can report the full text even while overflow hides it.
+    const measure = () => {
+      const style = getComputedStyle(node)
+      const room = node.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+      const fits = room > 0 && node.scrollHeight <= room + 1
+      // The full text is also the tooltip whenever a fade is drawn or the cut
+      // cannot be proven to fit.
+      setClipped(!fits)
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)

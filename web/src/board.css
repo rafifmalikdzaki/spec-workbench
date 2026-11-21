@@ -215,27 +215,47 @@
 .board-card-handle strong { overflow: hidden; text-overflow: ellipsis; }
 .board-card-handle small { margin-inline-start: auto; color: inherit; }
 .board-card-icon { font: 18px/1 ui-monospace, monospace; height: 17px; }
+/* The excerpt fills whatever height the card has: no line clamp, and the fade
+   appears (from CardBody) only when the text really reaches the cut. */
 .board-card > p {
   margin: 4px 9px;
   white-space: pre-wrap;
   overflow: hidden;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
+  flex: 1 1 auto;
+  min-height: 0;
 }
-/* Only fade the cut when the text really is longer than the card shows. */
 .board-card > p[data-clipped] {
-  mask-image: linear-gradient(to bottom, #000 70%, #0000);
+  mask-image: linear-gradient(to bottom, #000 55%, #0000);
 }
+/* The ref control is an affordance of the hovered or selected card, not a row
+   every card carries. It stays focusable, so keyboard users reach it too. */
 .board-card .board-card-link {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 3;
   pointer-events: auto;
-  flex: 0 0 30px;
-  align-self: flex-start;
-  margin: auto 6px 5px;
+  height: 26px;
+  min-height: 26px;
+  padding-inline: 8px;
+  font-size: 12px;
   color: var(--item-fg);
-  background: transparent;
+  background: var(--item-bg);
   border-color: #1f2a2440;
+  opacity: 0;
+  transition: opacity 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.board-card:hover .board-card-link,
+.board-card:focus-within .board-card-link,
+.board-card[data-selected="true"] .board-card-link,
+.board-canvas[data-tool="connect"] .board-card-link {
+  opacity: 1;
+}
+/* Keep clear of the sibling resize corner when it is showing. */
+.board-card .board-card-link:has(~ .board-resize) { right: 27px; }
+@media (prefers-reduced-motion: reduce) {
+  .board-card .board-card-link { transition: none; }
 }
 .board-card .board-resize {
   position: absolute;
