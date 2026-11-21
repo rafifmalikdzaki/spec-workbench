@@ -4,6 +4,7 @@ import { Button } from '@ui-sdk/react/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from '@ui-sdk/react/dialog'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
+import { OverlayHost } from '@ui-sdk/react/overlays'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
@@ -320,8 +321,13 @@ export function App({ initialId, onOpenBoard }: {
     changeSource(() => { setId(next); setTab('design'); setAt('Working tree'); rememberOpenId(next) })
   }
   const previews = diagramHashes(session?.manifest)
-  if (!id) return <Library manifest={session?.manifest} previews={previews} report={report} selected={lastOpened}
-    onOpen={open} onOpenBoard={onOpenBoard} token={session?.token} />
+  // The pipeline's export confirm is a `confirm()` overlay, and the overlay host
+  // that renders it is mounted once, here, for the whole reading room.
+  if (!id) return <>
+    <Library manifest={session?.manifest} previews={previews} report={report} selected={lastOpened}
+      onOpen={open} onOpenBoard={onOpenBoard} token={session?.token} />
+    <OverlayHost />
+  </>
 
   return <div className="layout">
     <main>

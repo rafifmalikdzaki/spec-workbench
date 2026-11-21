@@ -138,6 +138,12 @@ def make_server(
                     self.reply(review.stack(design.Tree.open(tree.root, params.get("at"))))
                 elif path == "/api/traces":
                     self.reply(evidence.traces(tree.root))
+                elif path == "/api/pipeline/export":
+                    # The export file is not a manifest artifact, so its hash is
+                    # read here rather than from /api/source. Null when absent:
+                    # that is the `expected` the first export carries.
+                    current = tree.read(design.PIPELINE)
+                    self.reply({"hash": design.sha(current) if current is not None else None})
                 elif path == "/api/evidence":
                     directory = tree.root / "reports" / "evidence"
                     self.reply(
@@ -197,6 +203,37 @@ def make_server(
                         source = body["source"].encode()
                         design.atomic_write(tree.path(record["path"]), source)
                         self.reply({"hash": design.sha(source)})
+                    elif self.path == "/api/pipeline/export":
+                        # The request carries the whole file; the server never
+                        # regenerates it from design state. `expected` is the hash
+                        # the page read, or null when the file did not exist, so
+                        # a file written since then is refused, not overwritten.
+                        text = body["mermaid"]
+                        expected = body.get("expected")
+                        if not isinstance(text, str) or not text.strip():
+                            raise design.DesignError("The export needs Mermaid text")
+                        if not text.startswith("flowchart"):
+                            raise design.DesignError("The export must be a Mermaid flowchart")
+                        if expected is not None and not isinstance(expected, str):
+                            raise design.DesignError("Invalid expected hash")
+                        data = text.encode()
+                        if len(data) > design.PIPELINE_LIMIT:
+                            raise design.DesignError("The export exceeds the size limit")
+                        current = tree.read(design.PIPELINE)
+                        current_hash = design.sha(current) if current is not None else None
+                        if current_hash != expected:
+                            self.reply(
+                                {
+                                    "error": "The pipeline file changed. Reload before exporting.",
+                                    "current": current_hash,
+                                },
+                                409,
+                            )
+                            return
+                        path = tree.path(design.PIPELINE)
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        design.atomic_write(path, data)
+                        self.reply({"hash": design.sha(data)})
                     elif self.path == "/api/proposal/apply":
                         base = design.Tree.open(tree.root, body["from"])
                         result = review.apply_proposal(base, tree, body["proposal"], body["index"])

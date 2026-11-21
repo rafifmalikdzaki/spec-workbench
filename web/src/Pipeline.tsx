@@ -4,7 +4,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { confirm } from '@ui-sdk/react/alert-dialog'
-import { OverlayHost } from '@ui-sdk/react/overlays'
 import { NODE_HEIGHT, ROW_GAP, estimatedWidth, flowchart, layout, place, type DependsProcess } from './pipeline'
 import './pipeline.css'
 
@@ -14,6 +13,9 @@ export const EXPORT_PATH = 'docs/design/pipeline.mmd'
 // a desktop panel rather than zero.
 const FALLBACK_WIDTH = 1104
 const MIN_PANEL_WIDTH = 320
+// A node is its name plus 32px. The "Review needed" badge is 93px wide, so a box
+// under 120px + 95px cannot hold both the shortest title and the badge.
+const BADGE_MIN_WIDTH = 215
 
 type ExportStatus = { state: 'idle' } | { state: 'saving' } | { state: 'saved'; hash: string }
   | { state: 'conflict'; current: string | null } | { state: 'failed'; text: string }
@@ -75,15 +77,22 @@ function PipelineGraph({ graph, placed, height, width, selected, open }: {
       if (!at) return null
       // The title carries the full name, so a label clipped at 240px is readable
       // by hovering it, and the state is named rather than left to the colour.
+      // The box pads 14 and its border adds 2, so the 32px a width adds is 16
+      // inside for the label and the badge: a badge fits where the name leaves
+      // 95px or more, and the name gets the rest. A badge on a narrow box would
+      // leave the name two characters wide, so it becomes a single letter there.
       const state = [node.affected ? 'Affected' : '', node.review ? 'Review needed' : ''].filter(Boolean)
       return <button key={node.id} type="button" className="pipeline-node" data-pipeline-node={node.id}
         data-row={row} data-affected={node.affected || undefined} data-review={node.review || undefined}
+        data-badge={node.review ? (at.width >= BADGE_MIN_WIDTH ? 'full' : 'short') : undefined}
         data-selected={selected === node.id || undefined} aria-current={selected === node.id ? 'true' : undefined}
         title={[node.label, ...state].join(' · ')}
         style={{ top: top(at.band), left: at.x, width: at.width }}
         onClick={() => open(node.id)}>
         <span className="pipeline-label">{node.label}</span>
-        {node.review && <span className="pipeline-badge">Review needed</span>}
+        {node.review && (at.width >= BADGE_MIN_WIDTH
+          ? <span className="pipeline-badge">Review needed</span>
+          : <b className="pipeline-badge-short" aria-hidden="true">!</b>)}
       </button>
     }))}
   </div>
@@ -184,6 +193,5 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
           selected={selected} open={open} />
         : <p className="pipeline-empty">No processes are declared.</p>}
     </div>
-    <OverlayHost />
   </section>
 }

@@ -43,7 +43,7 @@
   justify-content: center;
   gap: 6px;
   height: 36px;
-  padding: 0 16px;
+  padding: 0 14px;
   font: 550 13px/1.2 system-ui, sans-serif;
   color: #1f2a24;
   text-align: center;
@@ -58,7 +58,9 @@
 .pipeline-node:active { transform: translateY(0); }
 .pipeline-node:focus-visible { outline: 2px solid #2c5148; outline-offset: 2px; }
 /* Affected is ochre, on the edge and the text; review needed adds the badge.
-   No other hue enters the diagram. */
+   No other hue enters the diagram. The box takes 32px of padding off the name
+   width in pipeline.ts, so it pads 14: the border adds the other 2, leaving 16
+   for the label and the badge together, exactly as the width was computed. */
 .pipeline-node[data-affected] { border-color: #a56c12; }
 .pipeline-node[data-selected] { border: 2px solid #2c5148; }
 .pipeline-label {
@@ -67,12 +69,28 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* A box is its name plus 32px of padding, and the badge is 93px: a box wider
+   than 215px has room for both, a narrower one gets the single-letter badge,
+   because a two-character name is not worth the state it would hide. */
 .pipeline-badge {
   flex: 0 0 auto;
+  padding: 0 6px;
   font-size: 11px;
   font-weight: 600;
-  padding: 0 6px;
   line-height: 1.5;
+  color: #a56c12;
+  border: 1px solid #a56c12;
+  border-radius: 999px;
+}
+.pipeline-badge-short {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
   color: #a56c12;
   border: 1px solid #a56c12;
   border-radius: 999px;
