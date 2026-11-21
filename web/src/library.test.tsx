@@ -27,6 +27,14 @@ const processes = Object.fromEntries(['input', 'preprocessing', 'modeling', 'los
 const diagrams = Object.fromEntries(['review-use-cases', 'review-sequence', 'leakage-scenario', 'study-activity']
   .map((id, index) => [id, { kind: ['use-case', 'sequence', 'scenario', 'activity'][index], path: 'docs/design/' + id + '.mmd', nodes: ['a', 'b'] }]))
 
+// An accessible name can match two buttons: a process has a card and a pipeline
+// node. Card assertions address the card itself.
+function card(id: string) {
+  const found = document.querySelector<HTMLElement>(`[data-library-card="${id}"]`)
+  if (!found) throw new Error(`No card for ${id}`)
+  return found
+}
+
 function mockRequests(options: { status?: object } = {}) {
   const request = vi.fn(async (url: string) => {
     if (url === '/api/session') return { ok: true, json: async () => ({
@@ -52,11 +60,11 @@ test('a first-time reader lands on the library and the rail is gone: every proce
   expect(cards).toHaveLength(Object.keys(processes).length + Object.keys(diagrams).length)
   expect(cards).toHaveLength(11)
   // A card carries the fields the brief lists, and the full text in its title.
-  const modeling = screen.getByRole('button', { name: 'Modeling' })
+  const modeling = card('modeling')
   expect(modeling.getAttribute('title')).toContain('docs/design/modeling.md')
   expect(modeling.textContent).toContain('1 decision · 1 diagram · 1 code path · 1 check')
   expect(modeling.textContent).toContain('+1')
-  expect(screen.getByRole('button', { name: 'Input' }).textContent).toContain('No dependencies')
+  expect(card('input').textContent).toContain('No dependencies')
   // Nothing is open yet, so no document fetched and no tab strip rendered.
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
   expect(document.querySelector('[data-library-card][data-selected]')).toBeNull()
@@ -88,24 +96,26 @@ test('search filters over name, owner, path, and decision ids without a request,
   fireEvent.input(field, { target: { value: 'nothing here' } })
   expect(await screen.findByText('No matches')).toBeTruthy()
   expect(document.querySelectorAll('[data-library-card]')).toHaveLength(0)
-  // Typing adds no field request: the extra calls are the idle report poll and
-  // the one source a thumbnail fetches for itself when it mounts.
-  expect(urls().split(' ').filter(url => !/^\/api\/(session|status|source\?id=)/.test(url))).toEqual([])
+  // Typing adds no field request: the extra calls are the idle report poll, the
+  // one source a thumbnail fetches for itself when it mounts, and the pipeline's
+  // one read of the export file's hash.
+  expect(urls().split(' ').filter(url => !/^\/api\/(session|status|pipeline\/export|source\?id=)/.test(url))).toEqual([])
   const cleared = request.mock.calls.length
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
   await waitFor(() => expect(document.querySelectorAll('[data-library-card]')).toHaveLength(11))
   // Restoring the grid adds no field request either.
-  expect(request.mock.calls.slice(cleared).filter(([url]) => !/\/api\/(status|source\?id=)/.test(String(url)))).toEqual([])
+  expect(request.mock.calls.slice(cleared).filter(([url]) => !/\/api\/(status|pipeline\/export|source\?id=)/.test(String(url)))).toEqual([])
 })
 
 test('affected and review filters read the report, and a card opens the document with the id in the URL', async () => {
   window.history.replaceState(null, '', '/?view=design')
   mockRequests({ status: { dispositions: { analysis: 'Accepted' }, processes: { preprocessing: ['a', 'b'], analysis: ['c'] } } })
   render(<App />)
-  const preprocessing = await screen.findByRole('button', { name: 'Preprocessing' })
+  await screen.findByRole('heading', { name: 'Processes' })
+  const preprocessing = card('preprocessing')
   await waitFor(() => expect(preprocessing.textContent).toContain('2 changes'))
   expect(preprocessing.textContent).toContain('Review needed')
-  const analysis = screen.getByRole('button', { name: 'Analysis' })
+  const analysis = card('analysis')
   expect(analysis.textContent).toContain('1 change')
   expect(analysis.textContent).not.toContain('Review needed')
   fireEvent.click(preprocessing)

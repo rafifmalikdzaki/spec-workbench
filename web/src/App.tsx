@@ -321,7 +321,7 @@ export function App({ initialId, onOpenBoard }: {
   }
   const previews = diagramHashes(session?.manifest)
   if (!id) return <Library manifest={session?.manifest} previews={previews} report={report} selected={lastOpened}
-    onOpen={open} onOpenBoard={onOpenBoard} />
+    onOpen={open} onOpenBoard={onOpenBoard} token={session?.token} />
 
   return <div className="layout">
     <main>

@@ -3,6 +3,7 @@ import { Button } from '@ui-sdk/react/button'
 import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Diagram } from './App'
+import { Pipeline } from './Pipeline'
 import './library.css'
 
 // One reader's landing page: the manifest as cards, the protocol first. The
@@ -182,13 +183,14 @@ function matches(text: string, query: string) { return text.toLowerCase().includ
 
 // Search and filters run over the manifest already in memory: no request, no
 // debounce, and the count beside the field is the number of cards below it.
-export function Library({ manifest, previews, report, selected, onOpen, onOpenBoard }: {
+export function Library({ manifest, previews, report, selected, onOpen, onOpenBoard, token }: {
   manifest?: Manifest
   previews?: Record<string, string>
   report?: { processes: Record<string, string[]>; dispositions: Record<string, string> }
   selected?: string
   onOpen: (id: string) => void
   onOpenBoard?: () => void
+  token?: string
 }) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'all' | 'affected' | 'review'>('all')
@@ -252,6 +254,11 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
         <strong>Research protocol</strong>
         <span>How a study is designed, reviewed, and approved in this repository.</span>
       </button>
+      {/* Read-only flow of the same manifest, between the protocol and the
+          grid. It draws every process whatever the filters show below it: it
+          is the repository's picture, not the search result's. */}
+      {processes.length > 0 && <Pipeline processes={Object.fromEntries(processes)} affected={affected}
+        needsReview={needsReview} selected={selected} open={onOpen} token={token} />}
       {total === 0 && <div className="library-empty">
         <strong>No matches</strong>
         <p>No process or diagram matches these filters.</p>
