@@ -33,3 +33,6 @@ node_modules/
 # Private container deployment inputs
 /containers/team/
 /containers/team.env
+
+# graphify knowledge graph outputs
+graphify-out/
