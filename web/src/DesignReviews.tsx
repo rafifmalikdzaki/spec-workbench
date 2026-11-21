@@ -324,8 +324,11 @@ function ReviewDetail({ review, actor, apply, busy }: {
   ]
 
   return <article className="review-detail">
-    <h3>{snapshot.title}</h3>
-    <p className="review-status-line">{review.status === 'approved' ? 'Approved' : 'In review'} · {snapshot.board.title} revision {snapshot.board.revision}</p>
+    <h3 className="review-title">{snapshot.title}</h3>
+    <p className="review-status-line">
+      <span data-state={review.status}>{review.status === 'approved' ? 'Approved' : 'In review'}</span>
+      <span className="review-status-meta">{snapshot.board.title} · revision {snapshot.board.revision}</span>
+    </p>
     <ol className="review-track" aria-label="Review progress">{track.map(step =>
       <li key={step.label} data-state={step.state}><i aria-hidden="true" />{step.label}</li>)}</ol>
     <p className="review-next" role="status">{progress.next}</p>
@@ -494,7 +497,6 @@ function ReviewPanel({ boardId, token, actor, initialReviewId }: Props) {
   }
 
   return <section className="design-reviews" aria-label="Design reviews">
-    <h2>Design reviews</h2>
     {canEdit && <Dialog open={creating} onOpenChange={open => {
       setCreating(open)
       if (open) loadBoard()

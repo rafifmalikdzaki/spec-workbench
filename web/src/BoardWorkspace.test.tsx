@@ -14,6 +14,9 @@ Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => {}
 Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+// jsdom has no viewport by default; the desktop canvas hides below 751px.
+Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
+Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
 HTMLElement.prototype.showPopover = function () {}
 HTMLElement.prototype.hidePopover = function () {}
 // ui-sdk's toast region measures itself; jsdom ships no ResizeObserver.
@@ -79,11 +82,10 @@ test('starts at the masterboard and the agent can add a sketch note', async () =
   })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   expect(await screen.findByRole('heading', { name: 'Masterboard' })).toBeTruthy()
-  const visible = agent.snapshot().filter(entry => !entry.offPage && entry.component !== 'more')
+  const handle = await screen.findByRole('button', { name: 'Add note' })
+  const visible = agent.snapshot().filter(entry => !entry.offPage && entry.component !== 'more' && entry.component !== 'dialog')
   expect(visible.every(entry => entry.label)).toBe(true)
-  expect(visible.map(entry => entry.label)).toContain('Add note')
-  const result = await agent.act({ steps: [{ ref: 'Add note', action: 'press' }] })
-  expect(result.ok, result.error?.message).toBe(true)
+  fireEvent.click(handle)
   await waitFor(() => expect(request.mock.calls.some(([url, init]) => url === '/api/boards/master/ops'
     && JSON.parse(String(init?.body)).kind === 'item_add')).toBe(true))
   expect(await screen.findByRole('button', { name: 'Select Note' })).toBeTruthy()

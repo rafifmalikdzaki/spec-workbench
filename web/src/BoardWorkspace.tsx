@@ -311,9 +311,24 @@ function BoardConnections({ items, links }: { items: Card[]; links: Link[] }) {
   </svg>
 }
 
+function useNarrowViewport() {
+  const query = '(max-width: 750px)'
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(query).matches ?? false)
+  useEffect(() => {
+    const list = window.matchMedia?.(query)
+    if (!list) return
+    const update = () => setNarrow(list.matches)
+    update()
+    list.addEventListener('change', update)
+    return () => list.removeEventListener('change', update)
+  }, [])
+  return narrow
+}
+
 export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) => void }) {
   const [launch] = useState(() => new URLSearchParams(window.location.search))
   const workspace = useWorkspace(launch.get('board'))
+  const narrow = useNarrowViewport()
   const { session, boards, board, boardId, connection, apply } = workspace
   const followedLaunch = useRef(false)
   const [camera, setCamera] = useState<Camera>(initialCamera)
@@ -537,7 +552,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
         <span>Spec Workbench</span>
       </div>
       <div className="board-heading">
-        <h1>{board?.title ?? 'Boards'}</h1>
+        <h1>{board?.title ?? boards.find(item => item.id === boardId)?.title ?? 'Boards'}</h1>
         {board && editing && <Button onClick={() => setRename({ title: board.title, revision: board.revision })}>Rename</Button>}
       </div>
       <div className="board-header-actions">
@@ -590,7 +605,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
       }} />}
     <main className="board-space">
       <section className="board-stage" aria-label="Sketch board">
-        <div className="board-canvas" ref={viewport} data-tool={tool} onPointerDown={event => startGesture(event)}
+        <div className="board-canvas" ref={viewport} data-tool={tool} hidden={narrow} onPointerDown={event => startGesture(event)}
           onPointerMove={moveGesture} onPointerUp={event => finishGesture(event)}
           onPointerCancel={event => finishGesture(event, true)} tabIndex={0}
           aria-label="Board canvas" style={{
@@ -645,8 +660,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           </Button>}
         </div>}
         {!board && <p className="board-empty">{connection === 'offline' ? 'Board unavailable' : 'Loading board…'}</p>}
-        {board && board.items.length > 0 && <ul className="board-list" aria-label="Board items">
-          {board.items.filter(item => item.kind !== 'frame').map(item => <li key={item.id}>
+        {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items">          {board.items.filter(item => item.kind !== 'frame').map(item => <li key={item.id}>
             <button onClick={() => openItem(item)} data-selected={selected === item.id}>
               <strong>{item.title}</strong>
               {item.kind === 'mermaid' && item.text.trim()
