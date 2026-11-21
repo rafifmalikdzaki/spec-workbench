@@ -387,6 +387,15 @@
 .review-check-chips i[data-state="pass"] { color: #1f3a2f; background: #d8e7dc; border-color: #b9cfbf; }
 .review-check-chips i[data-state="fail"] { color: #f4cdc5; background: #3f2723; border-color: #7d4a42; }
 .design-review-dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem); overflow: auto; }
+.help-dialog { max-width: 34rem; display: grid; gap: 4px; }
+.help-dialog h3 { margin: 10px 0 2px; }
+.help-dialog p { margin: 0 0 6px; }
+.help-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 6px 0 10px; }
+.help-keys dt { white-space: nowrap; font-weight: 550; }
+.help-keys dd { margin: 0; }
+.help-keys kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--workbench-edge); border-radius: 4px; padding: 1px 5px; }
+.help-more { margin-top: 8px; }
+.field-description { color: var(--workbench-muted); }
 @media (max-width: 750px) {
   .board-header, .board-navigation { padding-inline: 10px; gap: 8px; }
   .board-identity span:nth-child(2) { display: none; }

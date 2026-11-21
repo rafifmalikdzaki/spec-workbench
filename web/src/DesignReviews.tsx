@@ -3,7 +3,7 @@ import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
@@ -182,11 +182,21 @@ function ReviewEditor({ board, actor, existing, submit }: {
 
   return <form className="review-form" onSubmit={event => void pin(event)}>
     <Field name="title"><FieldLabel>Review title</FieldLabel><Input required defaultValue={snapshot?.title} /></Field>
-    <Field name="objective"><FieldLabel>Objective</FieldLabel><Textarea required rows={2} defaultValue={snapshot?.objective} /></Field>
-    <Field name="rationale"><FieldLabel>Rationale</FieldLabel><Textarea rows={2} defaultValue={snapshot?.rationale} /></Field>
-    <Field name="owner"><FieldLabel>Decision owner ID</FieldLabel><Input required defaultValue={snapshot?.owner ?? actor.id} /></Field>
+    <Field name="objective"><FieldLabel>Objective</FieldLabel>
+      <FieldDescription>What the review must decide, in one sentence.</FieldDescription>
+      <Textarea required rows={2} defaultValue={snapshot?.objective} />
+    </Field>
+    <Field name="rationale"><FieldLabel>Rationale</FieldLabel>
+      <FieldDescription>Why this pins now. Optional.</FieldDescription>
+      <Textarea rows={2} defaultValue={snapshot?.rationale} />
+    </Field>
+    <Field name="owner"><FieldLabel>Decision owner ID</FieldLabel>
+      <FieldDescription>Who answers blockers. Must differ from the author and every reviewer.</FieldDescription>
+      <Input required defaultValue={snapshot?.owner ?? actor.id} />
+    </Field>
     <Field name="reviewers"><FieldLabel>Reviewer IDs</FieldLabel>
-      <Input required defaultValue={snapshot?.reviewers.join(', ')} placeholder="comma-separated" />
+      <FieldDescription>People who judge the checklist and sign off. Comma separated; cannot include you or the decision owner.</FieldDescription>
+      <Input required defaultValue={snapshot?.reviewers.join(', ')} placeholder="reviewer, second-reviewer" />
     </Field>
     <Field><FieldLabel>Review type</FieldLabel>
       <Select value={kind} onValueChange={value => setKind(value === 'results' ? 'results' : 'design')}>
@@ -196,9 +206,11 @@ function ReviewEditor({ board, actor, existing, submit }: {
     </Field>
     <Field name="results">
       <FieldLabel>{kind === 'results' ? 'Observed results' : 'Verification plan'}</FieldLabel>
+      <FieldDescription>{kind === 'results' ? 'What the evidence shows. Cite runs from the Evidence tab.' : 'How a reviewer confirms the claim holds.'}</FieldDescription>
       <Textarea required rows={3} defaultValue={snapshot?.results} />
     </Field>
     <Field name="evidence"><FieldLabel>Evidence references, one per line</FieldLabel>
+      <FieldDescription>Run IDs or file paths, pinned by content hash. Required for a results review.</FieldDescription>
       <Textarea rows={2} required={kind === 'results'} defaultValue={snapshot?.evidence.join('\n')} />
     </Field>
     <fieldset>

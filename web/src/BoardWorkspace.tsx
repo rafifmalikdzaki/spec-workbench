@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
@@ -412,6 +413,30 @@ function NewBoard({ close, save, pending }: { close: () => void; save: (title: s
   </section>
 }
 
+function HelpDialog() {
+  return <Dialog>
+    <DialogTrigger render={<Button />}>Help</DialogTrigger>
+    <DialogContent className="dialog help-dialog">
+      <DialogTitle>Working in Spec Workbench</DialogTitle>
+      <h3>Sketch a study</h3>
+      <p>Add a process, note, Mermaid diagram, frame, or link. Drag a card to move it and drag its bottom-right corner to resize. Use Connect to draw a dependency between two items. Select a card to edit it, discuss it, or remove it.</p>
+      <h3>Pin a design for review</h3>
+      <p>Open <strong>Design review</strong>, then <strong>New design review</strong>. Name reviewers other than yourself and the decision owner, check the items to pin, and record how the claim gets verified. Reviewers judge each check, block what needs work, and sign off on the pinned snapshot. Board edits after that need a new revision.</p>
+      <h3>Keyboard</h3>
+      <dl className="help-keys">
+        <dt><kbd>+</kbd> <kbd>-</kbd></dt><dd>Zoom in and out</dd>
+        <dt><kbd>0</kbd></dt><dd>Fit the board to the window</dd>
+        <dt><kbd>Shift</kbd> + wheel</dt><dd>Scroll the board sideways</dd>
+        <dt><kbd>Ctrl</kbd> + wheel</dt><dd>Zoom around the pointer; trackpad pinch works too</dd>
+        <dt>Arrow keys</dt><dd>Move the selected card 16px, or 48px with Shift</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Return to Select and close the details panel</dd>
+      </dl>
+      <p className="help-more"><a href="https://github.com/rafifmalikdzaki/spec-workbench/blob/main/docs/boards.md" target="_blank" rel="noreferrer">Boards and design reviews reference</a></p>
+      <DialogClose render={<Button />}>Close</DialogClose>
+    </DialogContent>
+  </Dialog>
+}
+
 function CardEditor({ item, options, onEdit, unlocked, reset, boardId }: {
   item: Card; options: Option[]; onEdit: (patch: Edit['patch'], expected: Edit['expected']) => Promise<Board | undefined>
   unlocked: boolean; reset: number; boardId: string
@@ -798,6 +823,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           <i data-connection={connection} aria-hidden="true" />{session?.board_mode === 'shared' ? 'Shared' : 'Local'}
         </span>
         {session?.manifest && <Button onClick={() => onOpenDesign()}>Design &amp; Git</Button>}
+        <HelpDialog />
       </div>
     </header>
     <div className="board-navigation">
