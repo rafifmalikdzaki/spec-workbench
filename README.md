@@ -206,7 +206,7 @@ just build   # web production build + TUI typecheck
 Install the git hooks once per clone with `hk install` (hk 2.13+): pre-commit
 formats and lints staged Python files, pre-push runs the fast suite above.
 CI runs the same checks in parallel jobs; see [CI toolchain](docs/ci/toolchain.md)
-and [failure classification](docs/ci/failure-classification.md).
+and [failure classification](docs/ci/failure-classification.md). CI timing audits live in [docs/ci](docs/ci/); items needing accounts or plan upgrades are in [docs/ci/escalation.md](docs/ci/escalation.md).
 
 That runs 39 Python tests, the web suite, and the TUI suite; CI
 ([workflow](.github/workflows/test.yml)) runs the same on every push and PR.
