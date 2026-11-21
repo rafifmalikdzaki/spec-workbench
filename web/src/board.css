@@ -452,7 +452,7 @@
   .board-header { row-gap: 6px; }
   .board-heading { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: flex-start; }
   .board-header-actions { grid-column: 3; }
-  .board-navigation { flex-wrap: wrap; }
+  .board-navigation { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
   .board-navigation-main, .board-review-actions { flex-wrap: wrap; gap: 8px; }
   .board-navigation-main > [data-slot="select"] { flex: 1 1 100%; }
   .board-navigation-main > [data-slot="select"] > [data-slot="select-trigger"] { width: 100%; }

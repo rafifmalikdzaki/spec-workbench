@@ -86,11 +86,11 @@ function itemPosition(items: Card[], x: number, y: number, width: number, height
   ))).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] ?? { x, y }
 }
 
-function Picker({ label, value, options, onChange }: { label: string; value: string; options: Option[]; onChange: (value: string) => void }) {
+function Picker({ label, value, options, onChange, inline = false }: { label: string; value: string; options: Option[]; onChange: (value: string) => void; inline?: boolean }) {
   return <Field>
-    <FieldLabel>{label}</FieldLabel>
+    {!inline && <FieldLabel>{label}</FieldLabel>}
     <Select value={value} items={options} onValueChange={value => { if (value !== null) onChange(value) }}>
-      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label={inline ? label : undefined}><SelectValue /></SelectTrigger>
       <SelectContent>{options.map(option => <SelectItem value={option.value} key={option.value}>{option.label}</SelectItem>)}</SelectContent>
     </Select>
   </Field>
@@ -562,20 +562,22 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
       </div>
       <div className="board-heading">
         <h1>{board?.title ?? boards.find(item => item.id === boardId)?.title ?? 'Boards'}</h1>
-        {board && editing && <Button onClick={() => setRename({ title: board.title, revision: board.revision })}>Rename</Button>}
       </div>
       <div className="board-header-actions">
         <span className="board-session" title={session?.actor.id}>
           <i data-connection={connection} aria-hidden="true" />{session?.board_mode === 'shared' ? 'Shared' : 'Local'}
         </span>
+        {board && editing && <Button onClick={() => setRename({ title: board.title, revision: board.revision })}>Rename</Button>}
         {session?.manifest && <Button onClick={() => onOpenDesign()}>Design &amp; Git</Button>}
         <HelpDialog />
       </div>
     </header>
     <div className="board-navigation">
-      {boards.length > 0 && <Picker label="Board" value={boardId}
-        options={boards.map(choice => ({ value: choice.id, label: choice.title }))} onChange={workspace.select} />}
-      {editing && <Button onClick={() => setCreating(!creating)}>New board</Button>}
+      <div className="board-navigation-main">
+        {boards.length > 0 && <Picker inline label="Board" value={boardId}
+          options={boards.map(choice => ({ value: choice.id, label: choice.title }))} onChange={workspace.select} />}
+        {editing && <Button onClick={() => setCreating(!creating)}>New board</Button>}
+      </div>
       <div className="board-review-actions">
         {board && <>
           <Button aria-pressed={inspector === 'activity'} onClick={() => setInspector(inspector === 'activity' ? null : 'activity')}>Activity</Button>
