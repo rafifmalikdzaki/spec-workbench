@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { OverlayHost } from '@ui-sdk/react/overlays'
+import { toast } from '@ui-sdk/react/toast'
 import { Diagram } from './App'
 import { DesignReviews } from './DesignReviews'
 import './board.css'
@@ -873,13 +875,26 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
               <div key={link.id} className="board-connection-row">
                 <span>{linkLabel(link.from)} → {linkLabel(link.to)}</span>
                 {editing && <Button aria-label={`Remove connection from ${linkLabel(link.from)} to ${linkLabel(link.to)}`}
-                  onClick={() => apply({ kind: 'link_remove', link_id: link.id })}>Remove</Button>}
+                  onClick={async () => {
+                    if (await apply({ kind: 'link_remove', link_id: link.id })) {
+                      toast('Connection removed', {
+                        action: { label: 'Undo', onAction: () => {
+                          void apply({ kind: 'link_add', link: { id: uid(), from: link.from, to: link.to, label: link.label } })
+                        } },
+                      })
+                    }
+                  }}>Remove</Button>}
               </div>)}
           </section>}
           <ThreadPanel key={selectedItem.id + '-threads'} itemId={selectedItem.id} threads={selectedThreads} apply={apply} />
           {editing && <Button className="board-danger"
             onClick={async () => {
-              if (await apply({ kind: 'item_remove', item_id: selectedItem.id, expected_revision: board.revision })) setInspector(null)
+              const yes = await confirm({
+                title: `Remove “${selectedItem.title}”?`,
+                description: 'This removes the item and its connections from the board. Its discussion threads stay archived. This cannot be undone.',
+                confirmLabel: 'Remove', cancelLabel: 'Cancel',
+              })
+              if (yes && await apply({ kind: 'item_remove', item_id: selectedItem.id, expected_revision: board.revision })) setInspector(null)
             }}>Remove item</Button>}
         </>}
         {inspector === 'item' && !selectedItem && <>

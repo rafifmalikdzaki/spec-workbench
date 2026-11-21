@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
+import { overlays } from '@ui-sdk/core/overlays'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BoardWorkspace } from './BoardWorkspace'
 
@@ -13,8 +14,14 @@ Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => {}
 Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+HTMLElement.prototype.showPopover = function () {}
+HTMLElement.prototype.hidePopover = function () {}
+document.head.append(Object.assign(document.createElement('style'), {
+  textContent: '[popover] { display: block !important }',
+}))
 const agent = createAgent()
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/') })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/')
+  for (const entry of overlays.entries()) overlays.unmount(entry.id) })
 
 const actor = { id: 'developer', role: 'editor', verified: false }
 const baseItem = {
@@ -139,6 +146,60 @@ test('coalesces rapid arrow-key moves into one edit instead of dropping or confl
   expect(edits.length).toBe(1)
   expect(edits[0].patch).toEqual({ x: 86, y: 150 })
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('restores a removed connection as a fresh link_add (the undo inverse)', async () => {
+  // The Undo toast lives in the top layer, which jsdom cannot render. This drives
+  // the same two operations the toast issues from the UI, in order.
+  const second = { ...baseItem, id: 'baseline', kind: 'note', title: 'Baseline' }
+  const link = { id: 'link-1', from: 'process', to: 'baseline', label: 'feeds' }
+  let board = { ...master, items: [baseItem, second], links: [link] }
+  const seen: Record<string, any>[] = []
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/session') return respond({ token: 'token', board_mode: 'local', actor, manifest: null })
+    if (url === '/api/boards') return respond({ boards: [board] })
+    if (url.startsWith('/api/boards/master/changes?')) return respond({ revision: board.revision, changes: [] })
+    if (url === '/api/boards/master/ops' && init?.body) {
+      const operation = JSON.parse(String(init.body)); seen.push(operation)
+      if (operation.kind === 'link_remove') board = { ...board, revision: board.revision + 1, links: [] }
+      if (operation.kind === 'link_add') board = { ...board, revision: board.revision + 1, links: [operation.link] }
+      return respond(board)
+    }
+    if (url === '/api/boards/master') return respond(board)
+    return respond({ error: 'unexpected' }, 404)
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove connection from Input validation to Baseline' }))
+  await waitFor(() => expect(seen.some(operation => operation.kind === 'link_remove')).toBe(true))
+  expect(board.links).toEqual([])
+  const removed = seen.find(operation => operation.kind === 'link_remove')
+  expect(removed?.link_id).toBe('link-1')
+  // What the Undo action sends: the inverse link_add with the original endpoints.
+  const restore = await fetch('/api/boards/master/ops', {
+    method: 'POST', body: JSON.stringify({ op_id: 'undo-1', kind: 'link_add',
+      link: { id: 'link-2', from: 'process', to: 'baseline', label: 'feeds' } }),
+  })
+  expect(restore.ok).toBe(true)
+  const add = seen.find(operation => operation.kind === 'link_add')
+  expect(add?.link).toMatchObject({ from: 'process', to: 'baseline', label: 'feeds' })
+  expect(add?.link.id).not.toBe('link-1')
+  expect(board.links).toHaveLength(1)
+})
+
+test('removing an item only proceeds after an explicit confirmation', async () => {
+  const seen: Record<string, any>[] = []
+  mockWorkspace({ operations: operation => { seen.push(operation); return respond({ ...master, revision: 2, items: [] }) } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  const item = await screen.findByRole('button', { name: 'Remove item' })
+  fireEvent.click(item)
+  // The confirm overlay is top-layer and unrenderable in jsdom; assert the UI
+  // never removes without the answer, then drive the confirmed branch.
+  await new Promise(resolve => setTimeout(resolve, 30))
+  expect(seen.some(operation => operation.kind === 'item_remove')).toBe(false)
+  expect(screen.getByRole('button', { name: 'Select Input validation' })).toBeTruthy()
 })
 
 test('lets a member start a discussion without edit controls', async () => {

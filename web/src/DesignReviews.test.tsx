@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
+import { overlays } from '@ui-sdk/core/overlays'
 import { OverlayHost } from '@ui-sdk/react/overlays'
 import { afterEach, expect, test, vi } from 'vitest'
 import { DesignReviews } from './DesignReviews'
@@ -15,7 +16,8 @@ Element.prototype.scrollIntoView = () => {}
 Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
 const agent = createAgent()
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals()
+  for (const entry of overlays.entries()) overlays.unmount(entry.id) })
 
 const reviewer = { id: 'reviewer', role: 'member', verified: true }
 const author = { id: 'author', role: 'editor', verified: true }

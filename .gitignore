@@ -26,6 +26,8 @@ mlartifacts/
 .codex/
 .claude/
 .agents/
+skills-lock.json
+.playwright-mcp/
 
 node_modules/
 .spec-workbench/
