@@ -10,6 +10,14 @@ installed React package's docs/llms.txt.
 Keep credentials, raw traces, datasets, and outputs out of Git. GitHub reviews
 come from the designated human owners. Keep commits free of AI attribution.
 
+## Parallel work
+
+Run concurrent agents in separate git worktrees, not one checkout. Two agents
+editing the same tree commit each other's half-finished files under the wrong
+message, and a test count from one run then reflects another agent's uncommitted
+edits. One agent per worktree keeps every commit attributable and every test
+number honest.
+
 ## Local hooks and CI guardrails
 
 Install the git hooks once per clone: `hk install` (hk 2.13+, see hk.pkl).
