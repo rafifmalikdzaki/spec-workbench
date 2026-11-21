@@ -310,6 +310,61 @@ test('keeps the camera in place while the inspector opens, edits, and closes', a
   expect(cameraTransform()).toBe(opened)
 })
 
+test('a single click that ends a press opens the inspector once and keeps it open', async () => {
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const handle = await screen.findByRole('button', { name: 'Select Input validation' })
+  press(handle, { x: 200, y: 260, up: 201 })
+  // jsdom's pointer press fires no click of its own, so drive the click the
+  // browser would send after that press: it must not toggle the panel shut.
+  fireEvent.click(handle, { detail: 1 })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  expect(screen.getAllByLabelText('Board details')).toHaveLength(1)
+  expect(screen.getByLabelText('Item title')).toBeTruthy()
+})
+
+test('opens the inspector once from Enter or Space on a focused card, and keeps arrow moves', async () => {
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({ operations: operation => {
+    seen.push(operation)
+    return respond({ ...master, revision: master.revision + seen.length,
+      items: [{ ...baseItem, x: (operation.patch as { x: number } | undefined)?.x ?? baseItem.x }] })
+  } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const handle = await screen.findByRole('button', { name: 'Select Input validation' })
+  // Exactly one inspector, asserted on the accessible structure rather than on
+  // a transient class: a double toggle would unmount it on the second call.
+  const inspector = () => screen.queryAllByLabelText('Board details').length
+  expect(inspector()).toBe(0)
+  handle.focus()
+  expect(document.activeElement).toBe(handle)
+
+  fireEvent.keyDown(handle, { key: 'Enter' })
+  expect(await screen.findByLabelText('Item title')).toBeTruthy()
+  expect(inspector()).toBe(1)
+  // One keypress must not fire a second activation through the native click.
+  fireEvent.click(handle)
+  expect(inspector()).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+  await waitFor(() => expect(screen.queryByLabelText('Item title')).toBeNull())
+
+  fireEvent.keyDown(handle, { key: ' ' })
+  expect(await screen.findByLabelText('Item title')).toBeTruthy()
+  expect(inspector()).toBe(1)
+  fireEvent.click(handle)
+  expect(inspector()).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+  await waitFor(() => expect(screen.queryByLabelText('Item title')).toBeNull())
+
+  // The arrow-key move handler still owns the arrows and opens nothing.
+  fireEvent.keyDown(handle, { key: 'ArrowRight' })
+  await new Promise(resolve => setTimeout(resolve, 250))
+  expect(inspector()).toBe(0)
+  const edits = seen.filter(operation => operation.kind === 'item_edit')
+  expect(edits.length).toBe(1)
+  expect(edits[0].patch).toEqual({ x: 86, y: 150 })
+})
+
 test('opens the inspector on a plain card click but not on a drag or the resize corner', async () => {
   const seen: Record<string, unknown>[] = []
   mockWorkspace({ operations: operation => { seen.push(operation); return respond({ ...master, revision: 2 }) } })

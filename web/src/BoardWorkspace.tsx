@@ -491,6 +491,20 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
     }
   }
 
+  // Pointer presses open the inspector from the gesture that ends them (see
+  // finishGesture), so the click that follows a press must stay inert. Keyboard
+  // activation opens here instead: preventDefault consumes the keypress, so the
+  // native click never fires and one keypress opens the inspector exactly once.
+  function activateByKey(event: KeyboardEvent<HTMLElement>, item: Card) {
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      moveByKey(event, item)
+      return
+    }
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+    event.preventDefault()
+    openItem(item)
+  }
+
   function startGesture(event: PointerEvent<HTMLElement>, item?: Card, resizing = false) {
     if (event.button !== 0 && event.button !== 1) return
     const context = { pointer: event.pointerId, x: event.clientX, y: event.clientY, scale: camera.scale }
@@ -735,9 +749,10 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
                 data-selected={selected === item.id} data-from={connectionStart === item.id}
                 style={{ left: item.x, top: item.y, width: item.width, height: item.height }}>
                 <Button className="board-card-handle" onPointerDown={event => startGesture(event, item)}
-                  onKeyDown={event => moveByKey(event, item)} onClick={event => {
+                  onKeyDown={event => activateByKey(event, item)} onClick={event => {
                     if (event.detail === 0) openItem(item)
-                  }} aria-label={'Select ' + item.title}>
+                  }}
+                  aria-label={'Select ' + item.title}>
                   <span className="board-card-icon" aria-hidden="true">{item.kind === 'mermaid' ? '◇' : item.kind === 'link' ? '↗' : '◦'}</span>
                   <strong>{item.title}</strong>
                   {comments > 0 && <small aria-label={`${comments} open threads`}>{comments}</small>}

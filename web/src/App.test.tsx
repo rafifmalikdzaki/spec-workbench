@@ -110,3 +110,56 @@ test('switches to Edit mode and keeps the choice in the URL', async () => {
   await waitFor(() => expect(screen.queryByLabelText('Design source')).toBeNull())
   expect(new URLSearchParams(window.location.search).get('mode')).toBe('read')
 })
+
+// The checkpoint dialog is the approval step: it must name the tag it writes
+// and the commit it approves before the confirm can be pressed.
+// The dialog is a top-layer popover, which jsdom cannot hit-test, so this reads
+// its rendered content by its stable role attribute instead of by accessibility.
+function openCheckpointDialog(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Approve checkpoint' }))
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+  if (!dialog) throw new Error('The checkpoint dialog did not render')
+  return dialog
+}
+
+test('checkpoint dialog names the version and the approving commit before confirming', async () => {
+  window.history.replaceState(null, '', '/?view=design')
+  const request = mockRequests()
+  render(<App />)
+  await screen.findByRole('heading', { level: 2, name: 'Protocol' })
+  const dialog = openCheckpointDialog()
+  expect(dialog.textContent).toContain('annotated Git tag')
+  expect(dialog.textContent).toContain('cannot re-point')
+  // The commit being approved is named, not summarised.
+  expect(dialog.querySelector('code')?.textContent).toBe('commit')
+  const version = dialog.querySelector('input')!
+  expect(version.getAttribute('aria-label') ?? dialog.textContent).toContain('Checkpoint version')
+  const confirmButton = () => [...dialog.querySelectorAll('button')]
+    .find(button => button.textContent?.startsWith('Create checkpoint'))!
+  expect(confirmButton().hasAttribute('disabled')).toBe(true)
+  fireEvent.input(version, { target: { value: 'v0.2.0' } })
+  const confirm = confirmButton()
+  expect(confirm.textContent).toBe('Create checkpoint v0.2.0')
+  expect(confirm.hasAttribute('disabled')).toBe(false)
+  fireEvent.click(confirm)
+  await waitFor(() => expect(request.mock.calls.some(([url]) => url === '/api/checkpoint')).toBe(true))
+  const call = request.mock.calls.find(([url]) => url === '/api/checkpoint')!
+  expect(JSON.parse(String(call[1]?.body))).toEqual({ version: 'v0.2.0', commit: 'commit' })
+})
+
+test('checkpoint confirm stays disabled for a malformed or already-taken version', async () => {
+  window.history.replaceState(null, '', '/?view=design')
+  mockRequests()
+  render(<App />)
+  await screen.findByRole('heading', { level: 2, name: 'Protocol' })
+  const dialog = openCheckpointDialog()
+  const input = dialog.querySelector('input')!
+  const confirmButton = () => [...dialog.querySelectorAll('button')]
+    .find(button => button.textContent?.startsWith('Create checkpoint'))!
+  fireEvent.input(input, { target: { value: '0.2.0' } })
+  expect(confirmButton().hasAttribute('disabled')).toBe(true)
+  expect(dialog.textContent).toContain('Use a version such as v0.1.0.')
+  fireEvent.input(input, { target: { value: 'v0.1.0' } })
+  expect(confirmButton().hasAttribute('disabled')).toBe(true)
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('spec/v0.1.0 already pins this commit')
+})

@@ -133,6 +133,10 @@ code { overflow-wrap: anywhere; }
 .trace [data-status="error"] { border-color: #a33120; }
 .trace code { margin-left: 10px; }
 .dialog { padding: 22px; }
+.checkpoint-effect { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px;
+  margin: 12px 0; font-size: 14px; }
+.checkpoint-effect dt { color: #5f6b62; }
+.checkpoint-effect dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 @media (max-width: 830px) {
   .layout { grid-template-columns: 170px minmax(0, 1fr); }
   .design-grid { grid-template-columns: minmax(0, 1fr); }
