@@ -343,7 +343,11 @@ const sheetBackground = () => ['.board-header', '.board-navigation']
   .flatMap(selector => [...document.querySelectorAll(selector)])
 
 function BoardSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return <Drawer open modal side="right" persistentElements={sheetBackground} onOpenChange={open => { if (!open) onClose() }}>
+  // Return focus to whatever opened the sheet; the drawer's own fallback lands
+  // on <body> when the opener is inside the element made inert.
+  const opener = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : document.activeElement as HTMLElement)
+  const restore = () => { const target = opener.current; if (target?.isConnected) requestAnimationFrame(() => target.focus()) }
+  return <Drawer open modal side="right" persistentElements={sheetBackground} onOpenChange={open => { if (!open) { onClose(); restore() } }}>
     <DrawerBackdrop className="board-scrim" />
     <DrawerContent className="board-sheet" data-testid="board-sheet" initialFocus="content">
       <div className="board-inspector-top">

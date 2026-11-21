@@ -118,18 +118,20 @@
 .board-session i { width: 7px; height: 7px; border-radius: 100%; background: #e9bc77; }
 .board-session i[data-connection="ready"] { background: #8dddca; }
 .board-session i[data-connection="offline"] { background: #ef9b91; }
-/* The picker and the actions are controls for the same board, so they read as
-   one cluster: the bar holds its content width instead of stretching, and the
-   gap between the two groups matches the 12px used inside them. */
+/* The bar spans the window so its chrome never stops halfway across it, but
+   the controls sit at the trailing edge: the board picker answers "which
+   board am I on" beside the actions for that board, and the leading span
+   stays empty rather than splitting the two groups across the window. */
 .board-navigation {
   min-height: 0;
-  justify-content: flex-start;
+  justify-content: flex-end;
   gap: 12px;
-  width: max-content;
+  width: 100%;
   max-width: 100%;
   box-sizing: border-box;
 }
 .board-navigation-main, .board-review-actions { gap: 12px; }
+.board-review-actions { margin-inline-start: 0; }
 .board-navigation-main { flex: 0 1 auto; }
 .board-navigation-main > [data-slot="select"] { flex: 0 0 auto; }
 .board-navigation-main > [data-slot="select"] > [data-slot="select-trigger"] { width: min(280px, 40vw); }
@@ -488,7 +490,8 @@
   height: auto;
   max-height: 85dvh;
   padding: 13px 14px 20px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--workbench-edge);
   border-inline-end: 0;
