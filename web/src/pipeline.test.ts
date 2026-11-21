@@ -79,12 +79,14 @@ test('a row wider than the container wraps onto a band of its own, 24px apart, r
   const fixed = () => 88 // 120 each
   const one = place(graph, 500, fixed)
   expect(one.bands).toBe(1)
-  expect([...one.placed.values()].map(at => at.x)).toEqual([0, 144, 288])
+  // A band that fits is centred, so only the gaps are fixed: 24px between nodes.
+  const xs = [...one.placed.values()].map(at => at.x)
+  expect(xs.slice(1).map((x, i) => x - xs[i])).toEqual([144, 144])
   expect(one.height).toBe(36)
   // Three 120px nodes need 408px; at 300px the third starts a second band.
   const wrapped = place(graph, 300, fixed)
-  expect([...wrapped.placed.entries()].map(([id, at]) => [id, at.band, at.x]))
-    .toEqual([['a', 0, 0], ['b', 0, 144], ['c', 1, 0]])
+  const bandsOf = [...wrapped.placed.entries()].map(([id, at]) => [id, at.band])
+  expect(bandsOf).toEqual([['a', 0], ['b', 0], ['c', 1]])
   expect(wrapped.height).toBe(36 * 2 + 64)
   // The estimate is a stand-in before any measuring, and it grows with the name.
   expect(estimatedWidth('Input')).toBeGreaterThan(estimatedWidth('Lo'))

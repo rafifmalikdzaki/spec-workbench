@@ -158,19 +158,33 @@ export function place(graph: Graph, width: number, measure: (text: string) => nu
   const placed = new Map<string, Placed>()
   let band = 0
   const rows = graph.rows.map(({ row, nodes }) => {
-    let x = 0
+    // Wrap into bands first, then centre each band. Centring after wrapping
+    // means a short row of roots sits over its child instead of sweeping an
+    // edge across the whole width.
+    const bandsOf: { id: string; width: number }[][] = []
+    let current: { id: string; width: number }[] = []
+    let used = 0
     for (const node of nodes) {
       const measured = nodeWidth(node.label, measure)
-      if (x > 0 && x + measured > width) {
-        x = 0
-        band++
+      if (current.length && used + measured > width) {
+        bandsOf.push(current)
+        current = []
+        used = 0
       }
-      placed.set(node.id, { row, band, x, width: measured })
-      x += measured + NODE_GAP
+      current.push({ id: node.id, width: measured })
+      used += measured + NODE_GAP
     }
-    const last = band
-    band++
-    return { row, nodes, bands: last }
+    if (current.length) bandsOf.push(current)
+    for (const bandNodes of bandsOf) {
+      const total = bandNodes.reduce((sum, n) => sum + n.width, 0) + (bandNodes.length - 1) * NODE_GAP
+      let x = total <= width ? Math.round((width - total) / 2) : 0
+      for (const node of bandNodes) {
+        placed.set(node.id, { row, band, x, width: node.width })
+        x += node.width + NODE_GAP
+      }
+      band++
+    }
+    return { row, nodes }
   })
   const bands = Math.max(0, band)
   return { graph: { rows, edges: graph.edges }, placed, bands, height: bandHeight(bands) }

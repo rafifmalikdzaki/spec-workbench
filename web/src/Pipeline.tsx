@@ -116,12 +116,14 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
 
   // The parent hands the report in as fresh closures each render; the graph only
   // depends on the manifest and on the state of each node, so a status poll that
-  // marks a node ochre does not move it.
+  // marks a node ochre does not move it. The key below is what makes a poll
+  // redraw the state without re-laying out on every unrelated render.
   const report = useRef({ affected, needsReview })
   report.current = { affected, needsReview }
+  const stateKey = ids.map(id => `${id}:${affected(id)}:${needsReview(id) ? 1 : 0}`).join(',')
   const graph = useMemo(() => layout(processes, id => ({
     affected: report.current.affected(id), review: report.current.needsReview(id),
-  })), [processes])
+  })), [processes, stateKey])
   const { placed, height } = useMemo(() => place(graph, width, estimatedWidth), [graph, width])
 
   // The export file lives outside the manifest (design.yaml registers documents,
