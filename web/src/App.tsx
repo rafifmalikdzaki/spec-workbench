@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { readDraft, writeDraft } from './drafts'
+import { HistoryPanel } from './HistoryPanel'
 
 type RecordSource = {
   path: string
@@ -178,6 +179,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
   const [tab, setTab] = useState('design')
   const [diff, setDiff] = useState('')
   const [blame, setBlame] = useState('')
+  const [blameFailed, setBlameFailed] = useState(false)
   const [stack, setStack] = useState<Stack>()
   const [trace, setTrace] = useState<Trace>()
   const [traces, setTraces] = useState<Trace[]>([])
@@ -228,10 +230,12 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
     if (tab === 'evidence') get<Evidence[]>('/api/evidence').then(setEvidence).catch(err => setError(message(err)))
     if (tab === 'history') {
       const params = query(historical ? { from: base, to: at } : { from: base })
+      setBlameFailed(false)
       get<{ diffs: Record<string, string> }>('/api/context?' + params)
         .then(data => setDiff(data.diffs[id] || '')).catch(err => setError(message(err)))
       get<{ blame: string }>('/api/blame?' + query({ id, at: historical ? at : 'HEAD' }))
-        .then(data => setBlame(data.blame)).catch(err => setError(message(err)))
+        .then(data => { setBlame(data.blame ?? ''); setBlameFailed(false) })
+        .catch(err => { setBlame(''); setBlameFailed(true); setError(message(err)) })
     }
   }, [tab, base, at, id, historical, report?.digest])
 
@@ -384,9 +388,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
           </>}
         </TabsPanel>
         <TabsPanel value="history">
-          <h2>Source history</h2>
-          <h3>Comparison</h3><pre>{diff || 'No source changes in this comparison.'}</pre>
-          <h3>Git blame</h3><pre>{blame || 'No committed source attribution.'}</pre>
+          <HistoryPanel diff={diff} blame={blame} loadError={blameFailed} />
         </TabsPanel>
         <TabsPanel value="stack">
           <h2>Tech stack</h2>

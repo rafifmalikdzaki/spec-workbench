@@ -154,3 +154,11 @@ code { overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 th, td { padding: 7px 10px; border-bottom: 1px solid #d9d3c4; text-align: left; overflow-wrap: anywhere; }
 tbody th { font-weight: 400; }
+/* Attribution prints only the author name; the commit and the dates sit in
+   their own columns so a run of lines reads as one row. */
+.blame th[scope="row"] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.blame td { font-variant-numeric: tabular-nums; }
+.blame code { font-size: 12px; }
+.raw-blame { margin: 12px 0 0; }
+.raw-blame [data-slot="collapsible-panel"] { padding: 0 0 4px; }
+
