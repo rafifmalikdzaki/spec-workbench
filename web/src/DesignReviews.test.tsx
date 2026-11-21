@@ -78,9 +78,9 @@ test('shows the author their role and who acts next instead of judge controls', 
   render(<><DesignReviews boardId="master" token="token" actor={author} initialReviewId={review.id} /><OverlayHost /></>)
   expect(await screen.findByText('Verify study design')).toBeTruthy()
   expect(screen.getByText(/You opened this review/)).toBeTruthy()
-  expect(screen.getByText(/Waiting on reviewer to sign off/)).toBeTruthy()
+  expect(screen.getByText(/Every check passes/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Approve pinned review' })).toBeNull()
-  expect(screen.getByTitle('reviewer: pass')).toBeTruthy()
+  expect(screen.getByText('reviewer passed')).toBeTruthy()
 })
 
 test('names the owner as the next actor while a blocker awaits a response', async () => {

@@ -95,36 +95,46 @@ function latestJudgment(review: Review, checkId: string, reviewer: string) {
 
 function reviewProgress(review: Review, actor: Actor): ReviewProgress {
   const snapshot = review.snapshot
+  const isReviewer = snapshot.reviewers.includes(actor.id)
   const isAuthor = snapshot.author.id === actor.id
   const isOwner = snapshot.owner === actor.id
-  const canJudge = review.status === 'open' && snapshot.reviewers.includes(actor.id) && !isAuthor
+  const canJudge = review.status === 'open' && isReviewer && !isAuthor
   const total = snapshot.checklist.length
   const myPassed = snapshot.checklist.filter(check => latestJudgment(review, check.id, actor.id)?.passed).length
-  const allJudged = snapshot.reviewers.every(reviewer =>
-    snapshot.checklist.every(check => latestJudgment(review, check.id, reviewer)?.passed))
+  const signed = new Set(review.approvals.map(approval => approval.actor.id))
+  // The backend approves on one reviewer's judgments, so "judged" means every
+  // check has a passing judgment from someone, not from everyone.
+  const allJudged = snapshot.checklist.every(check =>
+    review.judgments.some(judgment => judgment.check_id === check.id && judgment.passed))
   const openBlockers = review.blockers.filter(blocker => !blocker.resolution).length
   const canApprove = canJudge && myPassed === total && openBlockers === 0
   const phase = review.status === 'approved' ? 'approved' : openBlockers ? 'blocked' : 'judging'
-  const role = canJudge || snapshot.reviewers.includes(actor.id) ? 'reviewer' : isAuthor ? 'author' : isOwner ? 'owner' : 'viewer'
+  const role = isReviewer ? 'reviewer' : isAuthor ? 'author' : isOwner ? 'owner' : 'viewer'
   let next: string
   if (phase === 'approved') {
     next = `Approved by ${review.approvals.map(approval => approval.actor.id).join(', ')}. This snapshot is signed.`
   } else if (openBlockers) {
     const blocker = review.blockers.find(entry => !entry.resolution)!
     const label = snapshot.checklist.find(check => check.id === blocker.check_id)?.label ?? blocker.check_id
-    next = blocker.response
-      ? `Waiting on a reviewer other than ${blocker.response.actor.id} to verify the response on “${label}”.`
-      : `Waiting on ${snapshot.owner} (decision owner) to respond to the blocker on “${label}”.`
+    if (!blocker.response) next = `Waiting on ${snapshot.owner} (decision owner) to respond to the blocker on “${label}”.`
+    else if (isReviewer && blocker.response.actor.id !== actor.id)
+      next = `Your turn: verify ${blocker.response.actor.id}'s response to the blocker on “${label}”.`
+    else next = `Waiting on a reviewer other than ${blocker.response.actor.id} to verify the response on “${label}”.`
   } else if (canApprove) {
     next = 'Your turn: approve the pinned snapshot to sign off.'
-  } else if (canJudge) {
+  } else if (canJudge && myPassed < total) {
     const remaining = total - myPassed
     next = `Your turn: judge ${remaining} remaining ${remaining === 1 ? 'check' : 'checks'}, then sign off.`
+  } else if (isReviewer && myPassed === total) {
+    next = 'Your judgments are complete. The snapshot is waiting on the other reviewers.'
+  } else if (allJudged && snapshot.checklist.every(check =>
+    snapshot.reviewers.some(reviewer => latestJudgment(review, check.id, reviewer)?.passed))) {
+    next = 'Every check passes. Waiting on a reviewer to sign off.'
   } else {
     const pending = snapshot.reviewers.filter(reviewer =>
       !snapshot.checklist.every(check => latestJudgment(review, check.id, reviewer)?.passed))
-    const who = (pending.length ? pending : snapshot.reviewers).join(', ')
-    next = pending.length ? `Waiting on ${who} to judge and sign off.` : `Waiting on ${who} to sign off.`
+    const who = pending.length ? pending.join(', ') : 'assigned reviewers'
+    next = signed.size ? `Waiting on ${who} for the remaining checks.` : `Waiting on ${who} to judge and sign off.`
   }
   return { phase, role, canJudge, canApprove, myPassed, total, allJudged, openBlockers, next }
 }
@@ -348,8 +358,11 @@ function ReviewDetail({ review, actor, apply, busy }: {
           <span className="review-check-chips">{snapshot.reviewers.map(reviewer => {
             const judgment = latestJudgment(review, check.id, reviewer)
             const state = judgment ? (judgment.passed ? 'pass' : 'fail') : 'awaiting'
-            return <i key={reviewer} data-state={state} title={`${reviewer}: ${judgment ? (judgment.passed ? 'pass' : 'needs work') : 'awaiting judgment'}`}>
-              {reviewer}<span aria-hidden="true">{judgment ? (judgment.passed ? ' ✓' : ' ✗') : ' ·'}</span>
+            const outcome = judgment ? (judgment.passed ? 'passed' : 'needs work') : 'awaiting judgment'
+            return <i key={reviewer} data-state={state}>
+              <span aria-hidden="true">{reviewer}</span>
+              <span className="visually-hidden">{reviewer} {outcome}</span>
+              <span aria-hidden="true">{judgment ? (judgment.passed ? ' ✓' : ' ✗') : ' ·'}</span>
             </i>
           })}</span>
         </div>

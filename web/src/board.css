@@ -265,7 +265,7 @@
   background: var(--workbench-chrome);
   border: 1px solid #647f72;
   border-radius: 8px;
-  box-shadow: 0 1px 2px #00000030, 0 8px 20px -12px #00000070;
+  box-shadow: 0 1px 2px #00000030, 0 6px 16px -10px #00000070;
 }
 .board-tools [data-slot="button"] { background: transparent; border-color: transparent; }
 .board-tools [data-slot="button"]:hover { background: #22332c; }
@@ -351,7 +351,6 @@
   font: 600 11px/1.2 ui-monospace, monospace;
   margin: 4px 8px;
   padding: 3px 6px;
-  text-transform: capitalize;
 }
 .design-reviews, .design-reviews .review-form, .design-review-dialog .review-form {
   display: grid;

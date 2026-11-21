@@ -15,6 +15,11 @@ body { margin: 0; }
   grid-template-columns: 238px minmax(0, 1fr);
   min-height: 100vh;
   color-scheme: light;
+}
+/* Popups render outside .layout, so the light tokens go on the body while the
+   reading room is open; otherwise dialogs and toasts invert under OS dark mode. */
+body:has(.layout) {
+  color-scheme: light;
   --ui-background: #fbf8f0;
   --ui-foreground: #1f2a24;
   --ui-muted: #e6e3d8;

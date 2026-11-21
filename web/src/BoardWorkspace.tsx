@@ -28,26 +28,6 @@ const draftKeys = ['title', 'text', 'ref', 'width', 'height'] as const
 
 type DraftFields = Pick<CardFields, typeof draftKeys[number]>
 
-class BoardRequestError extends Error {
-  constructor(readonly status: number, readonly payload: { error?: string; current?: Board }) {
-    super(payload.error || 'The board request failed.')
-  }
-}
-
-async function request<T>(path: string, signal?: AbortSignal, write?: { token: string; body: unknown }): Promise<T> {
-  const response = await fetch(path, {
-    signal,
-    ...(write ? {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Workbench-Token': write.token },
-      body: JSON.stringify(write.body),
-    } : {}),
-  })
-  const data = await response.json()
-  if (!response.ok) throw new BoardRequestError(response.status, data)
-  return data
-}
-
 
 
 function geometry(gesture: Gesture, x: number, y: number) {
@@ -590,7 +570,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
         workspace.resetFailure()
         setResetEditor(value => value + 1)
       }} />}
-    <div className="board-space">
+    <main className="board-space">
       <section className="board-stage" aria-label="Sketch board">
         <div className="board-canvas" ref={viewport} data-tool={tool} onPointerDown={event => startGesture(event)}
           onPointerMove={moveGesture} onPointerUp={event => finishGesture(event)}
@@ -720,7 +700,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
         {inspector === 'reviews' && session && <DesignReviews key={pinnedReview ?? board.id}
           boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} />}
       </aside>}
-    </div>
+    </main>
     <OverlayHost />
   </div>
 }
