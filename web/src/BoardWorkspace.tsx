@@ -47,6 +47,7 @@ type Gesture = { pointer: number; x: number; y: number; scale: number } & (
   { kind: 'pan'; camera: Camera } | { kind: 'move' | 'resize'; item: Card }
 )
 type Pending = { board: string; op_id: string; operation: Operation }
+type QueueEntry = { command: Pending; waiters: ((board: Board | undefined) => void)[] }
 type Failure = { request: Pending; reason: string; current?: Board }
 type Option = { value: string; label: string }
 const initialCamera = { x: 76, y: 71, scale: 1 }
@@ -95,6 +96,7 @@ function useWorkspace(initialBoard: string | null) {
   const active = useRef('')
   const newest = useRef(-1)
   const writing = useRef(false)
+  const queue = useRef<QueueEntry[]>([])
   const requestedBoard = useRef(initialBoard)
 
   const select = (id: string) => {
@@ -184,10 +186,8 @@ function useWorkspace(initialBoard: string | null) {
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [boardId, session?.board_mode])
 
-  const submit = async (command: Pending) => {
-    if (!session || writing.current || active.current !== command.board) return
-    writing.current = true
-    setPending(true)
+  const run = async (command: Pending): Promise<Board | undefined> => {
+    if (!session || active.current !== command.board) return undefined
     setError('')
     setFailure(undefined)
     try {
@@ -197,7 +197,7 @@ function useWorkspace(initialBoard: string | null) {
       accept(next)
       return next
     } catch (caught) {
-      if (active.current !== command.board) return
+      if (active.current !== command.board) return undefined
       if (caught instanceof BoardRequestError && caught.status === 409) {
         if (caught.payload.current) accept(caught.payload.current)
         setFailure({ request: command, reason: message(caught), current: caught.payload.current })
@@ -206,13 +206,60 @@ function useWorkspace(initialBoard: string | null) {
       } else {
         setError(message(caught))
       }
-    } finally {
-      writing.current = false
-      setPending(false)
+      return undefined
     }
   }
 
-  const apply = (operation: Operation) => submit({ board: active.current, op_id: uid(), operation })
+  const drain = async () => {
+    if (writing.current) return
+    const entry = queue.current.shift()
+    if (!entry) { setPending(false); return }
+    writing.current = true
+    setPending(true)
+    const result = await run(entry.command)
+    entry.waiters.forEach(waiter => waiter(result))
+    writing.current = false
+    void drain()
+  }
+
+  const submit = (command: Pending): Promise<Board | undefined> =>
+    new Promise(resolve => {
+      queue.current.push({ command, waiters: [resolve] })
+      void drain()
+    })
+
+  const moves = useRef<Map<string, { patch: Partial<CardFields>; expected: Partial<Card['versions']>; resolvers: ((board: Board | undefined) => void)[]; timer: number }>>(new Map())
+
+  const flushMove = (id: string) => {
+    const entry = moves.current.get(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    moves.current.delete(id)
+    void submit({ board: active.current, op_id: uid(),
+      operation: { kind: 'item_edit', item_id: id, patch: entry.patch, expected: entry.expected } })
+      .then(result => entry.resolvers.forEach(resolve => resolve(result)))
+  }
+
+  const apply = (operation: Operation): Promise<Board | undefined> => {
+    if (operation.kind === 'item_edit' && isGeometry(operation.patch)) {
+      const id = operation.item_id
+      const existing = moves.current.get(id)
+      if (existing) {
+        window.clearTimeout(existing.timer)
+        existing.patch = operation.patch
+        existing.expected = operation.expected
+        existing.timer = window.setTimeout(() => flushMove(id), 90)
+        return new Promise(resolve => existing.resolvers.push(resolve))
+      }
+      const entry = { patch: operation.patch, expected: operation.expected, resolvers: [] as ((board: Board | undefined) => void)[], timer: 0 }
+      const promise = new Promise<Board | undefined>(resolve => entry.resolvers.push(resolve))
+      entry.timer = window.setTimeout(() => flushMove(id), 90)
+      moves.current.set(id, entry)
+      return promise
+    }
+    for (const id of [...moves.current.keys()]) flushMove(id)
+    return submit({ board: active.current, op_id: uid(), operation })
+  }
 
   async function refreshConflict(current: Failure) {
     if (!current.current) return submit(current.request)
@@ -256,6 +303,9 @@ function useWorkspace(initialBoard: string | null) {
 function expectedFields(item: Card, patch: Partial<CardFields>) {
   return Object.fromEntries(Object.keys(patch).map(field => [field, item.versions[field as keyof CardFields]]))
 }
+
+const geometryKeys = ['x', 'y', 'width', 'height']
+const isGeometry = (patch: Partial<CardFields>) => Object.keys(patch).every(key => geometryKeys.includes(key))
 
 function geometry(gesture: Gesture, x: number, y: number) {
   if (gesture.kind === 'pan') return null

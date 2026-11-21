@@ -120,6 +120,27 @@ test('opens design comments directly from a board and item URL', async () => {
   expect(screen.getByLabelText<HTMLInputElement>('Item title').value).toBe('Input validation')
 })
 
+test('coalesces rapid arrow-key moves into one edit instead of dropping or conflicting', async () => {
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({
+    operations: operation => {
+      seen.push(operation)
+      return respond({ ...master, revision: master.revision + seen.length,
+        items: [{ ...baseItem, x: (operation.patch as { x: number }).x }] })
+    },
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const handle = await screen.findByRole('button', { name: 'Select Input validation' })
+  fireEvent.keyDown(handle, { key: 'ArrowRight' })
+  fireEvent.keyDown(handle, { key: 'ArrowRight' })
+  fireEvent.keyDown(handle, { key: 'ArrowRight' })
+  await new Promise(resolve => setTimeout(resolve, 250))
+  const edits = seen.filter(operation => operation.kind === 'item_edit')
+  expect(edits.length).toBe(1)
+  expect(edits[0].patch).toEqual({ x: 86, y: 150 })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 test('lets a member start a discussion without edit controls', async () => {
   const request = mockWorkspace({
     role: 'member', operations: operation => respond({
