@@ -8,8 +8,18 @@ Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => {}
 Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
+vi.stubGlobal('ResizeObserver', ResizeObserverStub)
 const agent = createAgent()
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.sessionStorage.clear() })
+afterEach(() => {
+  cleanup(); vi.unstubAllGlobals(); window.sessionStorage.clear()
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  window.history.replaceState(null, '', '/')
+})
+
+// These tests work on the source, so they start the reading room in Edit mode;
+// Read is the default (see the Read mode tests below).
+function startInEditMode() { window.history.replaceState(null, '', '/?view=design&mode=edit') }
 
 function mockRequests(stale = false) {
   const request = vi.fn(async (url: string, options?: RequestInit) => {
@@ -31,6 +41,7 @@ function mockRequests(stale = false) {
 }
 
 test('agent can discover review controls and stage an editable draft', async () => {
+  startInEditMode()
   const request = mockRequests()
   render(<App />)
   await screen.findByLabelText('Design source')
@@ -49,6 +60,7 @@ test('agent can discover review controls and stage an editable draft', async () 
 })
 
 test('restores an unsaved source draft after a reload', async () => {
+  startInEditMode()
   mockRequests()
   const first = render(<App />)
   const editor = await screen.findByLabelText<HTMLTextAreaElement>('Design source')
@@ -64,6 +76,7 @@ test('restores an unsaved source draft after a reload', async () => {
 })
 
 test('shows a stale save error and keeps the draft', async () => {
+  startInEditMode()
   mockRequests(true)
   render(<App />)
   const editor = await screen.findByLabelText<HTMLTextAreaElement>('Design source')
@@ -71,4 +84,29 @@ test('shows a stale save error and keeps the draft', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save source' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Reload before saving')
   expect(editor.value).toBe('# Draft to preserve')
+})
+
+test('opens in Read mode with one h1 and the source title below it', async () => {
+  window.history.replaceState(null, '', '/?view=design')
+  mockRequests()
+  render(<App />)
+  expect(await screen.findByRole('heading', { level: 2, name: 'Protocol' })).toBeTruthy()
+  expect(screen.queryByLabelText('Design source')).toBeNull()
+  expect(screen.getByRole('radio', { name: 'Read' }).getAttribute('aria-checked')).toBe('true')
+  const levels = screen.getAllByRole('heading').map(heading => Number(heading.tagName.slice(1)))
+  expect(levels.filter(level => level === 1)).toHaveLength(1)
+  expect(document.querySelectorAll('.document h1')).toHaveLength(0)
+})
+
+test('switches to Edit mode and keeps the choice in the URL', async () => {
+  window.history.replaceState(null, '', '/?view=design&mode=read')
+  mockRequests()
+  render(<App />)
+  await screen.findByRole('heading', { level: 2, name: 'Protocol' })
+  fireEvent.click(screen.getByRole('radio', { name: 'Edit' }))
+  expect(await screen.findByLabelText('Design source')).toBeTruthy()
+  expect(new URLSearchParams(window.location.search).get('mode')).toBe('edit')
+  fireEvent.click(screen.getByRole('radio', { name: 'Read' }))
+  await waitFor(() => expect(screen.queryByLabelText('Design source')).toBeNull())
+  expect(new URLSearchParams(window.location.search).get('mode')).toBe('read')
 })

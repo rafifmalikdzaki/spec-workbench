@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import { Button } from '@ui-sdk/react/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from '@ui-sdk/react/dialog'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
@@ -81,6 +82,17 @@ const title = (value: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
+
+// Reading room mode. Read hides the source editor and centres the document;
+// edit keeps both panes. The URL carries the choice so a reload keeps it.
+type ReadingMode = 'read' | 'edit'
+const readingMode = (): ReadingMode =>
+  new URLSearchParams(window.location.search).get('mode') === 'edit' ? 'edit' : 'read'
+function rememberReadingMode(mode: ReadingMode) {
+  const url = new URL(window.location.href)
+  url.searchParams.set('mode', mode)
+  window.history.replaceState(window.history.state, '', url)
+}
 
 let diagramId = 0
 let diagramQueue = Promise.resolve()
@@ -175,6 +187,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const [mode, setMode] = useState<ReadingMode>(readingMode)
   const historical = at !== 'Working tree'
   const unsaved = !!record && draft !== record.source
   const restored = !!record && !historical && unsaved && readDraft<string>('source-draft:' + id) === draft
@@ -245,6 +258,10 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
     setNotice('Source saved.')
   }
   function selectTab(next: string) { setTab(next); setError('') }
+  function chooseMode(next: string | null) {
+    if (next !== 'read' && next !== 'edit') return
+    setMode(next); rememberReadingMode(next); setError('')
+  }
 
   return <div className="layout">
     <aside className="rail">
@@ -287,8 +304,16 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
             <TabsTab key={name} value={name.toLowerCase()}>{name}</TabsTab>)}
         </TabsList>
         <TabsPanel value="design">
-          {record && <div className="design-grid">
-            <section aria-label="Source editor">
+          <div className="reading-controls">
+            <SegmentedControl aria-label="Reading mode" value={mode} onValueChange={chooseMode}>
+              <SegmentedControlIndicator />
+              <SegmentedControlItem value="read">Read</SegmentedControlItem>
+              <SegmentedControlItem value="edit">Edit</SegmentedControlItem>
+            </SegmentedControl>
+            {unsaved && <span className="muted">Unsaved draft</span>}
+          </div>
+          {record && <div className={'design-grid'} data-mode={mode}>
+            {mode === 'edit' && <section aria-label="Source editor">
               <Field><FieldLabel>{historical ? 'Historical source' : 'Design source'}</FieldLabel>
                 <Textarea value={draft} onValueChange={setDraft} readOnly={historical} rows={18} />
               </Field>
@@ -300,9 +325,9 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
                 }}>Discard draft</Button>
                 {restored && <span className="draft-note" role="status">Unsaved edits restored after reload.</span>}
               </div>}
-            </section>
+            </section>}
             <section aria-label="Design preview">
-              <h2>Preview</h2>
+              <h2>{record.kind === 'process' || record.kind === 'protocol' ? 'Document' : 'Diagram preview'}</h2>
               {record.kind === 'process' || record.kind === 'protocol'
                 ? <Document source={draft} />
                 : <Diagram source={draft} nodes={report?.diagrams[id]} />}
@@ -413,7 +438,39 @@ function List({ rows }: { rows: string[] }) {
 }
 
 function Document({ source }: { source: string }) {
-  return <div className="document"><Markdown>{source}</Markdown></div>
+  // The page h1 already names the record, so the mirrored title renders at h2
+  // and every heading in the source lands one level lower.
+  return <DocumentScroll><Markdown components={{
+    h1: ({ children }) => <h2>{children}</h2>,
+    h2: ({ children }) => <h3>{children}</h3>,
+    h3: ({ children }) => <h4>{children}</h4>,
+    h4: ({ children }) => <h5>{children}</h5>,
+    h5: ({ children }) => <h6>{children}</h6>,
+    h6: ({ children }) => <h6>{children}</h6>,
+  }}>{source}</Markdown></DocumentScroll>
+}
+
+// The reading region owns its scroll and keeps a visible track, so a reader can
+// see that the document continues below the fold.
+function DocumentScroll({ children }: { children: ReactNode }) {
+  const region = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const element = region.current
+    if (!element) return
+    const measure = () => setMore(element.scrollHeight - element.clientHeight - element.scrollTop > 8)
+    measure()
+    let frame = 0
+    const schedule = () => { frame = window.requestAnimationFrame(measure) }
+    element.addEventListener('scroll', measure, { passive: true })
+    // jsdom has no ResizeObserver; the scroll listener and first pass still measure there.
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+    observer?.observe(element)
+    schedule()
+    return () => { window.cancelAnimationFrame(frame); element.removeEventListener('scroll', measure); observer?.disconnect() }
+  }, [children])
+  return <div className="document-reading" ref={region} data-more={more}
+    tabIndex={0} aria-label="Document"><div className="document">{children}</div></div>
 }
 
 function ProposalCurrent({ id, at, diagram }: { id: string; at: string; diagram: boolean }) {
