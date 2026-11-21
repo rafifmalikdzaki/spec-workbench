@@ -65,6 +65,22 @@ const boardPath = (id: string) => '/api/boards/' + encodeURIComponent(id)
 const message = (error: unknown) => error instanceof Error ? error.message : 'The board request failed.'
 const draftKeys = ['title', 'text', 'ref', 'width', 'height'] as const
 
+type DraftFields = Pick<CardFields, typeof draftKeys[number]>
+
+function readDraft<T>(key: string): T | undefined {
+  try {
+    const raw = window.sessionStorage.getItem(key)
+    return raw ? JSON.parse(raw) as T : undefined
+  } catch { return undefined }
+}
+
+function writeDraft(key: string, value: unknown | undefined) {
+  try {
+    if (value === undefined) window.sessionStorage.removeItem(key)
+    else window.sessionStorage.setItem(key, JSON.stringify(value))
+  } catch { /* A full or blocked store must not break editing. */ }
+}
+
 class BoardRequestError extends Error {
   constructor(readonly status: number, readonly payload: { error?: string; current?: Board }) {
     super(payload.error || 'The board request failed.')
@@ -372,20 +388,38 @@ function NewBoard({ close, save, pending }: { close: () => void; save: (title: s
   </section>
 }
 
-function CardEditor({ item, options, onEdit, unlocked, reset }: {
+function CardEditor({ item, options, onEdit, unlocked, reset, boardId }: {
   item: Card; options: Option[]; onEdit: (patch: Edit['patch'], expected: Edit['expected']) => Promise<Board | undefined>
-  unlocked: boolean; reset: number
+  unlocked: boolean; reset: number; boardId: string
 }) {
+  const draftKey = 'board-draft:' + boardId + ':' + item.id
   const [base, setBase] = useState(item)
   const [draft, setDraft] = useState(item)
+  const [recovered, setRecovered] = useState(false)
   const fieldsChanged = draftKeys.filter(key => draft[key] !== base[key])
   const dirty = fieldsChanged.length > 0
   useEffect(() => {
     if (!dirty) { setBase(item); setDraft(item) }
   }, [item, dirty])
   useEffect(() => { setBase(item); setDraft(item) }, [reset])
+  useEffect(() => {
+    if (!unlocked) return
+    const saved = readDraft<DraftFields>(draftKey)
+    if (!saved || draftKeys.every(key => saved[key] === item[key])) { writeDraft(draftKey, undefined); return }
+    setBase(item)
+    setDraft({ ...item, ...saved })
+    setRecovered(true)
+  }, [draftKey, unlocked])
+  useEffect(() => {
+    if (!unlocked) return
+    writeDraft(draftKey, dirty ? Object.fromEntries(fieldsChanged.map(key => [key, draft[key]])) : undefined)
+  }, [draft, dirty, unlocked])
   const patch = Object.fromEntries(fieldsChanged.map(key => [key, draft[key]]))
   return <>
+    {recovered && dirty && <p className="board-draft-note" role="status">
+      Unsaved edits restored from before the last reload.{' '}
+      <Button onClick={() => { writeDraft(draftKey, undefined); setBase(item); setDraft(item); setRecovered(false) }}>Discard edits</Button>
+    </p>}
     <Field><FieldLabel>Item title</FieldLabel>
       <Input value={draft.title} readOnly={!unlocked} onValueChange={title => setDraft({ ...draft, title })} maxLength={160} />
     </Field>
@@ -405,7 +439,7 @@ function CardEditor({ item, options, onEdit, unlocked, reset }: {
         onClick={async () => {
           const updated = await onEdit(patch, expectedFields(base, patch))
           const saved = updated?.items.find(candidate => candidate.id === item.id)
-          if (saved) { setBase(saved); setDraft(saved) }
+          if (saved) { setBase(saved); setDraft(saved); writeDraft(draftKey, undefined); setRecovered(false) }
         }}>Save item</Button>
     </>}
     {item.kind === 'mermaid' && draft.text.trim() && <div className="board-mermaid-detail"><Diagram source={draft.text} /></div>}
@@ -867,7 +901,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           <Button aria-label="Close details" onClick={() => setInspector(null)}>×</Button>
         </div>
         {inspector === 'item' && selectedItem && <>
-          <CardEditor key={selectedItem.id} item={selectedItem} options={references} unlocked={editing} reset={resetEditor}
+          <CardEditor key={selectedItem.id} item={selectedItem} options={references} unlocked={editing} reset={resetEditor} boardId={board.id}
             onEdit={(patch, expected) => apply({ kind: 'item_edit', item_id: selectedItem.id, patch, expected })} />
           {board.links.some(link => link.to === selectedItem.id || link.from === selectedItem.id) && <section>
             <h3>Connections</h3>

@@ -49,6 +49,7 @@ h3, h4 { margin: 14px 0 6px; }
 h3:first-letter, h4:first-letter { text-transform: capitalize; }
 p { margin: 7px 0 13px; }
 .subline, .muted { color: #4e6559; font-size: 13px; }
+.draft-note { align-self: center; color: #6a4a12; font-size: 13px; }
 .revision-controls, .actions { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .actions { margin-top: 10px; }
 [data-slot="tabs-panel"] { padding: 24px 0; }

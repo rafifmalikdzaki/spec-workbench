@@ -21,6 +21,7 @@ document.head.append(Object.assign(document.createElement('style'), {
 }))
 const agent = createAgent()
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/')
+  window.sessionStorage.clear()
   for (const entry of overlays.entries()) overlays.unmount(entry.id) })
 
 const actor = { id: 'developer', role: 'editor', verified: false }
@@ -200,6 +201,21 @@ test('removing an item only proceeds after an explicit confirmation', async () =
   await new Promise(resolve => setTimeout(resolve, 30))
   expect(seen.some(operation => operation.kind === 'item_remove')).toBe(false)
   expect(screen.getByRole('button', { name: 'Select Input validation' })).toBeTruthy()
+})
+
+test('restores an unsaved item draft after a reload', async () => {
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  fireEvent.input(screen.getByLabelText<HTMLInputElement>('Item title'), { target: { value: 'Unfinished wording' } })
+  cleanup()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  expect(screen.getByLabelText<HTMLInputElement>('Item title').value).toBe('Unfinished wording')
+  expect(screen.getByText(/Unsaved edits restored/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Discard edits' }))
+  expect(screen.getByLabelText<HTMLInputElement>('Item title').value).toBe('Input validation')
+  expect(window.sessionStorage.getItem('board-draft:master:process')).toBeNull()
 })
 
 test('lets a member start a discussion without edit controls', async () => {

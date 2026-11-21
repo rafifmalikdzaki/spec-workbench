@@ -64,6 +64,20 @@ const query = (params: Record<string, string>) => new URLSearchParams(params).to
 const title = (value: string) => value.replaceAll('-', ' ')
 const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
 
+function readDraft<T>(key: string): T | undefined {
+  try {
+    const raw = window.sessionStorage.getItem(key)
+    return raw ? JSON.parse(raw) as T : undefined
+  } catch { return undefined }
+}
+
+function writeDraft(key: string, value: unknown | undefined) {
+  try {
+    if (value === undefined) window.sessionStorage.removeItem(key)
+    else window.sessionStorage.setItem(key, JSON.stringify(value))
+  } catch { /* A full or blocked store must not break editing. */ }
+}
+
 let diagramId = 0
 let diagramQueue = Promise.resolve()
 
@@ -156,7 +170,12 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const historical = at !== 'Working tree'
-  const unsaved = record && draft !== record.source
+  const unsaved = !!record && draft !== record.source
+  const restored = !!record && !historical && unsaved && readDraft<string>('source-draft:' + id) === draft
+  useEffect(() => {
+    if (!record || historical) return
+    writeDraft('source-draft:' + id, unsaved ? draft : undefined)
+  }, [draft, record, id, historical, unsaved])
 
   useEffect(() => {
     get<Session>('/api/session').then(setSession).catch(err => setError(message(err)))
@@ -165,7 +184,10 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
     let active = true
     setRecord(undefined)
     get<RecordSource>('/api/source?' + query(historical ? { id, at } : { id })).then(next => {
-      if (active) { setRecord(next); setDraft(next.source) }
+      if (!active) return
+      setRecord(next)
+      const saved = historical ? undefined : readDraft<string>('source-draft:' + id)
+      setDraft(saved !== undefined && saved !== next.source ? saved : next.source)
     }).catch(err => { if (active) setError(message(err)) })
     return () => { active = false }
   }, [id, at, historical, refresh])
@@ -213,6 +235,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
     if (!record) return
     const next = await post<{ hash: string }>('/api/source', { id, source: draft, expected: record.hash })
     setRecord({ ...record, hash: next.hash, source: draft })
+    writeDraft('source-draft:' + id, undefined)
     setNotice('Source saved.')
   }
   function selectTab(next: string) { setTab(next); setError('') }
@@ -267,8 +290,9 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
                 <Button disabled={!unsaved} data-agent-confirm="Save the registered design source"
                   onClick={() => void save().catch(() => {})}>Save source</Button>
                 <Button disabled={!unsaved} onClick={() => {
-                  setDraft(record.source); setRefresh(value => value + 1)
+                  setDraft(record.source); writeDraft('source-draft:' + id, undefined); setRefresh(value => value + 1)
                 }}>Discard draft</Button>
+                {restored && <span className="draft-note" role="status">Unsaved edits restored after reload.</span>}
               </div>}
             </section>
             <section aria-label="Design preview">

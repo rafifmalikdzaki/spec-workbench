@@ -9,7 +9,7 @@ Element.prototype.scrollIntoView = () => {}
 Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
 const agent = createAgent()
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.sessionStorage.clear() })
 
 function mockRequests(stale = false) {
   const request = vi.fn(async (url: string, options?: RequestInit) => {
@@ -46,6 +46,21 @@ test('agent can discover review controls and stage an editable draft', async () 
   await waitFor(() => expect(request.mock.calls.some(([url, options]) => url === '/api/source'
     && options?.headers && JSON.parse(options.body as string).expected === 'original')).toBe(true))
   expect((await screen.findByRole('status')).textContent).toContain('Source saved.')
+})
+
+test('restores an unsaved source draft after a reload', async () => {
+  mockRequests()
+  const first = render(<App />)
+  const editor = await screen.findByLabelText<HTMLTextAreaElement>('Design source')
+  fireEvent.input(editor, { target: { value: '# Draft kept across reload' } })
+  first.unmount()
+  render(<App />)
+  const again = await screen.findByLabelText<HTMLTextAreaElement>('Design source')
+  await waitFor(() => expect(again.value).toBe('# Draft kept across reload'))
+  expect(screen.getByText(/Unsaved edits restored/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
+  await waitFor(() => expect(again.value).toBe('# Protocol'))
+  expect(window.sessionStorage.getItem('source-draft:protocol')).toBeNull()
 })
 
 test('shows a stale save error and keeps the draft', async () => {
