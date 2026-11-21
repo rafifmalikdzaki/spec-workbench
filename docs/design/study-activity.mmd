@@ -1,0 +1,11 @@
+flowchart LR
+  subgraph Prepare
+    split[Split by group] --> fit[Fit preprocessing on training groups]
+  end
+  subgraph Model
+    train[Fit class centroids]
+    score[Score held-out groups]
+    train --> score
+  end
+  fit --> train
+  split --> score

@@ -1,0 +1,108 @@
+schema: 1
+design_lead: rafifmalikdzaki
+design_backup: assign-review-backup
+protocol: docs/protocol.md
+watch: [src/**, examples/**, web/src/**, tui/src/**]
+stack:
+  - .python-version
+  - pyproject.toml
+  - uv.lock
+  - web/package.json
+  - web/package-lock.json
+  - tui/package.json
+  - tui/bun.lock
+technologies:
+  - name: Node.js
+    version: "22"
+    source: Web build environment
+    processes: [architecture]
+  - name: GitHub App
+    version: REST 2022-11-28
+    source: src/spec_workbench/github_app.py
+    processes: [architecture, analysis]
+processes:
+  input:
+    path: docs/design/input.md
+    owner: rafifmalikdzaki
+    backup: assign-review-backup
+    decisions: [input-group-split]
+    code: [examples/study.py]
+    checks: [uv run pytest -q -k split]
+    diagrams: [study-activity, leakage-scenario]
+  preprocessing:
+    path: docs/design/preprocessing.md
+    owner: rafifmalikdzaki
+    backup: assign-review-backup
+    decisions: [preprocessing-fit-scope]
+    depends_on: [input]
+    code: [examples/study.py]
+    checks: [uv run pytest -q -k preprocessing]
+    diagrams: [study-activity, leakage-scenario]
+  modeling:
+    path: docs/design/modeling.md
+    owner: rafifmalikdzaki
+    backup: assign-review-backup
+    decisions: [modeling-centroid-baseline]
+    depends_on: [preprocessing, loss, architecture]
+    code: [examples/study.py]
+    checks: [uv run python examples/study.py]
+    diagrams: [study-activity]
+  loss:
+    path: docs/design/loss.md
+    owner: rafifmalikdzaki
+    backup: assign-review-backup
+    decisions: [loss-equal-weight]
+    code: [examples/study.py]
+    checks: [uv run pytest -q -k baseline]
+    diagrams: [study-activity]
+  architecture:
+    path: docs/design/architecture.md
+    owner: rafifmalikdzaki
+    backup: assign-review-backup
+    decisions: [architecture-shared-review]
+    code:
+      - src/**
+      - web/src/**
+      - tui/src/**
+      - pyproject.toml
+      - uv.lock
+      - web/package.json
+      - web/package-lock.json
+      - tui/package.json
+      - tui/bun.lock
+    checks: [just test, just build]
+    diagrams: [review-use-cases, review-sequence]
+  metrics:
+    path: docs/design/metrics.md
+    owner: rafifmalikdzaki
+    backup: assign-review-backup
+    decisions: [metrics-use-group-accuracy]
+    depends_on: [modeling]
+    code: [examples/study.py]
+    checks: [uv run pytest -q -k baseline]
+    diagrams: [study-activity]
+  analysis:
+    path: docs/design/analysis.md
+    owner: rafifmalikdzaki
+    backup: assign-review-backup
+    decisions: [analysis-demo-evidence]
+    depends_on: [metrics]
+    code: [examples/study.py, src/spec_workbench/review.py]
+    checks: [uv run pytest -q -k signoff]
+    diagrams: [review-sequence, leakage-scenario]
+diagrams:
+  review-use-cases:
+    kind: use-case
+    path: docs/design/review-use-cases.mmd
+    nodes: [design, inspect, signoff]
+  review-sequence:
+    kind: sequence
+    path: docs/design/review-sequence.mmd
+  leakage-scenario:
+    kind: scenario
+    path: docs/design/leakage-scenario.mmd
+    nodes: [fit, leakage, review]
+  study-activity:
+    kind: activity
+    path: docs/design/study-activity.mmd
+    nodes: [split, fit, train, score]

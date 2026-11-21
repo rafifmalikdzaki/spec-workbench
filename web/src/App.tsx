@@ -1,0 +1,380 @@
+import { useEffect, useState } from 'react'
+import Markdown from 'react-markdown'
+import { Button } from '@ui-sdk/react/button'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from '@ui-sdk/react/dialog'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
+import { Textarea } from '@ui-sdk/react/textarea'
+
+type RecordSource = {
+  path: string
+  kind: string
+  source: string
+  hash: string
+  owner?: string
+  checks?: string[]
+  decisions?: string[]
+}
+type Manifest = {
+  processes: Record<string, { owner: string; checks: string[] }>
+  diagrams: Record<string, { kind: string }>
+}
+type Session = { token: string; head: string; revisions: string[]; manifest: Manifest }
+type Finding = {
+  target: string
+  explanation: string
+  citations: { path: string; line: number }[]
+  replacement: string | null
+  expected: string | null
+  check: string
+}
+type Report = {
+  digest: string
+  processes: Record<string, string[]>
+  checks: Record<string, string[]>
+  diagrams: Record<string, string[]>
+  unmapped: string[]
+  paths: string[]
+  stack: Record<string, { before: unknown; after: unknown }>
+  proposals: { id: string; impact: string; findings: Finding[]; stale: boolean }[]
+  dispositions: Record<string, string>
+}
+type Span = {
+  id: string; parent: string | null; name: string; kind: string; status: string
+  duration_ms: number; error_type: string | null; links: string[]
+}
+type Trace = { id: string; impact: string; spans: Span[] }
+type Evidence = {
+  id: string; provider: string; classification: string; status: string; source: string | null
+  fetched_at: string; metrics: object; parameters: object; provenance: object; environment: object
+}
+
+async function get<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, options)
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error ?? 'Request failed')
+  return data
+}
+const query = (params: Record<string, string>) => new URLSearchParams(params).toString()
+const title = (value: string) => value.replaceAll('-', ' ')
+const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
+
+let diagramId = 0
+let diagramQueue = Promise.resolve()
+
+export function Diagram({ source, nodes = [] }: { source: string; nodes?: string[] }) {
+  const [svg, setSvg] = useState('')
+  const [error, setError] = useState('')
+  const highlighted = nodes.join(' ')
+  useEffect(() => {
+    let active = true
+    setError('')
+    setSvg('')
+    if (!source.trim()) return
+    const timer = window.setTimeout(() => {
+      diagramQueue = diagramQueue.then(async () => {
+        if (!active) return
+        try {
+          const { default: mermaid } = await import('mermaid')
+          mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral',
+            flowchart: { htmlLabels: false } })
+          const markup = source.startsWith('flowchart') && highlighted
+            ? source + '\nclass ' + highlighted.split(' ').join(',') + ' impacted\n' +
+              'classDef impacted fill:#fdebc5,stroke:#a56c12,stroke-width:2px'
+            : source
+          await mermaid.parse(markup, { suppressErrors: false })
+          const result = await mermaid.render('draft-' + ++diagramId, markup)
+          if (active) setSvg(result.svg)
+        } catch (err) {
+          if (active) setError(message(err))
+        }
+      })
+    }, 220)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [source, highlighted])
+  if (error) return <p role="alert" className="error">Diagram preview · {error}</p>
+  if (!svg) return <p className="muted">Rendering diagram…</p>
+  return <div className="diagram" dangerouslySetInnerHTML={{ __html: svg }} />
+}
+
+function Choice({ label, value, choices, change }: {
+  label: string; value: string; choices: string[]; change: (value: string) => void
+}) {
+  return <Field><FieldLabel>{label}</FieldLabel>
+    <Select value={value} onValueChange={value => { if (value) change(value) }} items={choices}>
+      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectContent>{choices.map(choice => <SelectItem key={choice} value={choice}>{choice}</SelectItem>)}</SelectContent>
+    </Select>
+  </Field>
+}
+
+function ReviewDialog({ submit }: { submit: (version: string) => Promise<void> }) {
+  const [version, setVersion] = useState('')
+  const [open, setOpen] = useState(false)
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger render={<Button />}>Approve checkpoint</DialogTrigger>
+    <DialogContent className="dialog">
+      <DialogTitle>Approve the committed snapshot</DialogTitle>
+      <p>Commit the design sources and lock before assigning a version.</p>
+      <Field><FieldLabel>Checkpoint version</FieldLabel><Input value={version} onValueChange={setVersion} placeholder="v0.2.0" /></Field>
+      <div className="actions">
+        <DialogClose render={<Button />}>Cancel</DialogClose>
+        <Button data-agent-confirm="Create a named Git checkpoint" disabled={!version} onClick={() => {
+          void submit(version).then(() => setOpen(false)).catch(() => {})
+        }}>Create checkpoint</Button>
+      </div>
+    </DialogContent>
+  </Dialog>
+}
+
+export function App() {
+  const [session, setSession] = useState<Session>()
+  const [id, setId] = useState('protocol')
+  const [base, setBase] = useState('HEAD')
+  const [at, setAt] = useState('Working tree')
+  const [record, setRecord] = useState<RecordSource>()
+  const [draft, setDraft] = useState('')
+  const [report, setReport] = useState<Report>()
+  const [tab, setTab] = useState('design')
+  const [diff, setDiff] = useState('')
+  const [blame, setBlame] = useState('')
+  const [trace, setTrace] = useState<Trace>()
+  const [traces, setTraces] = useState<Trace[]>([])
+  const [evidence, setEvidence] = useState<Evidence[]>([])
+  const [disposition, setDisposition] = useState('')
+  const [reason, setReason] = useState('')
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const historical = at !== 'Working tree'
+  const unsaved = record && draft !== record.source
+
+  useEffect(() => {
+    get<Session>('/api/session').then(setSession).catch(err => setError(message(err)))
+  }, [refresh])
+  useEffect(() => {
+    let active = true
+    setRecord(undefined)
+    get<RecordSource>('/api/source?' + query(historical ? { id, at } : { id })).then(next => {
+      if (active) { setRecord(next); setDraft(next.source) }
+    }).catch(err => { if (active) setError(message(err)) })
+    return () => { active = false }
+  }, [id, at, historical, refresh])
+  useEffect(() => {
+    let active = true
+    if (!session) return
+    const params = query(historical ? { from: base, to: at } : { from: base })
+    const update = () => get<Report>('/api/status?' + params).then(result => {
+      if (active) setReport(result)
+    }).catch(err => { if (active) setError(message(err)) })
+    void update()
+    const timer = window.setInterval(update, 3000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [session, base, at, historical, refresh])
+  useEffect(() => {
+    if (tab === 'traces') get<Trace[]>('/api/traces').then(setTraces).catch(err => setError(message(err)))
+    if (tab === 'evidence') get<Evidence[]>('/api/evidence').then(setEvidence).catch(err => setError(message(err)))
+    if (tab === 'history') {
+      const params = query(historical ? { from: base, to: at } : { from: base })
+      get<{ diffs: Record<string, string> }>('/api/context?' + params)
+        .then(data => setDiff(data.diffs[id] || '')).catch(err => setError(message(err)))
+      get<{ blame: string }>('/api/blame?' + query({ id, at: historical ? at : 'HEAD' }))
+        .then(data => setBlame(data.blame)).catch(err => setError(message(err)))
+    }
+  }, [tab, base, at, id, historical, report?.digest])
+
+  function changeSource(change: () => void) {
+    if (unsaved) { setError('Save the draft or use Discard draft before switching sources.'); return }
+    setError(''); change()
+  }
+  async function post<T>(path: string, body: object) {
+    setError(''); setNotice('')
+    try {
+      return await get<T>(path, { method: 'POST', headers: {
+        'Content-Type': 'application/json', 'X-Workbench-Token': session!.token,
+      }, body: JSON.stringify(body) })
+    } catch (err) {
+      setError(message(err))
+      throw err
+    }
+  }
+  async function save() {
+    if (!record) return
+    const next = await post<{ hash: string }>('/api/source', { id, source: draft, expected: record.hash })
+    setRecord({ ...record, hash: next.hash, source: draft })
+    setNotice('Source saved.')
+  }
+  function selectTab(next: string) { setTab(next); setError('') }
+
+  return <div className="layout">
+    <aside className="rail">
+      <div className="brand">Spec Workbench</div>
+      <nav aria-label="Research sources">
+        <Button aria-current={id === 'protocol'} onClick={() => changeSource(() => { setId('protocol'); selectTab('design') })}>Research protocol</Button>
+        <h2>Processes</h2>
+        {Object.keys(session?.manifest.processes ?? {}).map(key => <Button key={key} aria-current={id === key}
+          onClick={() => changeSource(() => { setId(key); selectTab('design') })}>
+          <span className="rail-item">{title(key)}{report?.processes[key] && <i aria-label="Affected" />}</span>
+        </Button>)}
+        <h2>Diagrams</h2>
+        {Object.keys(session?.manifest.diagrams ?? {}).map(key => <Button key={key} aria-current={id === key}
+          onClick={() => changeSource(() => { setId(key); selectTab('design') })}>{title(key)}</Button>)}
+      </nav>
+    </aside>
+    <main>
+      <header className="header">
+        <div>
+          <div className="eyebrow">Research workspace</div>
+          <h1>{id === 'protocol' ? 'Research protocol' : title(id)}</h1>
+          {record && <p className="subline">{record.path}{record.owner ? ' · Owner ' + record.owner : ''}</p>}
+        </div>
+        <div className="revision-controls">
+          <Choice label="Compare from" value={base} choices={['HEAD', ...(session?.revisions ?? [])]} change={setBase} />
+          <Choice label="View revision" value={at} choices={['Working tree', 'HEAD', ...(session?.revisions ?? [])]}
+            change={value => changeSource(() => setAt(value))} />
+          <ReviewDialog submit={async version => {
+            await post('/api/checkpoint', { version, commit: session!.head })
+            setRefresh(value => value + 1); setNotice('Checkpoint created.')
+          }} />
+        </div>
+      </header>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <Tabs value={tab} onValueChange={value => { if (value) selectTab(value) }}>
+        <TabsList aria-label="Review views">
+          {['Design', 'Impact', 'History', 'Evidence', 'Traces'].map(name =>
+            <TabsTab key={name} value={name.toLowerCase()}>{name}</TabsTab>)}
+        </TabsList>
+        <TabsPanel value="design">
+          {record && <div className="design-grid">
+            <section aria-label="Source editor">
+              <Field><FieldLabel>{historical ? 'Historical source' : 'Design source'}</FieldLabel>
+                <Textarea value={draft} onValueChange={setDraft} readOnly={historical} rows={18} />
+              </Field>
+              {!historical && <div className="actions">
+                <Button disabled={!unsaved} data-agent-confirm="Save the registered design source"
+                  onClick={() => void save().catch(() => {})}>Save source</Button>
+                <Button disabled={!unsaved} onClick={() => {
+                  setDraft(record.source); setRefresh(value => value + 1)
+                }}>Discard draft</Button>
+              </div>}
+            </section>
+            <section aria-label="Design preview">
+              <h2>Preview</h2>
+              {record.kind === 'process' || record.kind === 'protocol'
+                ? <Document source={draft} />
+                : <Diagram source={draft} nodes={report?.diagrams[id]} />}
+              {record.checks?.length ? <><h3>Acceptance checks</h3><List rows={record.checks} /></> : null}
+            </section>
+          </div>}
+        </TabsPanel>
+        <TabsPanel value="impact">
+          <h2>Design impact</h2>
+          {report && <>
+            {Object.keys(report.processes).length === 0 && !report.unmapped.length && <p>No research impact detected.</p>}
+            {Object.entries(report.processes).map(([key, reasons]) => <section className="card" key={key}>
+              <h3>{title(key)}</h3><p>Owner {session?.manifest.processes[key]?.owner}</p>
+              <List rows={reasons} /><List rows={report.checks[key]} />
+              {report.dispositions[key] && <p>Disposition · {report.dispositions[key]}</p>}
+              {!historical && <Button onClick={() => { setDisposition(key); setReason('') }}>Record disposition for {title(key)}</Button>}
+            </section>)}
+            {!!report.unmapped.length && <section className="card"><h3>Unmapped changes</h3><List rows={report.unmapped} />
+              {report.dispositions.unmapped && <p>Disposition · {report.dispositions.unmapped}</p>}
+              {!historical && <Button onClick={() => { setDisposition('unmapped'); setReason('') }}>Record disposition for unmapped changes</Button>}
+            </section>}
+            {disposition && !historical && <section className="card">
+              <Field><FieldLabel>Disposition for {title(disposition)}</FieldLabel>
+                <Textarea value={reason} onValueChange={setReason} />
+              </Field>
+              <Button disabled={!reason.trim()} onClick={() => void post('/api/disposition', {
+                process: disposition, reason, from: base, expected: report.digest,
+              }).then(() => { setDisposition(''); setRefresh(value => value + 1); setNotice('Disposition recorded.') }).catch(() => {})}>Save disposition</Button>
+            </section>}
+            {!!Object.keys(report.stack).length && <section className="card"><h3>Tech stack changes</h3>
+              <dl>{Object.entries(report.stack).map(([key, value]) => <div key={key}>
+                <dt>{key}</dt><dd>{JSON.stringify(value.before)} → {JSON.stringify(value.after)}</dd>
+              </div>)}</dl>
+            </section>}
+            <h3>Agent proposals</h3>
+            {!report.proposals.length && <p>Use the research-design skill to bring an agent proposal into this review.</p>}
+            {report.proposals.flatMap((proposal, group) => proposal.findings.map((finding, index) => {
+              const diagram = session?.manifest.diagrams[finding.target]
+              return <section className="card" key={group + ':' + index}>
+                <h4>{title(finding.target)} {proposal.stale && <small>Stale</small>}</h4>
+                <p>{finding.explanation}</p>
+                <List rows={finding.citations.map(citation => citation.path + ':' + citation.line)} />
+                <p>Check · {finding.check}</p>
+                {finding.replacement && <div className="design-grid">
+                  <ProposalCurrent id={finding.target} at={historical ? at : ''} diagram={!!diagram} />
+                  <section><h3>Proposed</h3>{diagram ? <Diagram source={finding.replacement} /> : <Document source={finding.replacement} />}</section>
+                </div>}
+                {!proposal.stale && !historical && finding.replacement && <Button data-agent-confirm="Apply proposed source edit"
+                  disabled={!!unsaved} onClick={() => void post('/api/proposal/apply', {
+                    from: base, proposal: proposal.id, index,
+                  }).then(() => { setNotice('Proposed edit saved.'); setRefresh(value => value + 1) }).catch(() => {})}>Apply edit to {title(finding.target)}</Button>}
+              </section>
+            }))}
+          </>}
+        </TabsPanel>
+        <TabsPanel value="history">
+          <h2>Source history</h2>
+          <h3>Comparison</h3><pre>{diff || 'No source changes in this comparison.'}</pre>
+          <h3>Git blame</h3><pre>{blame || 'No committed source attribution.'}</pre>
+        </TabsPanel>
+        <TabsPanel value="evidence">
+          <h2>Run evidence</h2>
+          {!evidence.length && <p>No run evidence imported.</p>}
+          {evidence.map(run => <section key={run.provider + run.id + run.fetched_at} className="card">
+            <h3>{run.source ? <a href={run.source}>{run.id}</a> : run.id}</h3>
+            <p>{run.provider} · {run.classification} · {run.status}</p>
+            <pre>{JSON.stringify({ metrics: run.metrics, parameters: run.parameters, provenance: run.provenance, environment: run.environment }, null, 2)}</pre>
+          </section>)}
+        </TabsPanel>
+        <TabsPanel value="traces">
+          <h2>Agent traces</h2>
+          {!traces.length && <p>No traces recorded.</p>}
+          {traces.map(item => <Button key={item.id} onClick={() => setTrace(item)}>
+            Open trace {item.id.slice(0, 8)}
+          </Button>)}
+          {trace && <section><h3>Trace {trace.id.slice(0, 8)}</h3>
+            <p>Impact <code>{trace.impact}</code>{report?.digest !== trace.impact && ' · historical input'}</p>
+            <TraceTree spans={trace.spans} parent={null} />
+          </section>}
+        </TabsPanel>
+      </Tabs>
+    </main>
+  </div>
+}
+
+function List({ rows }: { rows: string[] }) {
+  return <ul>{rows.map(row => <li key={row}>{row}</li>)}</ul>
+}
+
+function Document({ source }: { source: string }) {
+  return <div className="document"><Markdown>{source}</Markdown></div>
+}
+
+function ProposalCurrent({ id, at, diagram }: { id: string; at: string; diagram: boolean }) {
+  const [source, setSource] = useState('')
+  useEffect(() => {
+    let active = true
+    get<RecordSource>('/api/source?' + query(at ? { id, at } : { id }))
+      .then(result => { if (active) setSource(result.source) })
+      .catch(() => { if (active) setSource('') })
+    return () => { active = false }
+  }, [id, at])
+  return <section><h3>Current</h3>{source ? (diagram ? <Diagram source={source} /> : <Document source={source} />) : <p>Source unavailable.</p>}</section>
+}
+
+function TraceTree({ spans, parent }: { spans: Span[]; parent: string | null }) {
+  const children = spans.filter(span => span.parent === parent)
+  if (!children.length) return null
+  return <ul className="trace">{children.map(span => <li key={span.id} data-status={span.status}>
+    <strong>{span.name}</strong> <span>{span.kind} · {span.status} · {span.duration_ms} ms</span>
+    {span.error_type && <code>{span.error_type}</code>}
+    {span.links.length > 0 && <p>{span.links.join(' · ')}</p>}
+    <TraceTree spans={spans} parent={span.id} />
+  </li>)}</ul>
+}

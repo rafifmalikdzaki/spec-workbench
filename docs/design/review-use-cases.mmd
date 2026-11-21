@@ -1,0 +1,6 @@
+flowchart LR
+  researcher([Researcher]) --> design[Explain the research design]
+  developer([Developer]) --> inspect[Inspect implementation impact]
+  owner([Process owner]) --> signoff[Sign off on the PR revision]
+  inspect --> design
+  signoff --> inspect

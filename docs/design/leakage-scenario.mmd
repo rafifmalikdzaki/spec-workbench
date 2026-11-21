@@ -1,0 +1,5 @@
+flowchart TD
+  change[Developer edits fit population] --> fit[Compare source with design]
+  fit --> leakage{Does the change fit using held-out observations?}
+  leakage -->|Yes| review[Review preprocessing, checks, and downstream claims]
+  leakage -->|No| record[Record the rationale and evidence]

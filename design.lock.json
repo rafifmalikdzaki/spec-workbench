@@ -1,0 +1,76 @@
+{
+  "files": {
+    ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
+    "examples/study.py": "f37448631808be260ec1e84ea0f0da49378a900e997db99ade9f938a2350b5fc",
+    "pyproject.toml": "8709cceac1df665b1b3b93172346b84a5ac748d2f46b5ffd89892f836a8b5a47",
+    "src/spec_workbench/__init__.py": "ac8fbbb251af664e49a5d8aa103384f317a375e0adeae4de2660b3c81fa2af4a",
+    "src/spec_workbench/cli.py": "d2e0f85a2b0bf4b1176795867360e9bd9c0345696347e026d5af1bb4ccca4681",
+    "src/spec_workbench/design.py": "1152bcc1c354f392fd81af70bdd448926052526224cc731e1fc5bd9797f35936",
+    "src/spec_workbench/evidence.py": "43bb32ccb8e61ccb0ded5237845e200c246d5f36502aca7057f18ed6c5a695cf",
+    "src/spec_workbench/github_app.py": "8922e7c94c17ad4a1730d3707557100baf24c83f157a3b48ffd16a1ae1afa33b",
+    "src/spec_workbench/review.py": "269c9221dbfbd07ca3ad721d90d2808f62f61a39d74aeff0fca5887dcf13bca9",
+    "src/spec_workbench/server.py": "cede2a8bdf6f886a274f3287db3c1c50d75188eeefe4da07f315b97104646541",
+    "tui/bun.lock": "75ac2d7a9d85f830832e8f8aada7d987ebaca2de8fc2d703595c3b63ff446c6b",
+    "tui/package.json": "84c5f0d237e69bf6080952878e906af9bdb4748f763814757ba2de16a29d3900",
+    "tui/src/index.tsx": "4dc8da6331691086597302580cf28c5bcd8f72fbd7933f3e0ebb6356fd72e591",
+    "tui/src/report.ts": "183c65099429f8e0653a2acd17ba1548dddd790e91b17b4ba231120918ad852d",
+    "uv.lock": "9890d7b8425a1a66c8ebd0decc1d36f1b2fd83c0a0212d8d70aef59d2235f610",
+    "web/package-lock.json": "c61d74e4b1e29488570209f222dd7c6aeb7f6335c2169ceaaac7ebdaf535283c",
+    "web/package.json": "3522a4f5f0e972161096c91ebe55fb2c33560ee59b5e79b08ac76d35d60b8b29",
+    "web/src/App.tsx": "042131f42de0cf8492acc255e75da46614ab1525854999316101766fca915e7a",
+    "web/src/main.tsx": "68d8e038c307706570fb19ff45d685cde657fd63880d89359e450548a7a9c4fc",
+    "web/src/style.css": "e1234dfd76fbe4d5c645b360d4ca49ebefac018c09177af60d8dcff3f2bee6df"
+  },
+  "manifest": "f52bd02306e3bcb0844b44a288782633c77a5cdb13ba5f05996619e6ae5cd776",
+  "records": {
+    "analysis": {
+      "hash": "0f1d5120ea3524708d7b55ef06168a08efec4f744d7775dbc404e8107d8deb48",
+      "path": "docs/design/analysis.md"
+    },
+    "architecture": {
+      "hash": "05bbfad90c35d3601d42d4712f29a220debdc9eca42a84b8c00073fece11c43e",
+      "path": "docs/design/architecture.md"
+    },
+    "input": {
+      "hash": "d22d1c88ef2f5991360d294eb66ceb2bbada979e300e97c52966448547f0a6b8",
+      "path": "docs/design/input.md"
+    },
+    "leakage-scenario": {
+      "hash": "2ca766890b196423b995b54c9dfc48be33499e88ef3da90a92704ce13d378432",
+      "path": "docs/design/leakage-scenario.mmd"
+    },
+    "loss": {
+      "hash": "e61b7b2b5fa5e17dfb466b4bcee3963727920fa4a43411adccd2c372ef55014a",
+      "path": "docs/design/loss.md"
+    },
+    "metrics": {
+      "hash": "4ed429b0d7083e9ead4dd09046a71db862791271f36ce381f33b53c6e205095f",
+      "path": "docs/design/metrics.md"
+    },
+    "modeling": {
+      "hash": "1a0f21db3f2b8aa747182851f9f70d792721b8d8224cdf17a9135264f7c392f0",
+      "path": "docs/design/modeling.md"
+    },
+    "preprocessing": {
+      "hash": "6df852a582f3101a29c8530ecaa77451cfe8498be0545207d6744681041c13e8",
+      "path": "docs/design/preprocessing.md"
+    },
+    "protocol": {
+      "hash": "86832b191f0f2e625e5b2dd283e5e05602f5baaf90b7ebec5723cad49ac84527",
+      "path": "docs/protocol.md"
+    },
+    "review-sequence": {
+      "hash": "967c5d8567615c9cd9473d33a4b568281ebd4d8e1044070cd69cbdb731dd33cb",
+      "path": "docs/design/review-sequence.mmd"
+    },
+    "review-use-cases": {
+      "hash": "90027f105af3ed690efddb975db725d6dfacffada3e36404759e6f30fda40a41",
+      "path": "docs/design/review-use-cases.mmd"
+    },
+    "study-activity": {
+      "hash": "e470f6975892850281643a3d2e18bbdd9f0022d39e2455f5bea86e45954be631",
+      "path": "docs/design/study-activity.mmd"
+    }
+  },
+  "schema": 1
+}

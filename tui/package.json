@@ -1,0 +1,21 @@
+{
+  "name": "user-io-tui",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "start": "bun run src/index.tsx",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@opentui/core": "0.9.3",
+    "@opentui/react": "0.9.3",
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.0"
+  }
+}

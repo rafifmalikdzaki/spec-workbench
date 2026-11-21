@@ -1,0 +1,10 @@
+sequenceDiagram
+  actor Researcher
+  participant Workbench
+  participant Git
+  actor Owner
+  Researcher->>Workbench: Read design sources
+  Workbench->>Git: Compare source to checkpoint
+  Git-->>Workbench: Linked design changes
+  Researcher->>Owner: Request review on the PR
+  Owner-->>Researcher: Approve current revision
