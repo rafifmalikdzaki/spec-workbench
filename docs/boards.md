@@ -4,9 +4,12 @@
 
 `uv run spec serve` opens the workbench on loopback. The first board is the
 Masterboard. Add a study board for each investigation and put links to those
-boards or their approved reviews on the Masterboard. The board toolbar offers
-notes, process cards, Mermaid, frames, and links. For project sources, use
-**Design & Git** or link a card to a registered artifact.
+boards or their approved reviews on the Masterboard. The board toolbar holds one
+row of modes (Select, Pan, Connect) and one **Add** action beside it: Add opens a
+menu of notes, process cards, Mermaid diagrams, frames, and links, each with the
+letter that picks it. Press `a` to open that menu, or `c`, `n`, `m`, `f`, `l`
+there to add that kind. For project sources, use **Design & Git** or link a card
+to a registered artifact.
 
 The browser and CLI share `.spec-workbench/boards.sqlite3`. Local identities
 are self-attested. Pass `--identity NAME` before `serve`, `board`, or `review`

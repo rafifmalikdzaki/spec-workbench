@@ -5,10 +5,14 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from '@ui-sdk/react/drawer'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
+import { createMenuController, Menu, MenuTrigger } from '@ui-sdk/react/menu'
 import { OverlayHost } from '@ui-sdk/react/overlays'
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { toast } from '@ui-sdk/react/toast'
+import type { MenuData } from '@ui-sdk/core/menu'
 import { Diagram } from './App'
 import { readDraft, writeDraft } from './drafts'
 import { DesignReviews } from './DesignReviews'
@@ -19,6 +23,15 @@ import './board.css'
 const initialCamera = { x: 76, y: 71, scale: 1 }
 const uid = () => globalThis.crypto.randomUUID()
 const kinds: Record<ItemKind, string> = { card: 'Process', note: 'Note', mermaid: 'Mermaid', frame: 'Frame', link: 'Link' }
+const modes: Record<Tool, string> = { select: 'Select', pan: 'Pan', connect: 'Connect' }
+// One Add action for five kinds, so the bar holds one control for creating and
+// the menu inside it holds the five. `a` opens it; inside, each item answers its
+// own letter (c for Process), shown to the right of its name.
+const itemKey = (kind: ItemKind) => kind[0]
+const addMenu: MenuData = (Object.entries(kinds) as [ItemKind, string][]).flatMap(([kind, label], index) => [
+  ...(index === 4 ? [{ type: 'separator' as const }] : []),
+  { value: kind, label: 'Add ' + label.toLowerCase(), shortcut: itemKey(kind) },
+])
 const actions: Record<string, string> = {
   item_add: 'Added an item', item_edit: 'Edited an item', item_remove: 'Removed an item',
   link_add: 'Connected items', link_remove: 'Removed a connection', thread_add: 'Started a thread',
@@ -137,6 +150,8 @@ function HelpDialog() {
         <dt><kbd>Shift</kbd> + wheel</dt><dd>Scroll the board sideways</dd>
         <dt><kbd>Ctrl</kbd> + wheel</dt><dd>Zoom around the pointer; trackpad pinch works too</dd>
         <dt>Arrow keys</dt><dd>Move the selected card 16px, or 48px with Shift</dd>
+        <dt><kbd>A</kbd></dt><dd>Open Add to choose an item to add</dd>
+        <dt>While Add is open</dt><dd><kbd>C</kbd> adds a process, <kbd>N</kbd> a note, <kbd>M</kbd> a Mermaid diagram, <kbd>F</kbd> a frame, <kbd>L</kbd> a link; Enter adds the highlighted one and <kbd>Esc</kbd> closes Add</dd>
         <dt><kbd>Esc</kbd></dt><dd>Return to Select and close the details panel</dd>
       </dl>
       <p className="help-more"><a href="https://github.com/rafifmalikdzaki/spec-workbench/blob/main/docs/boards.md" target="_blank" rel="noreferrer">Boards and design reviews reference</a></p>
@@ -382,6 +397,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   const [resetEditor, setResetEditor] = useState(0)
   const [rename, setRename] = useState<{ title: string; revision: number }>()
   const [pinnedReview, setPinnedReview] = useState<string>()
+  const [add, setAdd] = useState<'menu' | 'sheet' | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
@@ -444,6 +460,38 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   }, [])
 
   const chooseTool = (mode: Tool) => { setTool(mode); setConnectionStart('') }
+
+  // One controller the Menu and its trigger share, so `a` can open the menu
+  // they render. A controlled `open` prop fights the menu's own dismissal in
+  // this SDK version (Escape and item presses left it open), so it is not used.
+  const [addMenuHandle] = useState(() => createMenuController<string>())
+  const [addOpen, setAddOpen] = useState(false)
+
+  // Shortcuts stay off while someone types: useShortcut skips inputs by default.
+  // `a` opens the menu with its first choice focused. The SDK's manager matches
+  // one key at a time, so a registered "a c" never fires; instead the open menu
+  // itself answers `c` for Process and so on, while its own buttons keep Enter.
+  useShortcut('a', event => {
+    event.preventDefault()
+    addMenuHandle.open({ focus: 'first', reason: 'shortcut', event })
+  }, { description: 'Open Add', when: () => !!board && editing })
+
+  // While Add is open, its items answer their own letter, as the menu shows.
+  // Capture runs before the menu's typeahead, which would otherwise focus a
+  // choice instead of choosing it. Buttons keep Enter, Space and Escape.
+  useEffect(() => {
+    if (!addOpen || !editing) return
+    const press = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.key.length !== 1) return
+      const kind = (Object.keys(kinds) as ItemKind[]).find(key => itemKey(key) === event.key.toLowerCase())
+      if (!kind) return
+      event.preventDefault()
+      event.stopPropagation()
+      void createItem(kind)
+    }
+    window.addEventListener('keydown', press, true)
+    return () => window.removeEventListener('keydown', press, true)
+  }, [addOpen, editing])
 
   // Opening from a click must not fit: the click lands in the frame that also
   // shows the inspector, so a fit here would hide the card being inspected.
@@ -792,18 +840,27 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           </li>)}
         </ul>}
         {board && <div className="board-tools" ref={toolbar} aria-label="Canvas tools">
-          {(['select', 'pan', 'connect'] as Tool[]).map(mode => <Button key={mode} aria-pressed={tool === mode}
-            disabled={mode === 'connect' && !editing} onClick={() => chooseTool(mode)}>
-            {mode === 'select' ? 'Select' : mode === 'pan' ? 'Pan' : 'Connect'}
-          </Button>)}
-          {editing && <span className="board-tool-divider" aria-hidden="true" />}
-          {editing && (Object.keys(kinds) as ItemKind[]).map(kind => <Button key={kind} onClick={() => createItem(kind)}
-            aria-label={'Add ' + kinds[kind].toLowerCase()}>+ {kinds[kind]}</Button>)}
+          <SegmentedControl aria-label="Canvas mode" value={tool} onValueChange={value => chooseTool(value as Tool)}>
+            <SegmentedControlIndicator />
+            {(Object.keys(modes) as Tool[]).map(mode => <SegmentedControlItem key={mode} value={mode}
+              disabled={mode === 'connect' && !editing}>{modes[mode]}</SegmentedControlItem>)}
+          </SegmentedControl>
+        </div>}
+        {/* The create action sits beside the modes, not inside their bar: its
+            menu opens downward from here, and its height cannot grow the bar. */}
+        {board && <div className="board-add">
+          {editing && <Menu items={addMenu} controller={addMenuHandle} onOpenChange={open => setAddOpen(open)}
+            onAction={value => { void createItem(value as ItemKind) }}>
+            <MenuTrigger controller={addMenuHandle} aria-label="Add item" aria-keyshortcuts="A" className="board-add-trigger">+ Add</MenuTrigger>
+          </Menu>}
         </div>}
         <div className="board-stage-status">
           <div>{tool === 'connect' ? (connectionStart ? 'Select a destination' : 'Select a starting item') :
             workspace.pending ? 'Saving…' : connection === 'offline' ? 'Reconnecting…' : board ? `Revision ${board.revision}` : ''}
           </div>
+          {/* The canvas bar is hidden once the cards read as a list, so the
+              phone reaches the same Add choices from a sheet. */}
+          {board && editing && <Button data-primary className="board-add-sheet-trigger" onClick={() => setAdd('sheet')}>+ Add</Button>}
           <div className="board-zoom">
             <Button aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}>−</Button>
             <output aria-label="Zoom level">{Math.round(camera.scale * 100)}%</output>
@@ -811,6 +868,16 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
             <Button onClick={fit}>Fit</Button>
           </div>
         </div>
+        {board && editing && <Drawer open={add === 'sheet'} onOpenChange={open => setAdd(open ? 'sheet' : null)}>
+          <DrawerContent className="board-add-sheet relative">
+            <DrawerTitle>Add an item</DrawerTitle>
+            {(Object.keys(kinds) as ItemKind[]).map(kind => <Button key={kind} onClick={() => {
+              setAdd(null)
+              void createItem(kind)
+            }}>{kinds[kind]}</Button>)}
+            <DrawerClose render={<Button />}>Cancel</DrawerClose>
+          </DrawerContent>
+        </Drawer>}
       </section>
       {inspector && board && narrow && <BoardSheet title={inspectorTitle} onClose={closeInspector}>
         {inspectorBody}

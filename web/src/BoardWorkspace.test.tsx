@@ -25,6 +25,10 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver
+// jsdom's own stylesheet hides every popover that is not `:popover-open`, and
+// it never opens one, so even an open menu reads as hidden. A later sheet of
+// the same specificity wins; the author sheet keeps the app's own rules out of
+// the quota, so this append is never refused.
 document.head.append(Object.assign(document.createElement('style'), {
   textContent: '[popover] { display: block !important }',
 }))
@@ -52,6 +56,20 @@ function press(target: Element, { x, y, up }: { x: number; y: number; up: number
   fireEvent.pointerDown(target, down)
   fireEvent.pointerUp(canvas, { ...down, clientX: up })
 }
+
+// jsdom's user-agent sheet hides every [popover] that is not :popover-open, and
+// jsdom never opens or closes one, so an open menu would read as hidden. This
+// rule ends in an attribute selector, which outranks that one, and applies only
+// while a menu is open.
+document.head.append(Object.assign(document.createElement('style'), {
+  textContent: 'body[data-menu-open] [data-slot="menu-content"] { display: block !important }',
+}))
+/** Waits for the menu to open, then marks the page so the rule above applies. */
+async function openMenu() {
+  await waitFor(() => expect(document.querySelector('[data-slot="menu-content"][data-open]')).toBeTruthy())
+  document.body.setAttribute('data-menu-open', '')
+}
+
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/')
   window.sessionStorage.clear()
@@ -106,10 +124,14 @@ test('starts at the masterboard and the agent can add a sketch note', async () =
   })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   expect(await screen.findByRole('heading', { name: 'Masterboard' })).toBeTruthy()
-  const handle = await screen.findByRole('button', { name: 'Add note' })
+  await screen.findByRole('button', { name: 'Add item' })
+  fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+  await openMenu()
+  const added = await screen.findByRole('menuitem', { name: /^Add note/ })
   const visible = agent.snapshot().filter(entry => !entry.offPage && entry.component !== 'more' && entry.component !== 'dialog')
   expect(visible.every(entry => entry.label)).toBe(true)
-  fireEvent.click(handle)
+  fireEvent.click(added)
+  // The board lives at /api/boards/master/ops here, so assert on the calls.
   await waitFor(() => expect(request.mock.calls.some(([url, init]) => url === '/api/boards/master/ops'
     && JSON.parse(String(init?.body)).kind === 'item_add')).toBe(true))
   expect(await screen.findByRole('button', { name: 'Select Note' })).toBeTruthy()
@@ -261,7 +283,7 @@ test('lets a member start a discussion without edit controls', async () => {
   })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
-  expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
   fireEvent.input(screen.getByLabelText('Comment'), { target: { value: 'What is the baseline?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Start thread' }))
   expect(await screen.findByText('What is the baseline?')).toBeTruthy()
@@ -450,4 +472,85 @@ test('keeps the side panel, and no scrim, on a desktop viewport', async () => {
   expect(document.querySelector('.board-inspector')).toBeTruthy()
   expect(document.querySelector('.board-scrim')).toBeNull()
   expect(document.querySelector('[role="dialog"]')).toBeNull()
+})
+
+test('the Add menu lists every item kind and the chosen one issues its item_add', async () => {
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({ operations: operation => { seen.push(operation); return respond({ ...master, revision: 2 }) } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+  await openMenu()
+  const items = await screen.findAllByRole('menuitem')
+  // Each choice names the kind it adds; the hint is a separate span inside it.
+  expect(items.map(item => item.firstChild?.textContent))
+    .toEqual(['Add process', 'Add note', 'Add mermaid', 'Add frame', 'Add link'])
+  // Each choice shows the letter that picks it while Add is open.
+  expect(items.map(item => item.getAttribute('aria-keyshortcuts')))
+    .toEqual(['C', 'N', 'M', 'F', 'L'])
+  fireEvent.click(screen.getByRole('menuitem', { name: /^Add mermaid/ }))
+  await waitFor(() => expect(seen.find(operation => operation.kind === 'item_add')?.item).toMatchObject({ kind: 'mermaid' }))
+})
+
+test('the Add menu opens from the keyboard and its arrow keys walk the list', async () => {
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  expect(await screen.findByRole('button', { name: 'Add item' })).toBeTruthy()
+  const canvas = screen.getByLabelText('Board canvas')
+  canvas.focus()
+  fireEvent.keyDown(canvas, { key: 'a' })
+  await openMenu()
+  const items = await screen.findAllByRole('menuitem')
+  // `a` opens it with the first choice focused, since the user came by key.
+  expect(screen.getByRole('button', { name: 'Add item' }).getAttribute('aria-expanded')).toBe('true')
+  await waitFor(() => expect(document.activeElement).toBe(items[0]))
+  fireEvent.keyDown(items[0], { key: 'ArrowDown' })
+  await waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[1]))
+  // Escape and item presses close through the menu's own layer; a browser runs
+  // that close and jsdom does not, so those are checked in Chromium.
+})
+
+test('the canvas modes are one mutually exclusive radio group', async () => {
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const group = await screen.findByRole('radiogroup', { name: 'Canvas mode' })
+  const modes = within(group).getAllByRole('radio')
+  expect(modes.map(mode => mode.textContent)).toEqual(['Select', 'Pan', 'Connect'])
+  const checked = () => within(group).getAllByRole('radio').map(mode => mode.getAttribute('aria-checked'))
+  expect(checked()).toEqual(['true', 'false', 'false'])
+  fireEvent.click(within(group).getByRole('radio', { name: 'Pan' }))
+  await waitFor(() => expect(checked()).toEqual(['false', 'true', 'false']))
+  fireEvent.click(within(group).getByRole('radio', { name: 'Connect' }))
+  await waitFor(() => expect(checked()).toEqual(['false', 'false', 'true']))
+  // Arrow keys move the choice instead of adding a second one.
+  fireEvent.keyDown(within(group).getByRole('radio', { name: 'Connect' }), { key: 'ArrowLeft' })
+  await waitFor(() => expect(checked()).toEqual(['false', 'true', 'false']))
+})
+
+test('the Add shortcut and its letters stay out of the way while someone types', async () => {
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({ operations: operation => { seen.push(operation); return respond({ ...master, revision: 2 }) } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  const title = screen.getByLabelText<HTMLInputElement>('Item title')
+  title.focus()
+  fireEvent.keyDown(title, { key: 'a' })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  expect(screen.queryByRole('button', { name: 'Add item' })?.getAttribute('aria-expanded')).not.toBe('true')
+  // The letters are typing too, both before and after an `a`.
+  fireEvent.keyDown(title, { key: 'c' })
+  fireEvent.keyDown(title, { key: 'a' })
+  fireEvent.keyDown(title, { key: 'n' })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  expect(screen.queryByRole('button', { name: 'Add item' })?.getAttribute('aria-expanded')).not.toBe('true')
+  expect(seen.some(operation => operation.kind === 'item_add')).toBe(false)
+})
+
+test('a letter picks its item while Add is open', async () => {
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({ operations: operation => { seen.push(operation); return respond({ ...master, revision: 2 }) } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+  await openMenu()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'm' })
+  await waitFor(() => expect(seen.find(operation => operation.kind === 'item_add')?.item).toMatchObject({ kind: 'mermaid' }))
 })
