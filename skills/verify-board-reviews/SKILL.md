@@ -74,7 +74,7 @@ after reverting it.
 Coverage record and sync commit:
 
 - Covered: the files and functions listed above.
-- Sync commit: 7f912533e9cc8309ca1171107204cfb02888317f
+- Sync commit: 2d3718623d20500c0403dd9a745f02e838412e96
 
 When the covered code changes after the sync commit, this verification needs
 another look. Move the sync commit forward only after you have confirmed that
