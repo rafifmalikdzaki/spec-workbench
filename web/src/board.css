@@ -241,6 +241,8 @@
 .board-mermaid-card { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 3px 8px; }
 .board-mermaid-card .diagram { padding: 3px 0; }
 .board-mermaid-card .diagram svg { max-width: 100%; max-height: 150px; margin-inline: auto; }
+.board-mermaid-card .diagram-skeleton { min-height: 84px; background: linear-gradient(100deg, #e4e9f1 30%, #f2f5f9 45%, #e4e9f1 60%) #e4e9f1; background-size: 260% 100%; }
+.board-mermaid-detail .diagram-skeleton { min-height: 120px; }
 .board-tools {
   position: absolute;
   top: 16px;

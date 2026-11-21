@@ -112,7 +112,9 @@ export function Diagram({ source, nodes = [] }: { source: string; nodes?: string
     return () => { active = false; window.clearTimeout(timer) }
   }, [source, highlighted])
   if (error) return <p role="alert" className="error">Diagram preview · {error}</p>
-  if (!svg) return <p className="muted">Rendering diagram…</p>
+  if (!svg) return <div className="diagram-skeleton" role="status" aria-label="Rendering diagram">
+    <span className="visually-hidden">Rendering diagram…</span>
+  </div>
   return <div className="diagram" dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
