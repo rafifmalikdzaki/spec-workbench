@@ -305,14 +305,46 @@ def validate_lock(tree):
     return computed
 
 
-def line_diff(before, after, old, new):
+def diff_lines(before, after, old, new):
+    """The unified diff of one file, as the text it has always been, split into lines.
+
+    Both the diff text and its added/removed counts read this, so the counts
+    cannot disagree with the diff they describe. Line endings are kept as
+    difflib produced them, so a last line without a newline and a CRLF file
+    read exactly as they did before this split into lines.
+    """
     first = (
         (before.read(old) or b"").decode(errors="replace").splitlines(keepends=True) if old else []
     )
     second = (
         (after.read(new) or b"").decode(errors="replace").splitlines(keepends=True) if new else []
     )
-    return "".join(difflib.unified_diff(first, second, old or "/dev/null", new or "/dev/null"))
+    text = "".join(difflib.unified_diff(first, second, old or "/dev/null", new or "/dev/null"))
+    # Each line keeps the terminator difflib gave it: `\n`, `\r\n`, or none on a
+    # last source line that had no newline.
+    return text.splitlines(keepends=True)
+
+
+def line_diff(before, after, old, new):
+    return "".join(diff_lines(before, after, old, new))
+
+
+def line_stats(before, after, old, new):
+    """Added and removed line counts for one file.
+
+    A `+++`/`---` file header and a `@@` hunk header are not content, so they
+    are skipped rather than counted. A new file is all additions, a deleted
+    file all removals, and an unchanged file counts nothing.
+    """
+    added = removed = 0
+    for line in diff_lines(before, after, old, new):
+        if line.startswith(("+++", "---", "@@")):
+            continue
+        if line.startswith("+"):
+            added += 1
+        elif line.startswith("-"):
+            removed += 1
+    return {"added": added, "removed": removed}
 
 
 def impact(before, after):

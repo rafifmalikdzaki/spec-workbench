@@ -87,6 +87,70 @@ def test_fit_scope_drift_links_unchanged_diagram(repository):
     )
 
 
+def test_addition_stats_count_only_the_added_file(repository):
+    """A file that did not exist before is all additions and no removals."""
+    tree, base = repository
+    tree.path("src/added.py").write_text("one = 1\ntwo = 2\nthree = 3\n")
+    result = review.context(base, tree)
+    assert result["stats"]["src/added.py"] == {"added": 3, "removed": 0}
+    # A whole-file addition is one hunk from an empty old side, and the diff it
+    # counts is the diff the reader sees.
+    diff = result["diffs"]["src/added.py"]
+    assert "@@ -0,0 +1,3 @@" in diff
+    assert [line for line in diff.splitlines() if line.startswith("+")] == [
+        "+++ src/added.py",
+        "+one = 1",
+        "+two = 2",
+        "+three = 3",
+    ]
+
+
+def test_removal_stats_count_only_the_removed_file(repository):
+    """A deleted file is all removals; its hunk is an empty new side."""
+    tree, base = repository
+    tree.path("src/preprocess.py").unlink()
+    result = review.context(base, tree)
+    assert result["stats"]["src/preprocess.py"] == {"added": 0, "removed": 1}
+    diff = result["diffs"]["src/preprocess.py"]
+    assert "@@ -1 +0,0 @@" in diff
+    assert [line for line in diff.splitlines() if line.startswith("-")] == [
+        "--- src/preprocess.py",
+        "-center = fit(train)",
+    ]
+
+
+def test_modified_file_counts_both_sides_and_skips_hunk_headers(repository):
+    """One changed line reports one added and one removed, never the @@ header."""
+    tree, base = repository
+    tree.path("src/preprocess.py").write_text("center = fit(held_out)\nextra = True\n")
+    result = review.context(base, tree)
+    diff = result["diffs"]["src/preprocess.py"]
+    assert result["stats"]["src/preprocess.py"] == {"added": 2, "removed": 1}
+    # The counts agree with the diff text, which carries headers that are not content.
+    added = [
+        line
+        for line in diff.splitlines()
+        if line.startswith("+") and line != "+++ src/preprocess.py"
+    ]
+    removed = [
+        line
+        for line in diff.splitlines()
+        if line.startswith("-") and line != "--- src/preprocess.py"
+    ]
+    assert added == ["+center = fit(held_out)", "+extra = True"]
+    assert removed == ["-center = fit(train)"]
+
+
+def test_unchanged_file_has_no_stats_entry(repository):
+    """Stats mirror diffs exactly: a file absent from diffs is absent from stats."""
+    tree, base = repository
+    tree.path("src/preprocess.py").write_text("center = fit(train + held_out)\n")
+    result = review.context(base, tree)
+    assert "docs/design/modeling.md" not in result["diffs"]
+    assert "docs/design/modeling.md" not in result["stats"]
+    assert set(result["stats"]) == set(result["diffs"])
+
+
 def test_deleted_artifact_is_reported_and_cannot_be_locked(repository):
     tree, base = repository
     tree.path("docs/design/input.md").unlink()
@@ -223,6 +287,23 @@ def test_span_records_sub_millisecond_work_as_a_measurement(repository):
     duration = readback["spans"][0]["duration_ms"]
     assert isinstance(duration, int)
     assert duration >= 1
+
+
+def test_web_api_serves_diff_stats_beside_the_diffs(repository):
+    """The reading room reads chips from /api/context, so the route must carry stats."""
+    tree, base = repository
+    tree.path("src/preprocess.py").write_text("center = fit(held_out)\nextra = True\n")
+    with make_server(tree, 0, Path("web/dist")) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        try:
+            response = json.load(urlopen(origin + "/api/context?from=v0.1.0"))
+            assert response["stats"]["src/preprocess.py"] == {"added": 2, "removed": 1}
+            assert "+center = fit(held_out)" in response["diffs"]["src/preprocess.py"]
+        finally:
+            server.shutdown()
+            worker.join()
 
 
 def test_web_api_checks_expected_hash_and_origin(repository):
