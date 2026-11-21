@@ -118,12 +118,21 @@
 .board-session i { width: 7px; height: 7px; border-radius: 100%; background: #e9bc77; }
 .board-session i[data-connection="ready"] { background: #8dddca; }
 .board-session i[data-connection="offline"] { background: #ef9b91; }
-.board-navigation { min-height: 0; justify-content: flex-start; gap: 12px; }
+/* The picker and the actions are controls for the same board, so they read as
+   one cluster: the bar holds its content width instead of stretching, and the
+   gap between the two groups matches the 12px used inside them. */
+.board-navigation {
+  min-height: 0;
+  justify-content: flex-start;
+  gap: 12px;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
 .board-navigation-main, .board-review-actions { gap: 12px; }
 .board-navigation-main { flex: 0 1 auto; }
 .board-navigation-main > [data-slot="select"] { flex: 0 0 auto; }
 .board-navigation-main > [data-slot="select"] > [data-slot="select-trigger"] { width: min(280px, 40vw); }
-.board-review-actions { margin-inline-start: auto; }
 .board-create, .board-conflict {
   z-index: 5;
   display: grid;
@@ -452,11 +461,10 @@
   .board-header { row-gap: 6px; }
   .board-heading { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: flex-start; }
   .board-header-actions { grid-column: 3; }
-  .board-navigation { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; }
+  .board-navigation { flex-wrap: wrap; column-gap: 8px; row-gap: 8px; width: 100%; }
   .board-navigation-main, .board-review-actions { flex-wrap: wrap; gap: 8px; }
   .board-navigation-main > [data-slot="select"] { flex: 1 1 100%; }
   .board-navigation-main > [data-slot="select"] > [data-slot="select-trigger"] { width: 100%; }
-  .board-review-actions { margin-inline-start: 0; }
   .board-space { position: relative; }
   .board-inspector {
     position: absolute;
