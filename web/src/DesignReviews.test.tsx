@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
+import { OverlayHost } from '@ui-sdk/react/overlays'
 import { afterEach, expect, test, vi } from 'vitest'
 import { DesignReviews } from './DesignReviews'
 
@@ -52,18 +53,45 @@ function mockRequests() {
   return fetch
 }
 
-test('opens a pinned review from the Masterboard and approves its exact digest', async () => {
+test('opens a pinned review from the Masterboard and approves its exact digest after confirming', async () => {
   const fetch = mockRequests()
-  render(<DesignReviews boardId="master" token="token" actor={reviewer} initialReviewId={review.id} />)
+  render(<><DesignReviews boardId="master" token="token" actor={reviewer} initialReviewId={review.id} /><OverlayHost /></>)
   expect(await screen.findByText('Verify study design')).toBeTruthy()
   expect(screen.getByText('Calibration revision 7', { exact: false })).toBeTruthy()
+  expect(screen.getByText(/Your turn: approve the pinned snapshot/)).toBeTruthy()
   expect(agent.snapshot().filter(entry => !entry.offPage).some(entry => entry.label === 'Approve pinned review')).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Approve pinned review' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toContain('pinned-digest')
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
   expect(await screen.findByText('reviewer · Verified account')).toBeTruthy()
   const call = fetch.mock.calls.find(([path]) => path === '/api/reviews/pinned-review/ops')
   expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
     op_id: expect.any(String), kind: 'approve', digest: 'pinned-digest',
   })
+})
+
+test('shows the author their role and who acts next instead of judge controls', async () => {
+  mockRequests()
+  render(<><DesignReviews boardId="master" token="token" actor={author} initialReviewId={review.id} /><OverlayHost /></>)
+  expect(await screen.findByText('Verify study design')).toBeTruthy()
+  expect(screen.getByText(/You opened this review/)).toBeTruthy()
+  expect(screen.getByText(/Waiting on reviewer to sign off/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Approve pinned review' })).toBeNull()
+  expect(screen.getByTitle('reviewer: pass')).toBeTruthy()
+})
+
+test('names the owner as the next actor while a blocker awaits a response', async () => {
+  const blocked = { ...review, blockers: [{
+    id: 'b1', check_id: check.id, body: 'Group key unclear', actor: reviewer,
+    at: '2026-11-21T12:00:00Z', response: null, resolution: null,
+  }] }
+  const fetch = vi.fn(async (input: string) => ({ ok: true, json: async () =>
+    input === '/api/reviews/pinned-review' ? blocked : { reviews: [] } }))
+  vi.stubGlobal('fetch', fetch)
+  render(<><DesignReviews boardId="master" token="token" actor={reviewer} initialReviewId={review.id} /><OverlayHost /></>)
+  expect(await screen.findByText(/Waiting on author \(decision owner\) to respond/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Approve pinned review' }).hasAttribute('disabled')).toBe(true)
 })
 
 test('opens a review with the selected board item and loaded revision', async () => {

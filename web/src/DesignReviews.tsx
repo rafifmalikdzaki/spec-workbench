@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
+import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { Diagram } from './App'
@@ -46,6 +48,18 @@ type Review = {
   events: { kind: string; op_id: string; actor: Actor; at: string }[]
 }
 type Props = { boardId: string; token: string; actor: Actor; initialReviewId?: string }
+type Judgment = Review['judgments'][number]
+type ReviewProgress = {
+  phase: 'judging' | 'blocked' | 'approved'
+  role: 'reviewer' | 'author' | 'owner' | 'viewer'
+  canJudge: boolean
+  canApprove: boolean
+  myPassed: number
+  total: number
+  allJudged: boolean
+  openBlockers: number
+  next: string
+}
 type Operation =
   | { kind: 'comment'; body: string; item_id?: string }
   | { kind: 'judge'; check_id: string; passed: boolean; reason?: string }
@@ -72,6 +86,46 @@ function errorMessage(error: unknown) {
 
 function lines(value: FormDataEntryValue | null) {
   return String(value ?? '').split('\n').map(part => part.trim()).filter(Boolean)
+}
+
+function latestJudgment(review: Review, checkId: string, reviewer: string) {
+  return review.judgments.find(entry => entry.check_id === checkId && entry.actor.id === reviewer)
+}
+
+function reviewProgress(review: Review, actor: Actor): ReviewProgress {
+  const snapshot = review.snapshot
+  const isAuthor = snapshot.author.id === actor.id
+  const isOwner = snapshot.owner === actor.id
+  const canJudge = review.status === 'open' && snapshot.reviewers.includes(actor.id) && !isAuthor
+  const total = snapshot.checklist.length
+  const myPassed = snapshot.checklist.filter(check => latestJudgment(review, check.id, actor.id)?.passed).length
+  const allJudged = snapshot.reviewers.every(reviewer =>
+    snapshot.checklist.every(check => latestJudgment(review, check.id, reviewer)?.passed))
+  const openBlockers = review.blockers.filter(blocker => !blocker.resolution).length
+  const canApprove = canJudge && myPassed === total && openBlockers === 0
+  const phase = review.status === 'approved' ? 'approved' : openBlockers ? 'blocked' : 'judging'
+  const role = canJudge || snapshot.reviewers.includes(actor.id) ? 'reviewer' : isAuthor ? 'author' : isOwner ? 'owner' : 'viewer'
+  let next: string
+  if (phase === 'approved') {
+    next = `Approved by ${review.approvals.map(approval => approval.actor.id).join(', ')}. This snapshot is signed.`
+  } else if (openBlockers) {
+    const blocker = review.blockers.find(entry => !entry.resolution)!
+    const label = snapshot.checklist.find(check => check.id === blocker.check_id)?.label ?? blocker.check_id
+    next = blocker.response
+      ? `Waiting on a reviewer other than ${blocker.response.actor.id} to verify the response on “${label}”.`
+      : `Waiting on ${snapshot.owner} (decision owner) to respond to the blocker on “${label}”.`
+  } else if (canApprove) {
+    next = 'Your turn: approve the pinned snapshot to sign off.'
+  } else if (canJudge) {
+    const remaining = total - myPassed
+    next = `Your turn: judge ${remaining} remaining ${remaining === 1 ? 'check' : 'checks'}, then sign off.`
+  } else {
+    const pending = snapshot.reviewers.filter(reviewer =>
+      !snapshot.checklist.every(check => latestJudgment(review, check.id, reviewer)?.passed))
+    const who = (pending.length ? pending : snapshot.reviewers).join(', ')
+    next = pending.length ? `Waiting on ${who} to judge and sign off.` : `Waiting on ${who} to sign off.`
+  }
+  return { phase, role, canJudge, canApprove, myPassed, total, allJudged, openBlockers, next }
 }
 
 function useReviewCommand(token: string) {
@@ -213,17 +267,31 @@ function ReviewDetail({ review, actor, apply, busy }: {
 }) {
   const [action, setAction] = useState<TextAction>()
   const snapshot = review.snapshot
-  const canJudge = review.status === 'open' && snapshot.reviewers.includes(actor.id) && snapshot.author.id !== actor.id
-  const myChecks = new Set(review.judgments.filter(entry => entry.actor.id === actor.id && entry.passed).map(entry => entry.check_id))
-  const canApprove = canJudge && snapshot.checklist.every(check => myChecks.has(check.id))
-    && review.blockers.every(blocker => blocker.resolution)
+  const progress = reviewProgress(review, actor)
+  const { canJudge, canApprove } = progress
   const actionButton = (title: string, label: string, submit: string, command: TextAction['command']) =>
     <Button onClick={() => setAction({ title, label, submit, command })}>{title}</Button>
   const post = (operation: Operation) => { void apply(operation).catch(() => {}) }
+  const track = [
+    { label: 'Pinned', state: 'done' },
+    { label: 'Judging', state: progress.allJudged ? 'done' : 'current' },
+    ...(review.blockers.length ? [{ label: 'Blockers', state: progress.openBlockers ? 'current' : 'done' }] : []),
+    { label: 'Sign-off', state: progress.phase === 'approved' ? 'done' : progress.allJudged && !progress.openBlockers ? 'current' : 'todo' },
+  ]
 
   return <article className="review-detail">
     <h3>{snapshot.title}</h3>
-    <p>{review.status === 'approved' ? 'Approved' : 'Open'} · {snapshot.board.title} revision {snapshot.board.revision}</p>
+    <p className="review-status-line">{review.status === 'approved' ? 'Approved' : 'In review'} · {snapshot.board.title} revision {snapshot.board.revision}</p>
+    <ol className="review-track" aria-label="Review progress">{track.map(step =>
+      <li key={step.label} data-state={step.state}><i aria-hidden="true" />{step.label}</li>)}</ol>
+    <p className="review-next" role="status">{progress.next}</p>
+    {progress.role === 'author' && <p className="review-role">You opened this review. Assigned reviewers judge it; you cannot approve your own. You can comment{snapshot.owner === actor.id ? ' and respond to blockers' : ''}.</p>}
+    {progress.role === 'owner' && <p className="review-role">As decision owner you respond to blockers. Assigned reviewers judge the checklist and sign off.</p>}
+    {canJudge && <Progress className="review-progress" value={progress.total ? Math.round(progress.myPassed / progress.total * 100) : 0}>
+      <ProgressLabel>Your judgments</ProgressLabel>
+      <ProgressValue />
+      <ProgressTrack><ProgressIndicator /></ProgressTrack>
+    </Progress>}
     <dl className="review-summary">
       <dt>Objective</dt><dd>{snapshot.objective}</dd>
       {snapshot.rationale && <><dt>Rationale</dt><dd>{snapshot.rationale}</dd></>}
@@ -252,7 +320,16 @@ function ReviewDetail({ review, actor, apply, busy }: {
     <ul className="review-checklist">{snapshot.checklist.map(check => {
       const judgments = review.judgments.filter(entry => entry.check_id === check.id)
       return <li key={check.id}>
-        <strong>{check.label}</strong>
+        <div className="review-check-head">
+          <strong>{check.label}</strong>
+          <span className="review-check-chips">{snapshot.reviewers.map(reviewer => {
+            const judgment = latestJudgment(review, check.id, reviewer)
+            const state = judgment ? (judgment.passed ? 'pass' : 'fail') : 'awaiting'
+            return <i key={reviewer} data-state={state} title={`${reviewer}: ${judgment ? (judgment.passed ? 'pass' : 'needs work') : 'awaiting judgment'}`}>
+              {reviewer}<span aria-hidden="true">{judgment ? (judgment.passed ? ' ✓' : ' ✗') : ' ·'}</span>
+            </i>
+          })}</span>
+        </div>
         {judgments.length > 0 && <ul>{judgments.map(entry => <li key={entry.actor.id}>
           {entry.actor.id} · {entry.passed ? 'Pass' : 'Needs work'}{entry.reason && ' · ' + entry.reason}
         </li>)}</ul>}
@@ -293,7 +370,14 @@ function ReviewDetail({ review, actor, apply, busy }: {
       <li key={approval.actor.id}>{approval.actor.id} · {approval.actor.verified ? 'Verified account' : 'Self-attested local identity'}</li>,
     )}</ul>}
     {canJudge && <Button disabled={!canApprove || busy} data-agent-confirm="Sign off on the pinned design review"
-      onClick={() => post({ kind: 'approve', digest: review.digest })}>Approve pinned review</Button>}
+      onClick={async () => {
+        const yes = await confirm({
+          title: 'Approve this pinned review?',
+          description: `You are signing off on snapshot ${review.digest}. Approval records your judgment of the pinned checklist; later board changes need a new revision.`,
+          confirmLabel: 'Approve', cancelLabel: 'Cancel',
+        })
+        if (yes) post({ kind: 'approve', digest: review.digest })
+      }}>Approve pinned review</Button>}
     <details>
       <summary>Review activity ({review.events.length})</summary>
       <ul>{review.events.map(event => <li key={event.op_id}>

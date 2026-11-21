@@ -4,6 +4,7 @@ import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Textarea } from '@ui-sdk/react/textarea'
+import { OverlayHost } from '@ui-sdk/react/overlays'
 import { Diagram } from './App'
 import { DesignReviews } from './DesignReviews'
 import './board.css'
@@ -847,5 +848,6 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} />}
       </aside>}
     </div>
+    <OverlayHost />
   </div>
 }
