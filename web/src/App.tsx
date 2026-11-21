@@ -7,6 +7,7 @@ import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
+import { readDraft, writeDraft } from './drafts'
 
 type RecordSource = {
   path: string
@@ -80,20 +81,6 @@ const title = (value: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
-
-function readDraft<T>(key: string): T | undefined {
-  try {
-    const raw = window.sessionStorage.getItem(key)
-    return raw ? JSON.parse(raw) as T : undefined
-  } catch { return undefined }
-}
-
-function writeDraft(key: string, value: unknown | undefined) {
-  try {
-    if (value === undefined) window.sessionStorage.removeItem(key)
-    else window.sessionStorage.setItem(key, JSON.stringify(value))
-  } catch { /* A full or blocked store must not break editing. */ }
-}
 
 let diagramId = 0
 let diagramQueue = Promise.resolve()
