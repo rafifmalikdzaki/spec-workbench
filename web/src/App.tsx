@@ -221,7 +221,9 @@ export function App({ initialId, onOpenBoard }: {
   const [record, setRecord] = useState<RecordSource>()
   const [draft, setDraft] = useState('')
   const [report, setReport] = useState<Report>()
-  const [tab, setTab] = useState('design')
+  // A #L12 link names a line in the History tab's diff, so the hash opens that
+  // tab; without it the reading room still lands on the document.
+  const [tab, setTab] = useState(() => /^#L\d+$/.test(window.location.hash) ? 'history' : 'design')
   const [diff, setDiff] = useState('')
   const [diffStats, setDiffStats] = useState<DiffStats>()
   const [blame, setBlame] = useState('')

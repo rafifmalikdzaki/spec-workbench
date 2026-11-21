@@ -42,16 +42,27 @@
 .diff-source .diff-line { white-space: pre; }
 .diff-source .diff-gutter { color: #7d8b7f; }
 .diff-source .diff-code { padding-inline: 10px 14px; }
+
+/* react-diff-view's own stylesheet is not imported, so the change tints are
+   painted here from the same --diff-* values rather than by its rules. */
+.diff-source .diff-gutter-insert { background: #e6ede5; color: #2c5148; }
+.diff-source .diff-gutter-delete { background: #f3e8d8; color: #6a4a12; }
+.diff-source .diff-code-insert { background: #eef3ec; }
+.diff-source .diff-code-delete { background: #f7f0e2; }
+.diff-source .diff-code-insert .diff-code-edit { background: #cfe8da; border-radius: 2px; }
+.diff-source .diff-code-delete .diff-code-edit { background: #e8d5b0; border-radius: 2px; }
+.diff-source .diff-gutter { padding: 0 8px; text-align: right; user-select: none; }
+.diff-source .diff-gutter-col { width: 7ch; }
 /* The code cell keeps pre-wrap in react-diff-view but the diff region scrolls
    horizontally; long tokens wrap so a narrow reading column never clips code. */
 .diff-source .diff-code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Changed rows carry a stable id (#L12) and take focus, so they need a ring
    that survives on a tinted row. It is keyboard-only, per DESIGN.md. */
-.diff-source .diff-line[id]:focus-visible {
+.diff-source .diff-line[id]:focus-visible,
+.diff-source .diff-line[id]:focus {
   outline: 2px solid #7fb59b;
   outline-offset: -2px;
 }
-.diff-source .diff-line[id]:focus { outline-offset: -2px; }
 .diff-source .diff-hunk { border-block-start: 1px solid #eceadf; }
 .diff-source .diff-hunk:first-child { border-block-start: 0; }
 
@@ -63,6 +74,18 @@
   font-variant-numeric: tabular-nums; }
 .diff-stat [data-diff="added"] { color: #2c5148; }
 .diff-stat [data-diff="removed"] { color: #8d281d; }
+
+/* Unchanged regions between hunks are named, not drawn; the fold control sits
+   on its own row above each hunk. Both are quiet paper cells. */
+.diff-gap-cell,
+.diff-fold-cell {
+  padding: 4px 12px;
+  background: #f1eee3;
+  border-block: 1px solid #eceadf;
+  color: #5f6b62;
+  font-size: 12px;
+}
+.diff-fold-cell [data-slot="button"] { min-height: 26px; padding-block: 2px; font-size: 12px; }
 
 /* Change navigation sits above the diff body; it wraps rather than clips. */
 .diff-nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }

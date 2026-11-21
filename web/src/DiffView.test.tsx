@@ -142,3 +142,49 @@ test('the toggle is labelled so its choice is announced', async () => {
   expect(within(group).getByRole('radio', { name: 'Split' })).toBeTruthy()
   expect(region.getAttribute('aria-label')).toBe('Source changes')
 })
+
+// A file of 30 lines with one edit at 15: the server sends 3 lines of context
+// each side, so lines 12-18 are drawn (eight rows: one delete, one insert, and
+// six context lines) and nothing above 12 or below 18 is.
+const LONG = [
+  '--- a/src/preprocess.py',
+  '+++ b/src/preprocess.py',
+  '@@ -12,7 +12,7 @@',
+  ' line 12',
+  ' line 13',
+  ' line 14',
+  '-line 15',
+  '+line fifteen',
+  ' line 16',
+  ' line 17',
+  ' line 18',
+].join('\n')
+
+test('the diff draws three lines of context and names the rest as hidden', async () => {
+  mockRequests({ diff: LONG })
+  const region = await openHistory()
+  const rendered = [...region.querySelectorAll('tr.diff-line')].map(row => row.textContent)
+  // The context lines either side of the edit are present.
+  expect(rendered.some(text => text?.endsWith('line 14'))).toBe(true)
+  expect(rendered.some(text => text?.endsWith('line 16'))).toBe(true)
+  // Line 11 and line 19 are outside the three-line window and are not drawn.
+  expect(rendered.some(text => text?.endsWith('line 11'))).toBe(false)
+  expect(rendered.some(text => text?.endsWith('line 19'))).toBe(false)
+  // The 11 lines above the hunk are named as hidden.
+  expect(region.textContent).toContain('11 unchanged lines hidden')
+})
+
+test('a hunk folds to its control and opens again', async () => {
+  mockRequests({ diff: LONG })
+  const region = await openHistory()
+  expect(region.querySelectorAll('tr.diff-line')).toHaveLength(8)
+  const hide = await screen.findByRole('button', { name: 'Hide lines 12–18' })
+  expect(hide.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(hide)
+  expect(region.querySelectorAll('tr.diff-line')).toHaveLength(0)
+  const show = screen.getByRole('button', { name: /Show lines 12–18/ })
+  expect(show.getAttribute('aria-expanded')).toBe('false')
+  expect(show.textContent).toContain('2 changed')
+  fireEvent.click(show)
+  expect(region.querySelectorAll('tr.diff-line')).toHaveLength(8)
+})
