@@ -2,6 +2,7 @@
 // process, one edge per `depends_on` entry. Everything here is pure so the
 // browser draws the same rows the Mermaid export serialises, and so a test can
 // check the layout without React or a DOM.
+import { title } from './labels'
 
 export type DependsProcess = { depends_on?: string[] }
 export type Node = { id: string; label: string; affected: boolean; review: boolean }
@@ -20,10 +21,7 @@ export const MAX_WIDTH = 240
 // so they keep their spelling. A node's label is the id with hyphens opened out
 // and its first letter capitalised, which is the title the document view and
 // the cards already use: `leakage-scenario` reads "Leakage scenario" here too.
-export const label = (id: string) => {
-  const words = id.replaceAll('-', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
+export const label = title
 
 // Every name is known before the walk starts, so a dependency on a process the
 // manifest does not declare still gets a node and a row instead of a dangling

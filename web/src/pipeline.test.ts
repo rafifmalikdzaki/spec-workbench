@@ -81,7 +81,10 @@ test('a row wider than the container wraps onto a band of its own, 24px apart, r
   expect(one.bands).toBe(1)
   // A band that fits is centred, so only the gaps are fixed: 24px between nodes.
   const xs = [...one.placed.values()].map(at => at.x)
-  expect(xs.slice(1).map((x, i) => x - xs[i])).toEqual([144, 144])
+  // Compare each node with the one before it. Written from the original array
+  // on both sides, so the sliced index can never be mistaken for the original.
+  const gaps = xs.slice(1).map((x, i) => x - xs[i])
+  expect(gaps).toEqual([144, 144])
   expect(one.height).toBe(36)
   // Three 120px nodes need 408px; at 300px the third starts a second band.
   const wrapped = place(graph, 300, fixed)

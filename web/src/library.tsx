@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import { title } from './labels'
 import { Diagram } from './App'
 import { Pipeline } from './Pipeline'
 import './library.css'
@@ -22,7 +23,7 @@ export type Process = {
 export type DiagramMeta = { kind: string; nodes?: string[]; path: string }
 export type Manifest = { processes: Record<string, Process>; diagrams: Record<string, DiagramMeta> }
 
-export const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
+export const capital = title
 
 // Diagram cards key their preview cache on the manifest record for the day:
 // its path, kind, and nodes. Metadata that changes re-renders the card, and

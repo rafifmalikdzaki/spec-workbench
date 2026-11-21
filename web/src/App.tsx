@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { readDraft, writeDraft } from './drafts'
+import { title } from './labels'
 import { HistoryPanel } from './HistoryPanel'
 import { Library, clearPreviews, diagramHashes, type Manifest } from './library'
 import { TraceWaterfall } from './TraceWaterfall'
@@ -74,10 +75,6 @@ async function get<T>(path: string, options?: RequestInit): Promise<T> {
   return data
 }
 const query = (params: Record<string, string>) => new URLSearchParams(params).toString()
-const title = (value: string) => {
-  const words = value.replaceAll('-', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
 const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
 
 // Reading room mode. Read hides the source editor and centres the document;
