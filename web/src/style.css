@@ -8,7 +8,27 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.layout { display: grid; grid-template-columns: 238px minmax(0, 1fr); min-height: 100vh; }
+/* The reading room is deliberately light; pin color-scheme so OS dark mode
+   cannot resolve web.css light-dark() tokens to dark values on cream. */
+.layout {
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr);
+  min-height: 100vh;
+  color-scheme: light;
+  --ui-background: #fffef9;
+  --ui-foreground: #213631;
+  --ui-muted: #eceee4;
+  --ui-muted-foreground: #4e6559;
+  --ui-border: #c8d0c4;
+  --ui-input: #7d8b7f;
+  --ui-ring: #6f8f7a;
+  --ui-ring-border: #2c5148;
+  --ui-primary: #173630;
+  --ui-primary-foreground: #f2f5eb;
+  --ui-destructive: #8d281d;
+  --ui-radius: 5px;
+  --ui-font-size: 13px;
+}
 .rail { background: #173630; color: #f2f5eb; padding: 28px 18px; }
 .brand { font: 600 22px/1.2 Georgia, serif; margin: 0 0 38px 8px; }
 .rail h2 { color: #b5cec3; font-size: 12px; text-transform: uppercase; letter-spacing: .12em; margin: 24px 0 8px 8px; }
