@@ -153,11 +153,13 @@ export function ProcessCard({ id, process, affected, review, selected, open }: {
         : <em>No dependencies</em>}
     </span>
     <Counts process={process} />
-    <span className="library-path" title={process.path}>{process.path}</span>
-    {affected ? <span className="library-affected">
-      <i aria-hidden="true" />{affected} {affected === 1 ? 'change' : 'changes'}
-      {review && <b className="library-badge">Review needed</b>}
-    </span> : null}
+    <span className="library-foot">
+      <span className="library-path" title={process.path}>{process.path}</span>
+      {affected ? <span className="library-affected">
+        <i aria-hidden="true" />{affected} {affected === 1 ? 'change' : 'changes'}
+        {review && <b className="library-badge">Review needed</b>}
+      </span> : null}
+    </span>
   </button>
 }
 

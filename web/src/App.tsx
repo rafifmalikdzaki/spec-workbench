@@ -118,23 +118,30 @@ export function Diagram({ source, nodes = [] }: { source: string; nodes?: string
     setSvg('')
     if (!source.trim()) return
     const timer = window.setTimeout(() => {
-      diagramQueue = diagramQueue.then(async () => {
-        if (!active) return
-        try {
-          const { default: mermaid } = await import('mermaid')
-          mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral',
-            flowchart: { htmlLabels: false } })
-          const markup = source.startsWith('flowchart') && highlighted
-            ? source + '\nclass ' + highlighted.split(' ').join(',') + ' impacted\n' +
-              'classDef impacted fill:#fdebc5,stroke:#a56c12,stroke-width:2px'
-            : source
-          await mermaid.parse(markup, { suppressErrors: false })
-          const result = await mermaid.render('draft-' + ++diagramId, markup)
-          if (active) setSvg(result.svg)
-        } catch (err) {
-          if (active) setError(message(err))
-        }
+      // Each job is appended with its own handlers, so a diagram that fails
+      // leaves the queue resolved and cannot stall every later diagram.
+      const job: Promise<string> = diagramQueue.then(async (): Promise<string> => {
+        // An unmounted diagram still resolves so the queue keeps moving, but it
+        // has no svg to hand back.
+        if (!active) return ''
+        const { default: mermaid } = await import('mermaid')
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral',
+          flowchart: { htmlLabels: false } })
+        const markup = source.startsWith('flowchart') && highlighted
+          ? source + '\nclass ' + highlighted.split(' ').join(',') + ' impacted\n' +
+            'classDef impacted fill:#fdebc5,stroke:#a56c12,stroke-width:2px'
+          : source
+        await mermaid.parse(markup, { suppressErrors: false })
+        const rendered = await mermaid.render('draft-' + ++diagramId, markup)
+        const svg: string | undefined = rendered?.svg
+        if (!svg) throw new Error('Mermaid returned no diagram')
+        return svg
       })
+      diagramQueue = job.then(() => undefined, () => undefined)
+      job.then(
+        svg => { if (active) setSvg(svg) },
+        err => { if (active) setError(message(err)) },
+      )
     }, 220)
     return () => { active = false; window.clearTimeout(timer) }
   }, [source, highlighted])

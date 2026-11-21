@@ -111,6 +111,7 @@
 .library-path {
   display: block;
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -119,14 +120,22 @@
   font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
   color: #5f6b62;
 }
+/* The foot row owns its space: the path shortens to make room and the badge
+   wraps below only when both cannot share a line. An absolutely positioned
+   marker landed on top of the path text. */
+.library-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: auto;
+}
 /* Impact on paper is ochre #a56c12, not the rail's amber: the rail is gone. */
 .library-affected {
-  position: absolute;
-  right: 14px;
-  bottom: 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 0 0 auto;
   color: #a56c12;
   font-size: 12px;
   font-weight: 550;
