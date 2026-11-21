@@ -10,6 +10,8 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { readDraft, writeDraft } from './drafts'
 import { HistoryPanel } from './HistoryPanel'
+import { TraceWaterfall } from './TraceWaterfall'
+import type { Span } from './trace'
 
 type RecordSource = {
   path: string
@@ -46,10 +48,6 @@ type Report = {
   stack: Record<string, { before: unknown; after: unknown }>
   proposals: { id: string; impact: string; findings: Finding[]; stale: boolean }[]
   dispositions: Record<string, string>
-}
-type Span = {
-  id: string; parent: string | null; name: string; kind: string; status: string
-  duration_ms: number; error_type: string | null; links: string[]
 }
 type Trace = { id: string; impact: string; spans: Span[] }
 type Evidence = {
@@ -454,7 +452,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
           </Button>)}
           {trace && <section><h3>Trace {trace.id.slice(0, 8)}</h3>
             <p>Impact <code>{trace.impact}</code>{report?.digest !== trace.impact && ' · historical input'}</p>
-            <TraceTree spans={trace.spans} parent={null} />
+            <TraceWaterfall spans={trace.spans} />
           </section>}
         </TabsPanel>
       </Tabs>
@@ -514,13 +512,3 @@ function ProposalCurrent({ id, at, diagram }: { id: string; at: string; diagram:
   return <section><h3>Current</h3>{source ? (diagram ? <Diagram source={source} /> : <Document source={source} />) : <p>Source unavailable.</p>}</section>
 }
 
-function TraceTree({ spans, parent }: { spans: Span[]; parent: string | null }) {
-  const children = spans.filter(span => span.parent === parent)
-  if (!children.length) return null
-  return <ul className="trace">{children.map(span => <li key={span.id} data-status={span.status}>
-    <strong>{span.name}</strong> <span>{span.kind} · {span.status} · {span.duration_ms} ms</span>
-    {span.error_type && <code>{span.error_type}</code>}
-    {span.links.length > 0 && <p>{span.links.join(' · ')}</p>}
-    <TraceTree spans={spans} parent={span.id} />
-  </li>)}</ul>
-}

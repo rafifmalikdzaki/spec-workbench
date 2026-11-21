@@ -128,8 +128,7 @@ p { margin: 7px 0 13px; }
 pre { overflow: auto; background: #eceadf; border: 1px solid #d9d3c4; padding: 12px; border-radius: 4px; max-height: 450px; }
 code { overflow-wrap: anywhere; }
 .error { color: #8d281d; padding: 8px 10px; border: 1px solid #e3bdb5; background: #fbe9e4; border-radius: 6px; white-space: pre-wrap; }
-.trace { list-style: none; padding-left: 22px; }
-.trace li { border-left: 2px solid #b9c4b9; padding-left: 10px; margin: 7px 0; }
+.trace { list-style: none; padding-left: 22px; }.trace li { border-left: 2px solid #b9c4b9; padding-left: 10px; margin: 7px 0; }
 .trace [data-status="error"] { border-color: #a33120; }
 .trace code { margin-left: 10px; }
 .dialog { padding: 22px; }
@@ -166,3 +165,82 @@ tbody th { font-weight: 400; }
 .raw-blame { margin: 12px 0 0; }
 .raw-blame [data-slot="collapsible-panel"] { padding: 0 0 4px; }
 
+
+/* Trace waterfall: web.css ships no look for it, so the grid and bars are ours.
+   Bars sit on one axis; the row header carries the span name and indent. */
+[data-slot="waterfall"] {
+  display: grid;
+  gap: 1px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+[data-slot="waterfall-header-row"],
+[data-slot="waterfall-row"] {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) 84px 92px 84px minmax(240px, 3fr);
+  align-items: center;
+  gap: 10px;
+}
+[data-slot="waterfall-header-row"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  background: #fbf8f0;
+  border-bottom: 1px solid #d9d3c4;
+}
+[data-slot="waterfall-column-header"] {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #5f6b62;
+}
+[data-slot="waterfall-row"] {
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+[data-slot="waterfall-row"]:hover { background: #f1eee3; }
+[data-slot="waterfall-row"][data-selected] { background: #e6ede5; outline: 1px solid #7fb59b; }
+[data-slot="waterfall-row"]:focus-visible { outline: 2px solid #7fb59b; outline-offset: 1px; }
+[data-slot="waterfall-row-header"] {
+  padding-inline-start: calc((var(--waterfall-level, 1) - 1) * 14px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+[data-slot="waterfall-cell"] { color: #5f6b62; font-variant-numeric: tabular-nums; }
+[data-slot="waterfall-row"][data-status="error"] [data-slot="waterfall-cell"]:nth-of-type(2) { color: #8d281d; font-weight: 600; }
+[data-slot="waterfall-bar"] { position: relative; height: 18px; }
+[data-slot="waterfall-bar"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-start: var(--waterfall-start);
+  width: max(2px, var(--waterfall-size));
+  border-radius: 3px;
+  background: #2c5148;
+}
+[data-slot="waterfall-row"][data-status="unavailable"] [data-slot="waterfall-bar"]::before { background: #a9926b; }
+[data-slot="waterfall-row"][data-status="error"] [data-slot="waterfall-bar"]::before { background: #a33120; }
+[data-slot="waterfall-bar-label"] { display: none; }
+[data-slot="waterfall-axis"] {
+  position: relative;
+  height: 16px;
+  border-bottom: 1px solid #d9d3c4;
+}
+[data-slot="waterfall-tick"] {
+  position: absolute;
+  inset-inline-start: var(--waterfall-tick);
+  font-size: 10.5px;
+  color: #5f6b62;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+@media (max-width: 900px) {
+  [data-slot="waterfall-header-row"],
+  [data-slot="waterfall-row"] { grid-template-columns: minmax(120px, 1fr) minmax(140px, 2fr); }
+  [data-slot="waterfall-cell"]:nth-of-type(2),
+  [data-slot="waterfall-cell"]:nth-of-type(3) { display: none; }
+}
