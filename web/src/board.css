@@ -403,3 +403,14 @@
     box-shadow: -5px 0 22px #07111c85;
   }
 }
+
+/* Touch: fingers need 44px, pointers do not. */
+@media (pointer: coarse) {
+  .board-app [data-slot="button"],
+  .board-app [data-slot="select-trigger"] { min-height: 44px; }
+  .board-tools [data-slot="button"] { min-height: 44px; }
+  .board-zoom [data-slot="button"] { min-width: 44px; }
+  .board-card .board-card-handle { min-height: 44px; }
+  .board-card .board-resize { width: 32px; height: 32px; min-height: 32px; }
+  .board-tools { top: 10px; max-width: calc(100% - 20px); }
+}

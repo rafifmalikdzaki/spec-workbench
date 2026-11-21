@@ -99,6 +99,13 @@ code { overflow-wrap: anywhere; }
   .rail [data-slot="button"] { width: auto; }
   .brand { margin-bottom: 16px; }
 }
+.digest { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.digest code { font-size: 12px; }
+.evidence-table { margin: 6px 0; }
+.evidence-table summary { cursor: pointer; font-size: 13px; font-weight: 550; }
+.evidence-table th { font-weight: 400; }
+.evidence-table tbody th { white-space: nowrap; }
+.evidence-table td { font-variant-numeric: tabular-nums; }
 table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 th, td { padding: 7px 10px; border-bottom: 1px solid #d9d3c4; text-align: left; overflow-wrap: anywhere; }
 tbody th { font-weight: 400; }

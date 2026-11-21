@@ -341,6 +341,30 @@ function zoomAround(camera: Camera, scale: number, x: number, y: number) {
   return { x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio, scale: nextScale }
 }
 
+function itemBounds(items: Card[]) {
+  return {
+    minX: Math.min(...items.map(item => item.x)),
+    minY: Math.min(...items.map(item => item.y)),
+    maxX: Math.max(...items.map(item => item.x + item.width)),
+    maxY: Math.max(...items.map(item => item.y + item.height)),
+  }
+}
+
+function contentFits(bounds: DOMRect, items: Card[], toolbarHeight: number) {
+  const { minX, minY, maxX, maxY } = itemBounds(items)
+  return minX >= 24 && minY >= toolbarHeight + 30 && maxX <= bounds.width - 24 && maxY <= bounds.height - 48
+}
+
+function fitCamera(bounds: DOMRect, items: Card[], toolbarHeight: number) {
+  const { minX, minY, maxX, maxY } = itemBounds(items)
+  const top = toolbarHeight + 30
+  const bottom = 48
+  const scale = Math.max(.25, Math.min(1.5, (bounds.width - 96) / (maxX - minX),
+    (bounds.height - top - bottom) / (maxY - minY)))
+  return { scale, x: (bounds.width - scale * (minX + maxX)) / 2,
+    y: (bounds.height + top - bottom - scale * (minY + maxY)) / 2 }
+}
+
 function itemPosition(items: Card[], x: number, y: number, width: number, height: number) {
   const gap = 24
   const objects = items.filter(item => item.kind !== 'frame')
@@ -734,17 +758,17 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   function fit() {
     const bounds = viewport.current?.getBoundingClientRect()
     if (!bounds || !board?.items.length) { setCamera(initialCamera); return }
-    const minX = Math.min(...board.items.map(item => item.x))
-    const minY = Math.min(...board.items.map(item => item.y))
-    const maxX = Math.max(...board.items.map(item => item.x + item.width))
-    const maxY = Math.max(...board.items.map(item => item.y + item.height))
-    const top = (toolbar.current?.offsetHeight ?? 44) + 30
-    const bottom = 48
-    const scale = Math.max(.25, Math.min(1.5, (bounds.width - 96) / (maxX - minX),
-      (bounds.height - top - bottom) / (maxY - minY)))
-    setCamera({ scale, x: (bounds.width - scale * (minX + maxX)) / 2,
-      y: (bounds.height + top - bottom - scale * (minY + maxY)) / 2 })
+    setCamera(fitCamera(bounds, board.items, toolbar.current?.offsetHeight ?? 44))
   }
+
+  const fittedBoard = useRef('')
+  useEffect(() => {
+    const bounds = viewport.current?.getBoundingClientRect()
+    if (!board?.items.length || !bounds || fittedBoard.current === board.id) return
+    fittedBoard.current = board.id
+    if (contentFits(bounds, board.items, toolbar.current?.offsetHeight ?? 44)) return
+    setCamera(fitCamera(bounds, board.items, toolbar.current?.offsetHeight ?? 44))
+  }, [board])
 
   function openRef(ref: string) {
     if (ref.startsWith('board:')) workspace.select(ref.slice(6))

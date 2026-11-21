@@ -54,6 +54,20 @@ type Evidence = {
   fetched_at: string; metrics: object; parameters: object; provenance: object; environment: object
 }
 
+function EvidenceTable({ title, value }: { title: string; value: object }) {
+  const entries = Object.entries(value ?? {})
+  if (!entries.length) return null
+  return <details className="evidence-table">
+    <summary>{title} ({entries.length})</summary>
+    <table><thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+      <tbody>{entries.map(([key, entry]) => <tr key={key}>
+        <th scope="row">{key.replaceAll('_', ' ')}</th>
+        <td>{typeof entry === 'object' && entry !== null ? <code>{JSON.stringify(entry)}</code> : String(entry)}</td>
+      </tr>)}</tbody>
+    </table>
+  </details>
+}
+
 async function get<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options)
   const data = await response.json()
@@ -382,7 +396,13 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
           {evidence.map(run => <section key={run.provider + run.id + run.fetched_at} className="card">
             <h3>{run.source ? <a href={run.source}>{run.id}</a> : run.id}</h3>
             <p>{run.provider} · {run.classification} · {run.status}</p>
-            <pre>{JSON.stringify({ metrics: run.metrics, parameters: run.parameters, provenance: run.provenance, environment: run.environment }, null, 2)}</pre>
+            <EvidenceTable title="Metrics" value={run.metrics} />
+            <EvidenceTable title="Parameters" value={run.parameters} />
+            <EvidenceTable title="Provenance" value={run.provenance} />
+            <EvidenceTable title="Environment" value={run.environment} />
+            <details><summary>Raw record</summary>
+              <pre>{JSON.stringify({ metrics: run.metrics, parameters: run.parameters, provenance: run.provenance, environment: run.environment }, null, 2)}</pre>
+            </details>
           </section>)}
         </TabsPanel>
         <TabsPanel value="traces">

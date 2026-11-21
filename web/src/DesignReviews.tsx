@@ -8,6 +8,7 @@ import { Input } from '@ui-sdk/react/input'
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Textarea } from '@ui-sdk/react/textarea'
+import { toast } from '@ui-sdk/react/toast'
 import { Diagram } from './App'
 
 type Actor = { id: string; role: string; verified: boolean }
@@ -250,8 +251,18 @@ function ActionForm({ action, close, post }: {
   </form>
 }
 
-function PinnedReference({ name, reference }: { name: string; reference: Reference }) {
-  const [open, setOpen] = useState(false)
+function Digest({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  return <span className="digest">
+    <code title={value}>{value.length > 16 ? value.slice(0, 12) + '…' + value.slice(-6) : value}</code>
+    <Button aria-label="Copy snapshot digest" onClick={async () => {
+      try { await navigator.clipboard.writeText(value); setCopied(true); toast.success('Digest copied') }
+      catch { toast.error('Could not copy the digest') }
+    }}>{copied ? 'Copied' : 'Copy'}</Button>
+  </span>
+}
+
+function PinnedReference({ name, reference }: { name: string; reference: Reference }) {  const [open, setOpen] = useState(false)
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{reference.path || reference.title || name}{reference.available === false && ' · Unavailable when pinned'}</summary>
     {open && (reference.source ? (
@@ -298,7 +309,7 @@ function ReviewDetail({ review, actor, apply, busy }: {
       <dt>Decision owner</dt><dd>{snapshot.owner}</dd>
       <dt>{snapshot.review_kind === 'results' ? 'Observed results' : 'Verification plan'}</dt><dd>{snapshot.results}</dd>
       <dt>Assigned reviewers</dt><dd>{snapshot.reviewers.join(', ')}</dd>
-      <dt>Snapshot digest</dt><dd><code>{review.digest}</code></dd>
+      <dt>Snapshot digest</dt><dd><Digest value={review.digest} /></dd>
     </dl>
     {snapshot.evidence.length > 0 && <><h4>Evidence references</h4><ul>{snapshot.evidence.map(entry => <li key={entry}>{entry}</li>)}</ul></>}
     <details>
