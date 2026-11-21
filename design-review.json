@@ -5,6 +5,6 @@
     "metrics": "Attached a synthetic baseline snapshot with source commit and held-out group count. Metric definition and implementation were unchanged.",
     "modeling": "The modeling process shares the review architecture. The grouped-centroid implementation and training population were unchanged. The synthetic baseline was re-run."
   },
-  "impact": "6afed6d99b5e687d862b123c8dc33a77672f51ccbf76757f4e78f4436a3db55c",
+  "impact": "efc85d9d33322b917c1c57700213f85137eee3ac92d91e89a4ba4eb7e8ac4cb6",
   "schema": 1
 }

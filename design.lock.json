@@ -9,7 +9,7 @@
     "src/spec_workbench/design.py": "2926cc09063bbe20b8ba399d2129c43ecae9291bb5544be07518fa92143fed2c",
     "src/spec_workbench/evidence.py": "3b4507f110e7a849847413dfdc6404d99a07e2ce3d8d5073d518a6f81511ea8a",
     "src/spec_workbench/github_app.py": "8922e7c94c17ad4a1730d3707557100baf24c83f157a3b48ffd16a1ae1afa33b",
-    "src/spec_workbench/review.py": "3a7dd25677b5088f79c9fad6f0af84fb41726642249dbf1ab126b509907966a0",
+    "src/spec_workbench/review.py": "681bdbe1305f210e38e92711e473d9606b23603ffd44e0c66ea9551c926f5480",
     "src/spec_workbench/scaffold.py": "1e888b05bb353018fa4be378ba921d4831473b410eeaad03c029ce92a4224522",
     "src/spec_workbench/server.py": "38829b96ddb848a0c0410d8dca202036bfdcb0a6b5f52ff6c8acd51e0c35dc57",
     "tui/bun.lock": "75ac2d7a9d85f830832e8f8aada7d987ebaca2de8fc2d703595c3b63ff446c6b",

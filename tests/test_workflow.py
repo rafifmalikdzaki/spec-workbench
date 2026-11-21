@@ -286,3 +286,14 @@ def test_existing_research_protocol_survives_init(tmp_path):
     scaffold.init(tree, "owner", "backup")
     assert protocol.read_text() == "# Existing protocol\n"
     assert design.validate_lock(tree)
+
+
+def test_signoff_rejects_a_lock_only_change(repository):
+    tree, base = repository
+    assert review.signoff(base, base, author="author", reviews=[])["passed"]
+    tree.path(design.LOCK).write_text("{}\n")
+    head = commit(tree, "Change only the lock")
+    result = review.signoff(base, head, author="author", reviews=[])
+    assert not result["passed"]
+    assert result["required"] == {}
+    assert "Missing or stale design lock" in result["errors"][0]

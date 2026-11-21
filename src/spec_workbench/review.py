@@ -196,11 +196,10 @@ def signoff(before, after, *, author, reviews, authority=None):
     old, new = manifest(authority or before), manifest(after)
     result = {"impact": report, "required": {}, "errors": []}
     errors, required = result["errors"], result["required"]
-    if report["processes"] or report["unmapped"]:
-        try:
-            validate_lock(after)
-        except DesignError as exc:
-            errors.append(str(exc))
+    try:
+        validate_lock(after)
+    except DesignError as exc:
+        errors.append(str(exc))
     notes = dispositions(after, report)
     approving = {}
     for row in sorted(reviews, key=lambda item: (item.get("submitted_at") or "", item["id"])):
