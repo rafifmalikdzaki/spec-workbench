@@ -96,6 +96,20 @@ test('names the owner as the next actor while a blocker awaits a response', asyn
   expect(screen.getByRole('button', { name: 'Approve pinned review' }).hasAttribute('disabled')).toBe(true)
 })
 
+test('refuses to pin a review that names the author as its own reviewer', async () => {
+  mockRequests()
+  render(<DesignReviews boardId="study" token="token" actor={author} />)
+  fireEvent.click(screen.getByRole('button', { name: 'New design review' }))
+  fireEvent.input(await screen.findByLabelText('Review title'), { target: { value: 'Self review' } })
+  fireEvent.input(screen.getByLabelText('Objective'), { target: { value: 'Objective' } })
+  fireEvent.input(screen.getByLabelText('Reviewer IDs'), { target: { value: 'author' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Hypothesis' }))
+  expect(screen.getByText(/You authored this review/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Pin and open review' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.input(screen.getByLabelText('Reviewer IDs'), { target: { value: 'reviewer' } })
+  expect(screen.getByRole('button', { name: 'Pin and open review' }).hasAttribute('disabled')).toBe(false)
+})
+
 test('opens a review with the selected board item and loaded revision', async () => {
   const fetch = mockRequests()
   render(<DesignReviews boardId="study" token="token" actor={author} />)

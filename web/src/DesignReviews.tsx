@@ -166,8 +166,16 @@ function ReviewEditor({ board, actor, existing, submit }: {
   const [kind, setKind] = useState<Review['snapshot']['review_kind']>(existing?.snapshot.review_kind ?? 'design')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [owner, setOwner] = useState(existing?.snapshot.owner ?? actor.id)
+  const [reviewerText, setReviewerText] = useState(existing?.snapshot.reviewers.join(', ') ?? '')
   const snapshot = existing?.snapshot
   const availableSelection = board.items.filter(item => selected.has(item.id))
+  const reviewers = reviewerText.split(/[\s,]+/).filter(Boolean)
+  const reviewerProblem = !reviewers.length ? 'Name at least one reviewer.'
+    : reviewers.includes(actor.id) ? 'You authored this review, so you cannot review it. Name someone else.'
+    : reviewers.includes(owner) ? 'The decision owner cannot also be a reviewer.'
+    : new Set(reviewers).size !== reviewers.length ? 'Remove the duplicate reviewer.'
+    : ''
 
   async function pin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -178,8 +186,8 @@ function ReviewEditor({ board, actor, existing, submit }: {
     try {
       await submit({
         title: value('title'), objective: value('objective'), rationale: value('rationale'),
-        owner: value('owner'), results: value('results'), review_kind: kind,
-        reviewers: value('reviewers').split(/[\s,]+/).filter(Boolean), evidence: lines(form.get('evidence')),
+        owner: owner.trim(), results: value('results'), review_kind: kind,
+        reviewers, evidence: lines(form.get('evidence')),
         checklist: lines(form.get('checklist')), item_ids: availableSelection.map(item => item.id),
         predecessor: existing?.id, expected_revision: board.revision,
       })
@@ -202,11 +210,14 @@ function ReviewEditor({ board, actor, existing, submit }: {
     </Field>
     <Field name="owner"><FieldLabel>Decision owner ID</FieldLabel>
       <FieldDescription>Who answers blockers. Must differ from the author and every reviewer.</FieldDescription>
-      <Input required defaultValue={snapshot?.owner ?? actor.id} />
+      <Input required value={owner} onValueChange={setOwner} />
     </Field>
-    <Field name="reviewers"><FieldLabel>Reviewer IDs</FieldLabel>
+    <Field name="reviewers" invalid={reviewerProblem ? true : undefined}><FieldLabel>Reviewer IDs</FieldLabel>
       <FieldDescription>People who judge the checklist and sign off. Comma separated; cannot include you or the decision owner.</FieldDescription>
-      <Input required defaultValue={snapshot?.reviewers.join(', ')} placeholder="reviewer, second-reviewer" />
+      <Input required value={reviewerText} onValueChange={setReviewerText} placeholder="reviewer, second-reviewer" />
+      {reviewerProblem
+        ? <p className="field-hint" role="alert">{reviewerProblem}</p>
+        : <FieldDescription>For a second opinion locally, run another loopback session with `--identity NAME`.</FieldDescription>}
     </Field>
     <Field><FieldLabel>Review type</FieldLabel>
       <Select value={kind} onValueChange={value => setKind(value === 'results' ? 'results' : 'design')}>
@@ -243,7 +254,7 @@ function ReviewEditor({ board, actor, existing, submit }: {
     </Field>
     {error && <p role="alert">{error}</p>}
     <div className="actions">
-      <Button type="submit" disabled={busy || !availableSelection.length}>Pin and open review</Button>
+      <Button type="submit" disabled={busy || !availableSelection.length || !!reviewerProblem}>Pin and open review</Button>
       <DialogClose>Cancel</DialogClose>
     </div>
   </form>
