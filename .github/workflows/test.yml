@@ -18,6 +18,9 @@ jobs:
         with:
           filter: blob:none
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
       - run: uv sync --locked
       - name: Lint and format (both always run)
         run: |
@@ -38,8 +41,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: web-node-modules-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: |
+            web-node-modules-${{ hashFiles('web/package-lock.json') }}
+            web-node-modules-
       - run: npm ci --no-audit --no-fund
         working-directory: web
+        if: steps.cache.outputs.cache-hit != 'true'
       - run: npm test
         working-directory: web
       - run: npm run build
@@ -54,8 +66,19 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.4'
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            tui/node_modules
+            ~/.bun/install/cache
+          key: tui-deps-${{ hashFiles('tui/bun.lock') }}
+          restore-keys: |
+            tui-deps-${{ hashFiles('tui/bun.lock') }}
+            tui-deps-
       - run: bun install --frozen-lockfile
         working-directory: tui
+        if: steps.cache.outputs.cache-hit != 'true'
       - run: bun test
         working-directory: tui
       - run: bun run typecheck
