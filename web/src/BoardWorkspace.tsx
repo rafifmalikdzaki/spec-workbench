@@ -413,6 +413,8 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
 
   const chooseTool = (mode: Tool) => { setTool(mode); setConnectionStart('') }
 
+  // Opening from a click must not fit: the click lands in the frame that also
+  // shows the inspector, so a fit here would hide the card being inspected.
   function openItem(item: Card) {
     if (tool === 'connect' && editing) {
       if (!connectionStart) { setConnectionStart(item.id); return }
@@ -422,8 +424,8 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
       void apply({ kind: 'link_add', link: { id: uid(), from, to: item.id, label: '' } })
       return
     }
-    setSelected(item.id)
     setInspector('item')
+    setSelected(item.id)
   }
 
   async function createItem(kind: ItemKind) {
@@ -444,10 +446,14 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
     if (await apply({ kind: 'item_add', item })) {
       chooseTool('select')
       setSelected(item.id)
+      // A new item is a reframe: it was placed for the whole canvas, so reveal
+      // it. The inspector opens over part of that canvas, so measure the stage
+      // before opening it and only shift a camera that the cut would hide.
+      const safeWidth = viewport.current.getBoundingClientRect().width
       setInspector('item')
-      if (x * camera.scale + camera.x < 24 || (x + itemWidth) * camera.scale + camera.x > width - 24 ||
+      if (x * camera.scale + camera.x < 24 || (x + itemWidth) * camera.scale + camera.x > safeWidth - 24 ||
         y * camera.scale + camera.y < 72 || (y + itemHeight) * camera.scale + camera.y > height - 42) {
-        setCamera({ ...camera, x: width / 2 - (x + itemWidth / 2) * camera.scale,
+        setCamera({ ...camera, x: safeWidth / 2 - (x + itemWidth / 2) * camera.scale,
           y: height / 2 - (y + itemHeight / 2) * camera.scale })
       }
     }
@@ -498,7 +504,9 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
     }
     if (Math.abs(event.clientX - current.x) + Math.abs(event.clientY - current.y) < 4) {
       setDragging(undefined)
-      openItem(current.item)
+      // A stationary press on a card is a click: select it and open its details.
+      // A resize corner only ever resizes, so it never opens anything.
+      if (current.kind === 'move') openItem(current.item)
       return
     }
     const patch = geometry(current, event.clientX, event.clientY)
@@ -533,13 +541,16 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   }
 
   const fittedBoard = useRef('')
+  const inspectorOpen = inspector !== null
   useEffect(() => {
     const bounds = viewport.current?.getBoundingClientRect()
     if (!board?.items.length || !bounds || fittedBoard.current === board.id) return
+    if (inspectorOpen || !workspace.takeFit()) return
     fittedBoard.current = board.id
     if (contentFits(bounds, board.items, toolbar.current?.offsetHeight ?? 44)) return
     setCamera(fitCamera(bounds, board.items, toolbar.current?.offsetHeight ?? 44))
-  }, [board])
+  }, [board, inspectorOpen])
+
 
   function openRef(ref: string) {
     if (ref.startsWith('board:')) workspace.select(ref.slice(6))
@@ -655,8 +666,8 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
                   onClick={() => openRef(item.ref!)}>{item.ref.startsWith('board:') ? 'Open board' :
                     item.ref.startsWith('review:') ? 'Open pinned review' : 'Open design artifact'}</Button>}
                 {editing && tool === 'select' && selected === item.id && <Button className="board-resize"
-                  aria-label={'Resize ' + item.title} onPointerDown={event => startGesture(event, item, true)}
-                  onClick={() => setInspector('item')}><span aria-hidden="true">⌟</span></Button>}
+                  aria-label={'Resize ' + item.title} onPointerDown={event => startGesture(event, item, true)}>
+                  <span aria-hidden="true">⌟</span></Button>}
               </article>
             })}
           </div>

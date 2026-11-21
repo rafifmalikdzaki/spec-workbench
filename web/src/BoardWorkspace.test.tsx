@@ -29,6 +29,30 @@ document.head.append(Object.assign(document.createElement('style'), {
   textContent: '[popover] { display: block !important }',
 }))
 const agent = createAgent()
+
+// jsdom has no layout, so the canvas measures zero and the app cannot place a
+// camera on it. Report a canvas-sized rect for every element, as a desktop one,
+// and make the stage as wide as a desktop stage is with the inspector open or
+// shut, so a fit taken in one state is not a fit for the other.
+const CANVAS = { width: 1240, height: 760 }
+const INSPECTOR = 370
+Element.prototype.getBoundingClientRect = function () {
+  const stage = this.classList.contains('board-stage')
+  const width = stage && document.querySelector('.board-inspector') ? CANVAS.width - INSPECTOR : CANVAS.width
+  return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: CANVAS.height, width, height: CANVAS.height, toJSON() { return this } } as DOMRect
+}
+
+function cameraTransform() {
+  return document.querySelector<HTMLElement>('.board-world')?.style.transform
+}
+
+function press(target: Element, { x, y, up }: { x: number; y: number; up: number }) {
+  const canvas = document.querySelector('.board-canvas')!
+  const down = { bubbles: true, cancelable: true, button: 0, pointerId: 1, isPrimary: true, clientX: x, clientY: y }
+  fireEvent.pointerDown(target, down)
+  fireEvent.pointerUp(canvas, { ...down, clientX: up })
+}
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/')
   window.sessionStorage.clear()
   for (const entry of overlays.entries()) overlays.unmount(entry.id) })
@@ -245,4 +269,71 @@ test('lets a member start a discussion without edit controls', async () => {
   expect(JSON.parse(String(operation?.[1]?.body))).toMatchObject({
     kind: 'thread_add', item_id: 'process', body: 'What is the baseline?',
   })
+})
+
+test('keeps the camera in place while the inspector opens, edits, and closes', async () => {
+  // A board too wide for the stage, so the first fit has real work to do, and a
+  // workspace that accepts an edit while the inspector is open (which bumps the
+  // revision, the one thing that could legally re-run the fit).
+  const wide = { ...master, items: [baseItem, { ...baseItem, id: 'far', title: 'Far card', x: 1420 }] }
+  let board = wide
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/session') return respond({ token: 'token', board_mode: 'local', actor, manifest: null })
+    if (url === '/api/boards') return respond({ boards: [wide] })
+    if (url.startsWith('/api/boards/master/changes?')) return respond({ revision: board.revision, changes: [] })
+    if (url === '/api/boards/master/ops' && init?.body) {
+      const operation = JSON.parse(String(init.body))
+      const items = board.items.map(item => item.id === operation.item_id ? { ...item, ...operation.patch } : item)
+      board = { ...board, revision: board.revision + 1, items }
+      return respond(board)
+    }
+    if (url === '/api/boards/master') return respond(board)
+    return respond({ error: 'Unexpected request' }, 404)
+  }))
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const settled = async () => { await new Promise(resolve => setTimeout(resolve, 60)) }
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  await screen.findByLabelText('Item title')
+  await settled()
+  const opened = cameraTransform()
+  expect(opened).toMatch(/^translate\(.+\) scale\(.+?\)$/)
+  // Editing while the inspector is open changes the board, not the camera.
+  fireEvent.input(screen.getByLabelText('Item title'), { target: { value: 'Input and split' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save item' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Select Input and split' })).toBeTruthy())
+  await settled()
+  expect(cameraTransform()).toBe(opened)
+  expect(screen.getByLabelText('Zoom level').textContent).toBe(`${Math.round(Number(opened!.match(/scale\((.+?)\)/)![1]) * 100)}%`)
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+  await waitFor(() => expect(screen.queryByLabelText('Item title')).toBeNull())
+  await settled()
+  expect(cameraTransform()).toBe(opened)
+})
+
+test('opens the inspector on a plain card click but not on a drag or the resize corner', async () => {
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({ operations: operation => { seen.push(operation); return respond({ ...master, revision: 2 }) } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const handle = await screen.findByRole('button', { name: 'Select Input validation' })
+  press(handle, { x: 200, y: 260, up: 201 })
+  expect(await screen.findByLabelText('Item title')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+  await waitFor(() => expect(screen.queryByLabelText('Item title')).toBeNull())
+  // A drag moves the card and leaves the inspector closed.
+  press(screen.getByRole('button', { name: 'Select Input validation' }), { x: 200, y: 260, up: 260 })
+  expect(screen.queryByLabelText('Item title')).toBeNull()
+  await new Promise(resolve => setTimeout(resolve, 30))
+  expect(seen.some(operation => operation.kind === 'item_edit')).toBe(false)
+  press(screen.getByRole('button', { name: 'Select Input validation' }), { x: 200, y: 260, up: 230 })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  // The resize corner only resizes: the card's width changes, the inspector stays shut.
+  const resize = screen.getByRole('button', { name: 'Resize Input validation' })
+  press(resize, { x: 305, y: 298, up: 305 })
+  press(resize, { x: 305, y: 298, up: 325 })
+  await waitFor(() => expect(seen.some(operation => operation.kind === 'item_edit'
+    && 'width' in (operation.patch as object))).toBe(true))
+  expect(screen.queryByLabelText('Item title')).toBeNull()
+  // A click on the resize corner without moving keeps the inspector shut as well.
+  press(screen.getByRole('button', { name: 'Resize Input validation' }), { x: 305, y: 298, up: 305 })
+  expect(screen.queryByLabelText('Item title')).toBeNull()
 })

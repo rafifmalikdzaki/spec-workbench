@@ -86,11 +86,15 @@ export function useWorkspace(initialBoard: string | null) {
   const writing = useRef(false)
   const queue = useRef<QueueEntry[]>([])
   const requestedBoard = useRef(initialBoard)
+  // A board that has just arrived has no camera of its own yet, so the canvas
+  // may fit it once. After that the camera belongs to the user.
+  const fresh = useRef(true)
 
   const select = (id: string) => {
     if (!id || active.current === id) return
     active.current = id
     newest.current = -1
+    fresh.current = true
     setBoard(undefined)
     setHistory([])
     setError('')
@@ -118,6 +122,14 @@ export function useWorkspace(initialBoard: string | null) {
     setBoards(current => current.map(item => item.id === snapshot.id
       ? { ...item, title: snapshot.title, revision: snapshot.revision }
       : item))
+  }
+
+  // The camera is the user's place on the canvas. Only a board that has no
+  // place yet may be fitted, and never while the inspector is open.
+  const takeFit = () => {
+    if (!fresh.current) return false
+    fresh.current = false
+    return true
   }
 
   useEffect(() => {
@@ -285,5 +297,5 @@ export function useWorkspace(initialBoard: string | null) {
   }
 
   return { session, boards, board, boardId, history, connection, error, select, apply, addBoard,
-    pending, failure, refreshConflict, resetFailure: () => setFailure(undefined) }
+    pending, failure, refreshConflict, resetFailure: () => setFailure(undefined), takeFit }
 }
