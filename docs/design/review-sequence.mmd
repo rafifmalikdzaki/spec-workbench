@@ -2,9 +2,13 @@ sequenceDiagram
   actor Researcher
   participant Workbench
   participant Git
+  participant GitHub
   actor Owner
-  Researcher->>Workbench: Read design sources
+  Researcher->>Workbench: Edit and preview a design source
   Workbench->>Git: Compare source to checkpoint
-  Git-->>Workbench: Linked design changes
-  Researcher->>Owner: Request review on the PR
-  Owner-->>Researcher: Approve current revision
+  Git-->>Workbench: Linked changes and stack differences
+  Researcher->>Workbench: Save with expected source hash
+  Researcher->>Git: Commit code, design, and disposition
+  Researcher->>GitHub: Open PR for owner review
+  GitHub-->>Owner: Show impacted sections and digest
+  Owner->>GitHub: Approve the current head and impact digest

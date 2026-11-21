@@ -1,0 +1,28 @@
+{
+  "digest": "f8e226e33547617cea254141af5fdd0dcbf14a9c2911c354e7d21e61eb9140db",
+  "run": {
+    "classification": "synthetic",
+    "environment": {
+      "python": "3.12.11"
+    },
+    "fetched_at": "2026-11-21T09:12:16.322630+00:00",
+    "id": "grouped-centroid-baseline",
+    "metrics": {
+      "group_accuracy": 1.0,
+      "held_out_groups": 4
+    },
+    "parameters": {
+      "fit_partition": "train"
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "1236bb1f9b5a6f9ac6c7554c1baeaee9ae09d55f",
+      "config": "fixed-centroid-equal-weight",
+      "data": "deterministic grouped fixture"
+    },
+    "provider": "json",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

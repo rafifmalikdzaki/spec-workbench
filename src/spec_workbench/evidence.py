@@ -206,3 +206,69 @@ class Trace:
         return save_trace(
             self.root, {"schema": 1, "id": self.id, "impact": self.impact, "spans": self.spans}
         )
+
+
+def start_agent_trace(root, impact):
+    trace = Trace(root, impact)
+    with trace.span("handoff", "Export design context", links=(impact,)):
+        pass
+    trace.spans.append(
+        {
+            "id": uuid4().hex,
+            "parent": trace.spans[0]["id"],
+            "kind": "model",
+            "name": "External agent intermediate steps",
+            "status": "unavailable",
+            "started_at": now(),
+            "duration_ms": 0,
+            "links": [],
+        }
+    )
+    trace.save()
+    return trace.id
+
+
+def check_agent_trace(root, trace_id, impact):
+    if not re.fullmatch(r"[0-9a-f]{32}", trace_id):
+        raise DesignError("Invalid agent trace ID")
+    path = Path(root) / ".spec-workbench" / "traces" / f"{sha(trace_id.encode())}.json"
+    if not path.is_file():
+        raise DesignError("Agent handoff trace was not found")
+    trace = clean_trace(json.loads(path.read_bytes()))
+    if trace["impact"] != impact:
+        raise DesignError("The proposal does not match the agent handoff trace")
+    return trace
+
+
+def finish_agent_trace(root, trace_id, *, error=None, proposal=None):
+    path = Path(root) / ".spec-workbench" / "traces" / f"{sha(trace_id.encode())}.json"
+    trace = clean_trace(json.loads(path.read_bytes()))
+    root_id = trace["spans"][0]["id"]
+    result_id = uuid4().hex
+    timestamp = now()
+    trace["spans"].extend(
+        [
+            {
+                "id": result_id,
+                "parent": root_id,
+                "kind": "result",
+                "name": "Receive agent result",
+                "status": "ok",
+                "started_at": timestamp,
+                "duration_ms": 0,
+                "links": [proposal] if proposal else [],
+            },
+            {
+                "id": uuid4().hex,
+                "parent": result_id,
+                "kind": "validation",
+                "name": "Validate proposal against design impact",
+                "status": "error" if error else "ok",
+                "error_type": error,
+                "started_at": timestamp,
+                "duration_ms": 0,
+                "links": [trace["impact"]],
+            },
+        ]
+    )
+    return save_trace(root, trace)

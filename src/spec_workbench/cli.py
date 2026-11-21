@@ -5,16 +5,28 @@ import json
 import sys
 from pathlib import Path
 
-from . import design, evidence, review
+from . import design, evidence, review, scaffold
 
 
 def parser():
     cli = argparse.ArgumentParser(prog="spec", description=__doc__)
     cli.add_argument("--root", default=".", help="Study repository")
     sub = cli.add_subparsers(dest="command", required=True)
+    init = sub.add_parser("init")
+    init.add_argument("--owner", required=True)
+    init.add_argument("--backup", required=True)
     sub.add_parser("lock")
     sub.add_parser("inventory")
-    for cmd in ("status", "diff", "stack", "context", "propose", "disposition", "handoff"):
+    for cmd in (
+        "status",
+        "diff",
+        "stack",
+        "context",
+        "agent-start",
+        "propose",
+        "disposition",
+        "handoff",
+    ):
         action = sub.add_parser(cmd)
         action.add_argument("--from", dest="base", required=cmd != "stack")
         action.add_argument("--to", dest="head", required=cmd == "handoff")
@@ -58,6 +70,8 @@ def parser():
 def dispatch(args):
     working = design.Tree.open(args.root)
     command = args.command
+    if command == "init":
+        return scaffold.init(working, args.owner, args.backup)
     if command == "lock":
         lock = design.snapshot(working, strict=True)
         design.atomic_write(working.path(design.LOCK), design.json_bytes(lock))
@@ -134,8 +148,24 @@ def dispatch(args):
         return result if args.json else "\n".join(result.values())
     if command == "context":
         return review.context(before, after)
+    if command == "agent-start":
+        scoped = review.context(before, after)
+        scoped["trace_id"] = evidence.start_agent_trace(working.root, scoped["impact"]["digest"])
+        return scoped
     if command == "propose":
-        return str(review.save_proposal(before, after, json.loads(args.file.read_bytes())))
+        proposal = json.loads(args.file.read_bytes())
+        trace_id = proposal.get("trace_id")
+        if trace_id:
+            evidence.check_agent_trace(working.root, trace_id, proposal.get("impact"))
+        try:
+            path = review.save_proposal(before, after, proposal)
+        except (ValueError, KeyError, TypeError) as exc:
+            if trace_id:
+                evidence.finish_agent_trace(working.root, trace_id, error=type(exc).__name__)
+            raise
+        if trace_id:
+            evidence.finish_agent_trace(working.root, trace_id, proposal=path.stem)
+        return str(path)
     if command == "disposition":
         if args.head:
             raise design.DesignError("Dispositions are written to the working tree")

@@ -1,0 +1,10 @@
+{
+  "dispositions": {
+    "analysis": "Recorded the pilot checks, a traced validation failure and retry, and the boundaries of live integration evidence.",
+    "architecture": "Updated the architecture decision and review sequence for source editing, stack inventory, and current-head review. Verified CLI, workbench, and terminal behavior.",
+    "metrics": "Attached a synthetic baseline snapshot with source commit and held-out group count. Metric definition and implementation were unchanged.",
+    "modeling": "The modeling process shares the review architecture. The grouped-centroid implementation and training population were unchanged. The synthetic baseline was re-run."
+  },
+  "impact": "6afed6d99b5e687d862b123c8dc33a77672f51ccbf76757f4e78f4436a3db55c",
+  "schema": 1
+}

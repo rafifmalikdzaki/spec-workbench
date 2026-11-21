@@ -21,6 +21,9 @@ type Manifest = {
   processes: Record<string, { owner: string; checks: string[] }>
   diagrams: Record<string, { kind: string }>
 }
+type Stack = { versions: Record<string, string | string[]>; explicit: {
+  name: string; version: string; source: string; processes: string[]
+}[] }
 type Session = { token: string; head: string; revisions: string[]; manifest: Manifest }
 type Finding = {
   target: string
@@ -140,6 +143,7 @@ export function App() {
   const [tab, setTab] = useState('design')
   const [diff, setDiff] = useState('')
   const [blame, setBlame] = useState('')
+  const [stack, setStack] = useState<Stack>()
   const [trace, setTrace] = useState<Trace>()
   const [traces, setTraces] = useState<Trace[]>([])
   const [evidence, setEvidence] = useState<Evidence[]>([])
@@ -174,6 +178,8 @@ export function App() {
     return () => { active = false; window.clearInterval(timer) }
   }, [session, base, at, historical, refresh])
   useEffect(() => {
+    if (tab === 'stack') get<Stack>('/api/stack' + (historical ? '?' + query({ at }) : ''))
+      .then(setStack).catch(err => setError(message(err)))
     if (tab === 'traces') get<Trace[]>('/api/traces').then(setTraces).catch(err => setError(message(err)))
     if (tab === 'evidence') get<Evidence[]>('/api/evidence').then(setEvidence).catch(err => setError(message(err)))
     if (tab === 'history') {
@@ -244,7 +250,7 @@ export function App() {
       {notice && <p role="status">{notice}</p>}
       <Tabs value={tab} onValueChange={value => { if (value) selectTab(value) }}>
         <TabsList aria-label="Review views">
-          {['Design', 'Impact', 'History', 'Evidence', 'Traces'].map(name =>
+          {['Design', 'Impact', 'History', 'Stack', 'Evidence', 'Traces'].map(name =>
             <TabsTab key={name} value={name.toLowerCase()}>{name}</TabsTab>)}
         </TabsList>
         <TabsPanel value="design">
@@ -322,6 +328,20 @@ export function App() {
           <h2>Source history</h2>
           <h3>Comparison</h3><pre>{diff || 'No source changes in this comparison.'}</pre>
           <h3>Git blame</h3><pre>{blame || 'No committed source attribution.'}</pre>
+        </TabsPanel>
+        <TabsPanel value="stack">
+          <h2>Tech stack</h2>
+          {stack && <>
+            {stack.explicit.map(item => <section className="card" key={item.name}>
+              <h3>{item.name} · {item.version}</h3><p>{item.source}</p><List rows={item.processes.map(title)} />
+            </section>)}
+            <details><summary>Declared and resolved dependencies</summary>
+              <table><thead><tr><th scope="col">Source and dependency</th><th scope="col">Version</th></tr></thead>
+                <tbody>{Object.entries(stack.versions).map(([key, value]) =>
+                  <tr key={key}><th scope="row">{key}</th><td>{String(value)}</td></tr>)}</tbody>
+              </table>
+            </details>
+          </>}
         </TabsPanel>
         <TabsPanel value="evidence">
           <h2>Run evidence</h2>

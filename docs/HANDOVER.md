@@ -1,15 +1,18 @@
 # Research handover
 
-- Updated at (timezone):
-- Objective and current hypothesis:
-- Verified Git revision and dirty changes:
-- Data/split/config/lock versions:
-- Completed runs and artifact paths:
-- Running processes, host, logs, latest verified progress:
-- Failed or invalidated runs and reasons:
-- Best supported result and evidence limitations:
-- Exact next command and expected acceptance condition:
-- Compute budget, checkpoints required by pending evaluations:
-- Blockers and decisions needed:
+Updated 2026-11-21 Asia/Jakarta.
 
-Refresh live state before reusing this record. Plans are not completed results.
+The baseline design is `spec/v0.1.0`. The pilot branch changes the workbench
+design and review sequence to cover source editing, dependency review, agent
+proposals, and digest-bound PR sign-off. Its study fixture is synthetic and
+uses grouped held-out classification.
+
+See [pilot evidence](../reports/pilot.md) for the completed checks and
+tracker evidence. Browser and terminal report checks used the local API.
+The review tests exercised a pushed head, dismissed approval, mismatched
+impact digest, and proposed owner reassignment with fixture actors.
+
+The team pilot needs a hosted GitHub App, a real backup reviewer, and a
+live review on the current PR head before enforcement is enabled. Follow
+[GitHub App setup](github-app.md). The W&B adapter passed the SDK contract
+test against a fixture. A live W&B run remains unverified.

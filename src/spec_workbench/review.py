@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .design import (
     DISPOSITIONS,
+    MANIFEST,
     DesignError,
     Tree,
     artifacts,
@@ -40,6 +41,8 @@ def context(before, after):
     }
     paths = [path for path in report["paths"] if not path.startswith("reports/evidence/")]
     diffs.update({path: line_diff(before, after, path, path) for path in paths})
+    if before.read(MANIFEST) != after.read(MANIFEST):
+        diffs[MANIFEST] = line_diff(before, after, MANIFEST, MANIFEST)
     return {
         "schema": 1,
         "impact": report,
@@ -229,8 +232,9 @@ def signoff(before, after, *, author, reviews, authority=None):
 
 def stack(tree):
     result = {}
+    config = manifest(tree)
     for path in tree.files():
-        if not any(matches(path, rule) for rule in manifest(tree).get("stack", [])):
+        if not any(matches(path, rule) for rule in config.get("stack", [])):
             continue
         raw = tree.read(path)
         if raw is None:
@@ -260,7 +264,7 @@ def stack(tree):
         else:
             result[path] = raw.decode().strip()
     explicit = []
-    for entry in manifest(tree).get("technologies", []):
+    for entry in config.get("technologies", []):
         name = text(entry["name"], "technology name")
         entry_version = text(entry["version"], f"{name} version")
         explicit.append(

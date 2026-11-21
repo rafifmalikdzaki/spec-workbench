@@ -3,13 +3,15 @@
     ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
     "examples/study.py": "f37448631808be260ec1e84ea0f0da49378a900e997db99ade9f938a2350b5fc",
     "pyproject.toml": "8709cceac1df665b1b3b93172346b84a5ac748d2f46b5ffd89892f836a8b5a47",
+    "reports/evidence/json-f8e226e33547617cea254141af5fdd0dcbf14a9c2911c354e7d21e61eb9140db.json": "eef4a12abd95ffc0c791ee081b06e97da413c06a36668e60a66bc7cba8bed5f9",
     "src/spec_workbench/__init__.py": "ac8fbbb251af664e49a5d8aa103384f317a375e0adeae4de2660b3c81fa2af4a",
-    "src/spec_workbench/cli.py": "d2e0f85a2b0bf4b1176795867360e9bd9c0345696347e026d5af1bb4ccca4681",
-    "src/spec_workbench/design.py": "1152bcc1c354f392fd81af70bdd448926052526224cc731e1fc5bd9797f35936",
-    "src/spec_workbench/evidence.py": "43bb32ccb8e61ccb0ded5237845e200c246d5f36502aca7057f18ed6c5a695cf",
+    "src/spec_workbench/cli.py": "3c7d0de626d2d9a074e23afbd166871438e89e6ec0a5df8c2ae6e2f8d63fbb73",
+    "src/spec_workbench/design.py": "2926cc09063bbe20b8ba399d2129c43ecae9291bb5544be07518fa92143fed2c",
+    "src/spec_workbench/evidence.py": "3b4507f110e7a849847413dfdc6404d99a07e2ce3d8d5073d518a6f81511ea8a",
     "src/spec_workbench/github_app.py": "8922e7c94c17ad4a1730d3707557100baf24c83f157a3b48ffd16a1ae1afa33b",
-    "src/spec_workbench/review.py": "269c9221dbfbd07ca3ad721d90d2808f62f61a39d74aeff0fca5887dcf13bca9",
-    "src/spec_workbench/server.py": "cede2a8bdf6f886a274f3287db3c1c50d75188eeefe4da07f315b97104646541",
+    "src/spec_workbench/review.py": "3a7dd25677b5088f79c9fad6f0af84fb41726642249dbf1ab126b509907966a0",
+    "src/spec_workbench/scaffold.py": "1e888b05bb353018fa4be378ba921d4831473b410eeaad03c029ce92a4224522",
+    "src/spec_workbench/server.py": "38829b96ddb848a0c0410d8dca202036bfdcb0a6b5f52ff6c8acd51e0c35dc57",
     "tui/bun.lock": "75ac2d7a9d85f830832e8f8aada7d987ebaca2de8fc2d703595c3b63ff446c6b",
     "tui/package.json": "84c5f0d237e69bf6080952878e906af9bdb4748f763814757ba2de16a29d3900",
     "tui/src/index.tsx": "4dc8da6331691086597302580cf28c5bcd8f72fbd7933f3e0ebb6356fd72e591",
@@ -17,18 +19,19 @@
     "uv.lock": "9890d7b8425a1a66c8ebd0decc1d36f1b2fd83c0a0212d8d70aef59d2235f610",
     "web/package-lock.json": "c61d74e4b1e29488570209f222dd7c6aeb7f6335c2169ceaaac7ebdaf535283c",
     "web/package.json": "3522a4f5f0e972161096c91ebe55fb2c33560ee59b5e79b08ac76d35d60b8b29",
-    "web/src/App.tsx": "042131f42de0cf8492acc255e75da46614ab1525854999316101766fca915e7a",
+    "web/src/App.test.tsx": "f953c0733a92827ca0be2ada58ef2c7de25eb9d5be57486587c252191bde26da",
+    "web/src/App.tsx": "45a51ef984a504bdcf74a1a1bc568e23fe135936d95d87fcdeb741a087409375",
     "web/src/main.tsx": "68d8e038c307706570fb19ff45d685cde657fd63880d89359e450548a7a9c4fc",
-    "web/src/style.css": "e1234dfd76fbe4d5c645b360d4ca49ebefac018c09177af60d8dcff3f2bee6df"
+    "web/src/style.css": "8f7bb8206255ac3f348f67e8e59073a0727685de5db615984f911f7472d446c3"
   },
-  "manifest": "f52bd02306e3bcb0844b44a288782633c77a5cdb13ba5f05996619e6ae5cd776",
+  "manifest": "4d4358e738ad1a23dd8476c3596c5d917a1f1062921994a1e6b0228572482597",
   "records": {
     "analysis": {
       "hash": "0f1d5120ea3524708d7b55ef06168a08efec4f744d7775dbc404e8107d8deb48",
       "path": "docs/design/analysis.md"
     },
     "architecture": {
-      "hash": "05bbfad90c35d3601d42d4712f29a220debdc9eca42a84b8c00073fece11c43e",
+      "hash": "3d41a3955b7fc330f99856d988d180540f7590324c45768ce03892246f2c5b12",
       "path": "docs/design/architecture.md"
     },
     "input": {
@@ -60,7 +63,7 @@
       "path": "docs/protocol.md"
     },
     "review-sequence": {
-      "hash": "967c5d8567615c9cd9473d33a4b568281ebd4d8e1044070cd69cbdb731dd33cb",
+      "hash": "05a0f2b726eee43c7be29b862a6f429b7594f3af6e12f1e6a91f48d0972d4e00",
       "path": "docs/design/review-sequence.mmd"
     },
     "review-use-cases": {

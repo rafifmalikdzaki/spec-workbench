@@ -3,6 +3,7 @@
 import json
 import mimetypes
 import secrets
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -27,8 +28,9 @@ def make_server(tree, port, assets):
                 "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data:; frame-ancestors 'none'",
             )
-            self.end_headers()
-            self.wfile.write(body)
+            with suppress(ConnectionError):
+                self.end_headers()
+                self.wfile.write(body)
 
         def host(self):
             return f"127.0.0.1:{self.server.server_port}"
@@ -82,6 +84,8 @@ def make_server(tree, port, assets):
                 elif path == "/api/blame":
                     at = design.Tree.open(tree.root, params.get("at", "HEAD"))
                     self.reply({"blame": design.blame(at, params["id"])})
+                elif path == "/api/stack":
+                    self.reply(review.stack(design.Tree.open(tree.root, params.get("at"))))
                 elif path == "/api/traces":
                     self.reply(evidence.traces(tree.root))
                 elif path == "/api/evidence":

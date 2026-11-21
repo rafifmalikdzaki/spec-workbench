@@ -80,6 +80,7 @@ processes:
     depends_on: [modeling]
     code: [examples/study.py]
     checks: [uv run pytest -q -k baseline]
+    required_evidence: [reports/evidence/json-f8e226e33547617cea254141af5fdd0dcbf14a9c2911c354e7d21e61eb9140db.json]
     diagrams: [study-activity]
   analysis:
     path: docs/design/analysis.md

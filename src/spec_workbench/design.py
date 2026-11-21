@@ -178,6 +178,8 @@ def manifest(tree):
         raise DesignError("Declare all seven process sections")
     text(obj["design_lead"], "design_lead")
     text(obj.get("design_backup"), "design_backup")
+    if obj["design_lead"].lower() == obj["design_backup"].lower():
+        raise DesignError("The design lead requires a distinct backup")
     verify_path(obj["protocol"])
     valid_patterns(obj.get("watch", []))
     if not isinstance(obj["diagrams"], dict):
@@ -215,6 +217,20 @@ def manifest(tree):
     if diagram_kinds != DIAGRAMS:
         raise DesignError("Declare a use-case, sequence, scenario, and activity diagram")
     valid_patterns(obj.get("stack", []))
+    technology_rows = obj.get("technologies", [])
+    if not isinstance(technology_rows, list):
+        raise DesignError("technologies must be a list")
+    names = set()
+    for item in technology_rows:
+        require_record(item, ("name", "version", "source", "processes"), "technology")
+        name = text(item["name"], "technology name")
+        if name in names:
+            raise DesignError(f"Duplicate technology: {name}")
+        names.add(name)
+        text(item["version"], f"{name} version")
+        text(item["source"], f"{name} source")
+        if set(strings(item["processes"], f"{name}.processes")) - set(PROCESSES):
+            raise DesignError(f"{name} references an unknown process")
     return obj
 
 
@@ -251,7 +267,16 @@ def snapshot(tree, strict=False):
         if strict and content is None:
             raise DesignError(f"Missing artifact {name}: {path}")
         if content is not None:
-            content.decode("utf-8")
+            source = content.decode("utf-8")
+            if strict and record["kind"] == "process":
+                headings = {
+                    line.removeprefix("## ").strip()
+                    for line in source.splitlines()
+                    if line.startswith("## ")
+                }
+                for decision in record["decisions"]:
+                    if decision not in headings:
+                        raise DesignError(f"{path} is missing decision heading {decision}")
         records[name] = {"path": path, "hash": sha(content) if content is not None else None}
     patterns = obj.get("watch", []) + obj.get("stack", [])
     for record in obj["processes"].values():
@@ -337,6 +362,13 @@ def impact(before, after):
             if records[key]["change"] != "unchanged"
             or left["diagrams"].get(key) != right["diagrams"].get(key)
         )
+    old_tech = {item["name"]: item for item in left.get("technologies", [])}
+    new_tech = {item["name"]: item for item in right.get("technologies", [])}
+    for name in sorted(old_tech.keys() | new_tech.keys()):
+        a, b = old_tech.get(name, {}), new_tech.get(name, {})
+        if a != b:
+            for process in set(a.get("processes", []) + b.get("processes", [])):
+                affected[process].append(f"technology changed: {name}")
     for path in paths:
         if not any(path in reasons for reasons in affected.values()):
             unmapped.append(path)
