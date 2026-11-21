@@ -94,6 +94,7 @@
   text-transform: none;
   margin: 0;
 }
+.board-heading { flex: 1 1 auto; justify-content: center; min-width: 120px; }
 .board-header-actions { flex: 0 0 auto; }
 .board-session, .board-stage-status {
   font: 12px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -219,6 +220,13 @@
   white-space: pre-wrap;
   overflow: hidden;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+/* Only fade the cut when the text really is longer than the card shows. */
+.board-card > p[data-clipped] {
+  mask-image: linear-gradient(to bottom, #000 70%, #0000);
 }
 .board-card .board-card-link {
   pointer-events: auto;
@@ -247,7 +255,8 @@
 .board-mermaid-card { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 3px 8px; }
 .board-mermaid-card .diagram { padding: 3px 0; }
 .board-mermaid-card .diagram svg { max-width: 100%; max-height: 150px; margin-inline: auto; }
-.board-mermaid-card .diagram-skeleton { min-height: 84px; background: linear-gradient(100deg, #e6e2d5 30%, #f1eee3 45%, #e6e2d5 60%) #e6e2d5; background-size: 260% 100%; }.board-mermaid-detail .diagram-skeleton { min-height: 120px; }
+.board-mermaid-card .diagram-skeleton { min-height: 84px; background: linear-gradient(100deg, #e6e2d5 30%, #f1eee3 45%, #e6e2d5 60%) #e6e2d5; background-size: 260% 100%; }
+.board-mermaid-detail .diagram-skeleton { min-height: 120px; }
 .board-tools {
   position: absolute;
   top: 16px;
@@ -399,6 +408,8 @@
 @media (max-width: 750px) {
   .board-header, .board-navigation { padding-inline: 10px; gap: 8px; }
   .board-identity span:nth-child(2) { display: none; }
+  .board-heading { justify-content: flex-start; order: 3; flex-basis: 100%; }
+  .board-header { flex-wrap: wrap; row-gap: 6px; }
   .board-navigation { flex-wrap: wrap; }
   .board-review-actions { flex-wrap: wrap; margin-inline-start: 0; }
   .board-space { position: relative; }
@@ -411,6 +422,45 @@
     width: min(100%, 320px);
     box-shadow: -5px 0 22px #07111c85;
   }
+}
+
+/* The canvas is a pointer surface; on narrow screens the same cards read as a list. */
+.board-list { display: none; }
+@media (max-width: 750px) {
+  .board-canvas { display: none; }
+  .board-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 12px;
+    list-style: none;
+    height: 100%;
+    overflow: auto;
+    background: var(--workbench-bg);
+  }
+  .board-list button {
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    text-align: start;
+    border: 1px solid var(--workbench-paper-edge);
+    border-radius: 6px;
+    background: var(--workbench-paper);
+    color: var(--workbench-paper-ink);
+    font: inherit;
+  }
+  .board-list button[data-selected="true"] { outline: 2px solid var(--workbench-accent); outline-offset: 2px; }
+  .board-list strong { font-size: 13.5px; }
+  .board-list span { font-size: 12.5px; line-height: 1.45; color: #41504a; }
+  .board-list-diagram { display: block; padding: 4px 0; background: #f8f6ef; border-radius: 4px; }
+  .board-list-diagram .diagram { padding: 2px; }
+  .board-list-diagram svg { max-width: 100%; height: auto; }
+  .board-stage-status { position: static; padding: 6px 10px; background: var(--workbench-chrome); }
+  .board-tools, .board-zoom { display: none; }
+  .board-stage-status > div:first-child { display: none; }
+  .board-space { flex-direction: column; }
 }
 
 /* Touch: fingers need 44px, pointers do not. */

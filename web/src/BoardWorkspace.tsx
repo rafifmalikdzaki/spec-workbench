@@ -266,6 +266,21 @@ function ConflictNotice({ failure, board, accept, dismiss }: {
   </div>
 }
 
+function CardBody({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  const [clipped, setClipped] = useState(false)
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const measure = () => setClipped(node.scrollHeight > node.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [text])
+  return <p ref={ref} data-clipped={clipped || undefined} title={clipped ? text : undefined}>{text}</p>
+}
+
 function BoardConnections({ items, links }: { items: Card[]; links: Link[] }) {
   const marker = useId()
   const anchors = new Map(items.map(item => [item.id, {
@@ -607,7 +622,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
                 </Button>
                 {item.kind === 'mermaid' && item.text.trim()
                   ? <div className="board-mermaid-card"><Diagram source={item.text} /></div>
-                  : item.text && <p>{item.text}</p>}
+                  : item.text && <CardBody text={item.text} />}
                 {linked?.review_status && <span className="board-review-badge">{linked.review_status.status.replaceAll('_', ' ')}</span>}
                 {item.ref?.startsWith('review:') && <span className="board-review-badge">Pinned review</span>}
                 {item.ref && <Button className="board-card-link" disabled={item.ref.startsWith('artifact:') && !session?.manifest}
@@ -630,6 +645,16 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           </Button>}
         </div>}
         {!board && <p className="board-empty">{connection === 'offline' ? 'Board unavailable' : 'Loading board…'}</p>}
+        {board && board.items.length > 0 && <ul className="board-list" aria-label="Board items">
+          {board.items.filter(item => item.kind !== 'frame').map(item => <li key={item.id}>
+            <button onClick={() => openItem(item)} data-selected={selected === item.id}>
+              <strong>{item.title}</strong>
+              {item.kind === 'mermaid' && item.text.trim()
+                ? <span className="board-list-diagram"><Diagram source={item.text} /></span>
+                : item.text && <span>{item.text}</span>}
+            </button>
+          </li>)}
+        </ul>}
         {board && <div className="board-tools" ref={toolbar} aria-label="Canvas tools">
           {(['select', 'pan', 'connect'] as Tool[]).map(mode => <Button key={mode} aria-pressed={tool === mode}
             disabled={mode === 'connect' && !editing} onClick={() => chooseTool(mode)}>
