@@ -61,7 +61,10 @@ async function get<T>(path: string, options?: RequestInit): Promise<T> {
   return data
 }
 const query = (params: Record<string, string>) => new URLSearchParams(params).toString()
-const title = (value: string) => value.replaceAll('-', ' ')
+const title = (value: string) => {
+  const words = value.replaceAll('-', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
 const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
 
 function readDraft<T>(key: string): T | undefined {
