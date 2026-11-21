@@ -1,0 +1,222 @@
+/* The library is the reading room's front page: the same paper, edge and
+   shadow pair as every card, one column of rules, no second colour family.
+   Tokens come from body:has(.layout) in style.css, so popups match too. */
+.library {
+  min-height: 100vh;
+  padding: 24px clamp(16px, 4vw, 72px) 56px;
+  background: #f4f1e8;
+  color: #1f2a24;
+}
+.library-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.library-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.library-search { width: min(100%, 380px); }
+.library-search[data-slot="input"], .library-filters [data-slot="input"] { min-height: 36px; }
+.library-filters [data-slot="select-trigger"] { min-height: 36px; }
+.library-result { color: #5f6b62; font-size: 13px; font-variant-numeric: tabular-nums; margin-left: auto; }
+.library-main { display: grid; gap: 28px; max-width: 1550px; }
+.library-protocol {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  width: 100%;
+  padding: 18px 20px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: #fbf8f0;
+  border: 1px solid #d9d3c4;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px #1f2a2414, 0 6px 16px -10px #1f2a2459;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1), opacity 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.library-protocol:hover { transform: translateY(-1px); }
+.library-protocol:active { transform: translateY(0); }
+.library-protocol:focus-visible,
+.library-card:focus-visible {
+  outline: 2px solid #2c5148;
+  outline-offset: 2px;
+}
+.library-protocol[data-selected] { border: 2px solid #2c5148; }
+.library-protocol strong { font: 600 18px/1.25 system-ui, sans-serif; }
+.library-protocol span:last-child { color: #5f6b62; font-size: 13px; }
+.library-eyebrow { color: #5f6b62; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.library-section h2 { font: 500 22px/1.2 Georgia, serif; margin: 0 0 12px; }
+/* auto-fill keeps the last row left-aligned; auto-fit would stretch it. Chromium
+   resolves the track against the row box minus half the gap, so the floor is
+   260px: four columns from roughly 1100px of grid width, one on a phone. */
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+}
+.library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 16px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: #fbf8f0;
+  border: 1px solid #d9d3c4;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px #1f2a2414, 0 6px 16px -10px #1f2a2459;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1), opacity 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.library-card:hover { transform: translateY(-1px); }
+.library-card:active { transform: translateY(0); opacity: .9; }
+/* Exactly one card carries the accent edge: the one most recently opened. */
+.library-card[data-selected] { border: 2px solid #2c5148; }
+.library-process { position: relative; height: 176px; overflow: hidden; }
+.library-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 16px/1.3 system-ui, sans-serif;
+  text-transform: none;
+}
+.library-owner { display: block; color: #5f6b62; font-size: 13px; line-height: 1.35; }
+.library-depends { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 20px; }
+.library-depends i {
+  font-style: normal;
+  font-size: 11.5px;
+  line-height: 1.4;
+  padding: 0 7px;
+  border: 1px solid #d9d3c4;
+  border-radius: 999px;
+  background: #f1eee3;
+  color: #3d4a42;
+}
+.library-depends em { color: #8a958c; font-size: 12px; font-style: normal; }
+.library-counts { display: block; color: #5f6b62; font-size: 12px; line-height: 1.4; }
+.library-path {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #5f6b62;
+}
+/* The foot row owns its space: the path shortens to make room and the badge
+   wraps below only when both cannot share a line. An absolutely positioned
+   marker landed on top of the path text. */
+.library-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: auto;
+}
+/* Impact on paper is ochre #a56c12, not the rail's amber: the rail is gone. */
+.library-affected {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  color: #a56c12;
+  font-size: 12px;
+  font-weight: 550;
+}
+.library-affected i { width: 7px; height: 7px; border-radius: 50%; background: #a56c12; }
+.library-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border: 1px solid #a56c12;
+  border-radius: 999px;
+  line-height: 1.5;
+}
+.library-diagram { padding: 8px 8px 10px; gap: 8px; }
+.thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  max-height: 180px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #f4f1e8;
+  border: 1px solid #eceadf;
+}
+.thumb .diagram { padding: 6px; overflow: hidden; width: 100%; height: 100%; }
+.thumb .diagram svg { width: 100%; height: 100%; max-width: 100%; }
+.thumb .diagram-skeleton { width: 100%; height: 100%; min-height: 0; }
+.thumb-unavailable { color: #5f6b62; font-size: 12px; }
+.library-diagram-footer { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline: 6px; }
+.library-diagram-footer .library-title { flex: 1 1 auto; min-width: 0; }
+.library-kind {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 0 7px;
+  border: 1px solid #d9d3c4;
+  border-radius: 999px;
+  background: #f1eee3;
+  color: #3d4a42;
+}
+.library-nodes { flex: 0 0 auto; color: #5f6b62; font-size: 12px; font-variant-numeric: tabular-nums; }
+.library-empty {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 28px 20px;
+  border: 1px dashed #d9d3c4;
+  border-radius: 6px;
+  background: #fbf8f0;
+}
+.library-empty strong { font: 600 16px/1.3 system-ui, sans-serif; }
+.library-empty p { margin: 0; color: #5f6b62; font-size: 13px; }
+.library-back { flex: 0 0 auto; align-self: flex-start; }
+.header-document { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+@media (pointer: coarse), (max-width: 750px) {
+  .library-card, .library-protocol { min-height: 44px; }
+  /* The process card keeps its fixed 176px: the fields fit it at one column. */
+  .library-result { margin-left: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .library-card, .library-protocol { transition: none; }
+  .library-card:hover, .library-card:active, .library-protocol:hover, .library-protocol:active { transform: none; }
+}
+
+/* The search field and filters sit on paper, so they take the paper treatment
+   rather than the dark chrome ui-sdk draws by default. Quiet borders, no box,
+   a single rule under the toolbar the way a reading app draws its shelf line. */
+.library-filters [data-slot="input"],
+.library-filters [data-slot="select-trigger"] {
+  background: transparent;
+  color: #1f2a24;
+  border: 1px solid #d9d3c4;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.library-filters [data-slot="input"]::placeholder { color: #7d8b7f; }
+.library-filters [data-slot="input"]:hover,
+.library-filters [data-slot="select-trigger"]:hover { border-color: #bdb7a6; }
+.library-filters [data-slot="input"]:focus-visible,
+.library-filters [data-slot="select-trigger"]:focus-visible {
+  outline: 2px solid #2c5148;
+  outline-offset: 2px;
+  border-color: #2c5148;
+}

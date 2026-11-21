@@ -13,6 +13,10 @@ import yaml
 
 MANIFEST = "design.yaml"
 LOCK = "design.lock.json"
+# The pipeline export is the one file the reading room writes: a fixed path
+# outside the manifest, so the route that writes it is named here.
+PIPELINE = "docs/design/pipeline.mmd"
+PIPELINE_LIMIT = 100_000
 DISPOSITIONS = "design-review.json"
 PROCESSES = ("input", "preprocessing", "modeling", "loss", "architecture", "metrics", "analysis")
 DIAGRAMS = {"use-case", "sequence", "scenario", "activity"}

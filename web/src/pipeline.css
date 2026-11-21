@@ -1,0 +1,107 @@
+/* The pipeline sits between the protocol and the process grid: the same paper,
+   the same edge, the same ochre for impact. It is a reading aid, so nothing in
+   it is draggable and nothing in it carries a colour the library does not. */
+.pipeline { display: grid; gap: 0; }
+.pipeline-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.pipeline-header h2 { margin: 0; }
+.pipeline-summary { margin: 0; color: #5f6b62; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pipeline-export { margin-left: auto; align-self: center; }
+.pipeline-error { margin: 0 0 10px; color: #8a2b1a; font-size: 13px; }
+.pipeline-notice { margin: 0 0 10px; color: #3d4a42; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The canvas is positioned children over one SVG of edges; the SVG is sized in
+   pixels by the component from the measured panel, so a wrapped row and its
+   edges agree at every width. */
+.pipeline-panel {
+  padding: 18px 20px;
+  background: #fbf8f0;
+  border: 1px solid #d9d3c4;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px #1f2a2414, 0 6px 16px -10px #1f2a2459;
+  overflow: hidden;
+}
+.pipeline-canvas { position: relative; }
+.pipeline-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.pipeline-edge {
+  fill: none;
+  stroke: #bdb7a6;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+/* A cycle is drawn, not hidden: dashed, and the same weight as any other edge. */
+.pipeline-edge[data-cycle] { stroke-dasharray: 4 4; stroke: #8a958c; }
+.pipeline-node {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  font: 550 13px/1.2 system-ui, sans-serif;
+  color: #1f2a24;
+  text-align: center;
+  background: #f4f1e8;
+  border: 1px solid #d9d3c4;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px #1f2a2414;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1), border-color 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.pipeline-node:hover { transform: translateY(-1px); border-color: #bdb7a6; }
+.pipeline-node:active { transform: translateY(0); }
+.pipeline-node:focus-visible { outline: 2px solid #2c5148; outline-offset: 2px; }
+/* Affected is ochre, on the edge and the text; review needed adds the badge.
+   No other hue enters the diagram. The box takes 32px of padding off the name
+   width in pipeline.ts, so it pads 14: the border adds the other 2, leaving 16
+   for the label and the badge together, exactly as the width was computed. */
+.pipeline-node[data-affected] { border-color: #a56c12; }
+.pipeline-node[data-selected] { border: 2px solid #2c5148; }
+.pipeline-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A box is its name plus 32px of padding, and the badge is 93px: a box wider
+   than 215px has room for both, a narrower one gets the single-letter badge,
+   because a two-character name is not worth the state it would hide. */
+.pipeline-badge {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #a56c12;
+  border: 1px solid #a56c12;
+  border-radius: 999px;
+}
+.pipeline-badge-short {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #a56c12;
+  border: 1px solid #a56c12;
+  border-radius: 999px;
+}
+.pipeline-empty { margin: 0; color: #5f6b62; font-size: 13px; }
+@media (pointer: coarse), (max-width: 750px) {
+  .pipeline-panel { padding: 14px 12px; }
+  .pipeline-node { min-height: 44px; }
+  .pipeline-export { margin-left: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-node { transition: none; }
+  .pipeline-node:hover, .pipeline-node:active { transform: none; }
+}

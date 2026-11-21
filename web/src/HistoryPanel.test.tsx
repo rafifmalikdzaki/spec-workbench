@@ -58,7 +58,8 @@ function mockRequests({ blame = PORCELAIN, fail = false } = {}) {
 }
 
 async function openHistory() {
-  window.history.replaceState(null, '', '/?view=design&mode=read')
+  // The reading room lands on the library without an id; History lives in a document.
+  window.history.replaceState(null, '', '/?view=design&id=protocol&mode=read')
   render(<App />)
   const tab = await screen.findByRole('tab', { name: 'History' })
   fireEvent.click(tab)

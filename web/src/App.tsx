@@ -4,12 +4,14 @@ import { Button } from '@ui-sdk/react/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from '@ui-sdk/react/dialog'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
+import { OverlayHost } from '@ui-sdk/react/overlays'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { readDraft, writeDraft } from './drafts'
 import { HistoryPanel } from './HistoryPanel'
+import { Library, clearPreviews, diagramHashes, type Manifest } from './library'
 import { TraceWaterfall } from './TraceWaterfall'
 import type { Span } from './trace'
 
@@ -21,10 +23,6 @@ type RecordSource = {
   owner?: string
   checks?: string[]
   decisions?: string[]
-}
-type Manifest = {
-  processes: Record<string, { owner: string; checks: string[] }>
-  diagrams: Record<string, { kind: string }>
 }
 type Stack = { versions: Record<string, string | string[]>; explicit: {
   name: string; version: string; source: string; processes: string[]
@@ -93,6 +91,20 @@ function rememberReadingMode(mode: ReadingMode) {
   window.history.replaceState(window.history.state, '', url)
 }
 
+// The open document rides in the URL beside the mode, so a reload (or a link
+// pasted into a review comment) reopens the same page. No id means the library:
+// a first-time reader lands on the library, never on a document.
+function openId(): string | undefined {
+  const id = new URLSearchParams(window.location.search).get('id')
+  return id || undefined
+}
+function rememberOpenId(id: string | undefined) {
+  const url = new URL(window.location.href)
+  if (id) url.searchParams.set('id', id)
+  else url.searchParams.delete('id')
+  window.history.replaceState(window.history.state, '', url)
+}
+
 let diagramId = 0
 let diagramQueue = Promise.resolve()
 
@@ -106,23 +118,30 @@ export function Diagram({ source, nodes = [] }: { source: string; nodes?: string
     setSvg('')
     if (!source.trim()) return
     const timer = window.setTimeout(() => {
-      diagramQueue = diagramQueue.then(async () => {
-        if (!active) return
-        try {
-          const { default: mermaid } = await import('mermaid')
-          mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral',
-            flowchart: { htmlLabels: false } })
-          const markup = source.startsWith('flowchart') && highlighted
-            ? source + '\nclass ' + highlighted.split(' ').join(',') + ' impacted\n' +
-              'classDef impacted fill:#fdebc5,stroke:#a56c12,stroke-width:2px'
-            : source
-          await mermaid.parse(markup, { suppressErrors: false })
-          const result = await mermaid.render('draft-' + ++diagramId, markup)
-          if (active) setSvg(result.svg)
-        } catch (err) {
-          if (active) setError(message(err))
-        }
+      // Each job is appended with its own handlers, so a diagram that fails
+      // leaves the queue resolved and cannot stall every later diagram.
+      const job: Promise<string> = diagramQueue.then(async (): Promise<string> => {
+        // An unmounted diagram still resolves so the queue keeps moving, but it
+        // has no svg to hand back.
+        if (!active) return ''
+        const { default: mermaid } = await import('mermaid')
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral',
+          flowchart: { htmlLabels: false } })
+        const markup = source.startsWith('flowchart') && highlighted
+          ? source + '\nclass ' + highlighted.split(' ').join(',') + ' impacted\n' +
+            'classDef impacted fill:#fdebc5,stroke:#a56c12,stroke-width:2px'
+          : source
+        await mermaid.parse(markup, { suppressErrors: false })
+        const rendered = await mermaid.render('draft-' + ++diagramId, markup)
+        const svg: string | undefined = rendered?.svg
+        if (!svg) throw new Error('Mermaid returned no diagram')
+        return svg
       })
+      diagramQueue = job.then(() => undefined, () => undefined)
+      job.then(
+        svg => { if (active) setSvg(svg) },
+        err => { if (active) setError(message(err)) },
+      )
     }, 220)
     return () => { active = false; window.clearTimeout(timer) }
   }, [source, highlighted])
@@ -190,12 +209,12 @@ function ReviewDialog({ head, revisions, submit }: {
   </Dialog>
 }
 
-export function App({ initialId = 'protocol', onOpenBoard }: {
+export function App({ initialId, onOpenBoard }: {
   initialId?: string
   onOpenBoard?: () => void
 } = {}) {
   const [session, setSession] = useState<Session>()
-  const [id, setId] = useState(initialId)
+  const [id, setId] = useState<string | undefined>(initialId ?? openId)
   const [base, setBase] = useState('HEAD')
   const [at, setAt] = useState('Working tree')
   const [record, setRecord] = useState<RecordSource>()
@@ -215,24 +234,31 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [mode, setMode] = useState<ReadingMode>(readingMode)
+  // A new manifest can point a diagram at different nodes; the cached SVG then
+  // belongs to the old metadata, so the whole preview cache is dropped instead
+  // of proving key by key which entries survived.
+  const manifestKey = JSON.stringify(session?.manifest?.diagrams ?? {})
+  useEffect(() => { clearPreviews() }, [manifestKey])
   const historical = at !== 'Working tree'
   const unsaved = !!record && draft !== record.source
-  const restored = !!record && !historical && unsaved && readDraft<string>('source-draft:' + id) === draft
+  const sourceKey = 'source-draft:' + (id ?? '')
+  const restored = !!record && !historical && unsaved && readDraft<string>(sourceKey) === draft
   useEffect(() => {
     if (!record || historical) return
-    writeDraft('source-draft:' + id, unsaved ? draft : undefined)
+    writeDraft(sourceKey, unsaved ? draft : undefined)
   }, [draft, record, id, historical, unsaved])
 
   useEffect(() => {
     get<Session>('/api/session').then(setSession).catch(err => setError(message(err)))
   }, [refresh])
   useEffect(() => {
+    if (!id) return
     let active = true
     setRecord(undefined)
     get<RecordSource>('/api/source?' + query(historical ? { id, at } : { id })).then(next => {
       if (!active) return
       setRecord(next)
-      const saved = historical ? undefined : readDraft<string>('source-draft:' + id)
+      const saved = historical ? undefined : readDraft<string>(sourceKey)
       setDraft(saved !== undefined && saved !== next.source ? saved : next.source)
     }).catch(err => { if (active) setError(message(err)) })
     return () => { active = false }
@@ -257,8 +283,8 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
       const params = query(historical ? { from: base, to: at } : { from: base })
       setBlameFailed(false)
       get<{ diffs: Record<string, string> }>('/api/context?' + params)
-        .then(data => setDiff(data.diffs[id] || '')).catch(err => setError(message(err)))
-      get<{ blame: string }>('/api/blame?' + query({ id, at: historical ? at : 'HEAD' }))
+        .then(data => setDiff(data.diffs[id ?? ''] || '')).catch(err => setError(message(err)))
+      get<{ blame: string }>('/api/blame?' + query({ id: id ?? '', at: historical ? at : 'HEAD' }))
         .then(data => { setBlame(data.blame ?? ''); setBlameFailed(false) })
         .catch(err => { setBlame(''); setBlameFailed(true); setError(message(err)) })
     }
@@ -283,7 +309,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
     if (!record) return
     const next = await post<{ hash: string }>('/api/source', { id, source: draft, expected: record.hash })
     setRecord({ ...record, hash: next.hash, source: draft })
-    writeDraft('source-draft:' + id, undefined)
+    writeDraft(sourceKey, undefined)
     setNotice('Source saved.')
   }
   function selectTab(next: string) { setTab(next); setError('') }
@@ -292,28 +318,34 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
     setMode(next); rememberReadingMode(next); setError('')
   }
 
+  // Opening a card and closing the library both write the URL first, so the
+  // back control, a reload, and a pasted link agree on which page is open.
+  // The card most recently opened keeps the one accent edge on the library,
+  // for this visit. It is cleared when the page loads on the library.
+  const [lastOpened, setLastOpened] = useState<string>()
+  function open(next: string | undefined) {
+    if (next) setLastOpened(next)
+    changeSource(() => { setId(next); setTab('design'); setAt('Working tree'); rememberOpenId(next) })
+  }
+  const previews = diagramHashes(session?.manifest)
+  // The pipeline's export confirm is a `confirm()` overlay, and the overlay host
+  // that renders it is mounted once, here, for the whole reading room.
+  if (!id) return <>
+    <Library manifest={session?.manifest} previews={previews} report={report} selected={lastOpened}
+      onOpen={open} onOpenBoard={onOpenBoard} token={session?.token} />
+    <OverlayHost />
+  </>
+
   return <div className="layout">
-    <aside className="rail">
-      <div className="brand">Spec Workbench</div>
-      {onOpenBoard && <Button onClick={onOpenBoard}>Back to boards</Button>}
-      <nav aria-label="Research sources">
-        <Button aria-current={id === 'protocol'} onClick={() => changeSource(() => { setId('protocol'); selectTab('design') })}>Research protocol</Button>
-        <h2>Processes</h2>
-        {Object.keys(session?.manifest?.processes ?? {}).map(key => <Button key={key} aria-current={id === key}
-          onClick={() => changeSource(() => { setId(key); selectTab('design') })}>
-          <span className="rail-item">{title(key)}{report?.processes[key] && <i aria-label="Affected" />}</span>
-        </Button>)}
-        <h2>Diagrams</h2>
-        {Object.keys(session?.manifest?.diagrams ?? {}).map(key => <Button key={key} aria-current={id === key}
-          onClick={() => changeSource(() => { setId(key); selectTab('design') })}>{title(key)}</Button>)}
-      </nav>
-    </aside>
     <main>
       <header className="header">
-        <div>
-          <div className="eyebrow">Research workspace</div>
-          <h1>{id === 'protocol' ? 'Research protocol' : title(id)}</h1>
-          {record && <p className="subline">{record.path}{record.owner ? ' · Owner ' + record.owner : ''}</p>}
+        <div className="header-document">
+          <Button className="library-back" onClick={() => open(undefined)}>← Library</Button>
+          <div>
+            <div className="eyebrow">Research workspace</div>
+            <h1>{id === 'protocol' ? 'Research protocol' : title(id)}</h1>
+            {record && <p className="subline">{record.path}{record.owner ? ' · Owner ' + record.owner : ''}</p>}
+          </div>
         </div>
         <div className="revision-controls">
           <Choice label="Compare from" value={base} choices={['HEAD', ...(session?.revisions ?? [])]} change={setBase} />
@@ -350,7 +382,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
                 <Button disabled={!unsaved} data-agent-confirm="Save the registered design source"
                   onClick={() => void save().catch(() => {})}>Save source</Button>
                 <Button disabled={!unsaved} onClick={() => {
-                  setDraft(record.source); writeDraft('source-draft:' + id, undefined); setRefresh(value => value + 1)
+                  setDraft(record.source); writeDraft(sourceKey, undefined); setRefresh(value => value + 1)
                 }}>Discard draft</Button>
                 {restored && <span className="draft-note" role="status">Unsaved edits restored after reload.</span>}
               </div>}
