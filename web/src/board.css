@@ -382,7 +382,7 @@
   overflow: auto;
   background: #1b2823;
 }
-.board-inspector-top { display: flex; justify-content: space-between; align-items: center; }
+.board-inspector-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .board-inspector h2 { margin: 0; font: 630 16px/1.35 system-ui, sans-serif; }
 .board-inspector h3 { font: 610 14px/1.35 system-ui, sans-serif; margin: 10px 0 5px; }
 .board-size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -466,16 +466,45 @@
   .board-navigation-main > [data-slot="select"] { flex: 1 1 100%; }
   .board-navigation-main > [data-slot="select"] > [data-slot="select-trigger"] { width: 100%; }
   .board-space { position: relative; }
-  .board-inspector {
-    position: absolute;
-    z-index: 6;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: min(100%, 320px);
-    box-shadow: -5px 0 22px #07111c85;
-  }
 }
+
+/* Narrow: the inspector is a sheet that rises over the list it came from, with
+   a scrim behind it. The drawer owns focus, Escape and the lock on the page;
+   this only gives it the board's chrome colours and a phone-sized height. */
+.board-app .board-scrim {
+  z-index: 30;
+  background: var(--workbench-chrome);
+}
+/* Dims the list behind the sheet instead of replacing it with flat chrome: the
+   drawer writes the backdrop's own opacity, so this one only picks the colour. */
+.board-app .board-scrim { background: rgb(20 33 29 / 78%); }
+.board-app .board-sheet {
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  width: 100%;
+  max-width: calc(100vw - 24px);
+  height: auto;
+  max-height: 85dvh;
+  padding: 13px 14px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--workbench-edge);
+  border-inline-end: 0;
+  border-block-end: 0;
+  border-radius: 6px 0 0 6px;
+  background: #1b2823;
+  box-shadow: -5px 0 22px #07111c85;
+  color: var(--workbench-text);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+.board-app .board-sheet:focus-visible { outline: 2px solid var(--workbench-accent); outline-offset: 2px; }
+.board-app .board-sheet [class^="board-"], .board-app .board-sheet h2, .board-app .board-sheet h3 { font-family: inherit; }
+.board-app .board-sheet h2 { margin: 0; font: 630 16px/1.35 system-ui, sans-serif; }
+.board-app .board-sheet h3 { font: 610 14px/1.35 system-ui, sans-serif; margin: 10px 0 5px; }
+/* A finger needs 44px on the one control that is always on screen. */
+.board-app .board-sheet .board-sheet-close { min-width: 44px; min-height: 44px; flex: 0 0 auto; }
 
 /* The canvas is a pointer surface; on narrow screens the same cards read as a list. */
 .board-list { display: none; }

@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
+import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from '@ui-sdk/react/drawer'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { OverlayHost } from '@ui-sdk/react/overlays'
@@ -334,6 +335,33 @@ function useNarrowViewport() {
   return narrow
 }
 
+// The history that opened the inspector lives in the board header, so the
+// header, the navigation and the stage stay usable while the sheet is modal.
+// The list inside the stage is not needed to close the sheet, which is why the
+// stage is not listed too.
+const sheetBackground = () => ['.board-header', '.board-navigation']
+  .flatMap(selector => [...document.querySelectorAll(selector)])
+
+function BoardSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return <Drawer open modal side="right" persistentElements={sheetBackground} onOpenChange={open => { if (!open) onClose() }}>
+    <DrawerBackdrop className="board-scrim" />
+    <DrawerContent className="board-sheet" data-testid="board-sheet" initialFocus="content">
+      <div className="board-inspector-top">
+        <DrawerTitle render={<h2 />}>{title}</DrawerTitle>
+        <DrawerClose render={<Button className="board-sheet-close" />} aria-label="Close details">×</DrawerClose>
+      </div>
+      {children}
+    </DrawerContent>
+  </Drawer>
+}
+
+// An open sheet keeps the board in view but not in the tab order: `inert`
+// takes every list button, the canvas and the tools out of reach while it is
+// open, and `aria-busy` tells a screen reader why they are gone.
+function inertWhen(condition: boolean) {
+  return condition ? { inert: true, 'aria-busy': true } : {}
+}
+
 export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) => void }) {
   const [launch] = useState(() => new URLSearchParams(window.location.search))
   const workspace = useWorkspace(launch.get('board'))
@@ -565,6 +593,59 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
     return board?.items.find(item => item.id === id)?.title ?? id
   }
 
+  const inspectorTitle = inspector === 'item' ? (selectedItem ? kinds[selectedItem.kind] : 'Item') :
+    inspector === 'activity' ? 'Activity' : 'Design review'
+  const closeInspector = () => setInspector(null)
+  // The desktop panel and the narrow sheet render one body: the presentation
+  // differs, the content does not.
+  const inspectorBody = board ? <>
+    {inspector === 'item' && selectedItem && <>
+      <CardEditor key={selectedItem.id} item={selectedItem} options={references} unlocked={editing} reset={resetEditor} boardId={board.id}
+        onEdit={(patch, expected) => apply({ kind: 'item_edit', item_id: selectedItem.id, patch, expected })} />
+      {board.links.some(link => link.to === selectedItem.id || link.from === selectedItem.id) && <section>
+        <h3>Connections</h3>
+        {board.links.filter(link => link.to === selectedItem.id || link.from === selectedItem.id).map(link =>
+          <div key={link.id} className="board-connection-row">
+            <span>{linkLabel(link.from)} → {linkLabel(link.to)}</span>
+            {editing && <Button aria-label={`Remove connection from ${linkLabel(link.from)} to ${linkLabel(link.to)}`}
+              onClick={async () => {
+                if (await apply({ kind: 'link_remove', link_id: link.id })) {
+                  toast('Connection removed', {
+                    action: { label: 'Undo', onAction: () => {
+                      void apply({ kind: 'link_add', link: { id: uid(), from: link.from, to: link.to, label: link.label } })
+                    } },
+                  })
+                }
+              }}>Remove</Button>}
+          </div>)}
+      </section>}
+      <ThreadPanel key={selectedItem.id + '-threads'} itemId={selectedItem.id} threads={selectedThreads} apply={apply} />
+      {editing && <Button className="board-danger"
+        onClick={async () => {
+          const yes = await confirm({
+            title: `Remove “${selectedItem.title}”?`,
+            description: 'This removes the item and its connections from the board. Its discussion threads stay archived. This cannot be undone.',
+            confirmLabel: 'Remove', cancelLabel: 'Cancel',
+          })
+          if (yes && await apply({ kind: 'item_remove', item_id: selectedItem.id, expected_revision: board.revision })) setInspector(null)
+        }}>Remove item</Button>}
+    </>}
+    {inspector === 'item' && !selectedItem && <>
+      <p>The linked item is no longer on the board.</p>
+      {selectedThreads.length > 0 && <ThreadPanel key={selected + '-archived'} itemId={selected}
+        threads={selectedThreads} apply={apply} archived />}
+    </>}
+    {inspector === 'activity' && <>
+      {workspace.history.length === 0 && <p>No recorded edits yet.</p>}
+      <ol className="board-history">{[...workspace.history].reverse().map(change => <li key={change.revision}>
+        <strong>{actions[change.kind] ?? change.kind.replaceAll('_', ' ')}</strong>
+        <span>{change.actor.id} · {eventTime(change.created_at)}</span>
+      </li>)}</ol>
+    </>}
+    {inspector === 'reviews' && session && <DesignReviews key={pinnedReview ?? board.id}
+      boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} />}
+  </> : null
+
   return <div className="board-app">
     <header className="board-header">
       <div className="board-identity">
@@ -626,7 +707,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
         setResetEditor(value => value + 1)
       }} />}
     <main className="board-space">
-      <section className="board-stage" aria-label="Sketch board">
+      <section className="board-stage" aria-label="Sketch board" {...inertWhen(narrow && inspectorOpen)}>
         <div className="board-canvas" ref={viewport} data-tool={tool} hidden={narrow} onPointerDown={event => startGesture(event)}
           onPointerMove={moveGesture} onPointerUp={event => finishGesture(event)}
           onPointerCancel={event => finishGesture(event, true)} tabIndex={0}
@@ -682,7 +763,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           </Button>}
         </div>}
         {!board && <p className="board-empty">{connection === 'offline' ? 'Board unavailable' : 'Loading board…'}</p>}
-        {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items">          {board.items.filter(item => item.kind !== 'frame').map(item => <li key={item.id}>
+        {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items" {...inertWhen(inspectorOpen)}>          {board.items.filter(item => item.kind !== 'frame').map(item => <li key={item.id}>
             <button onClick={() => openItem(item)} data-selected={selected === item.id}>
               <strong>{item.title}</strong>
               {item.kind === 'mermaid' && item.text.trim()
@@ -712,57 +793,15 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           </div>
         </div>
       </section>
-      {inspector && board && <aside className="board-inspector" aria-label="Board details">
+      {inspector && board && narrow && <BoardSheet title={inspectorTitle} onClose={closeInspector}>
+        {inspectorBody}
+      </BoardSheet>}
+      {inspector && board && !narrow && <aside className="board-inspector" aria-label="Board details">
         <div className="board-inspector-top">
-          <h2>{inspector === 'item' ? (selectedItem ? kinds[selectedItem.kind] : 'Item') :
-            inspector === 'activity' ? 'Activity' : 'Design review'}</h2>
+          <h2>{inspectorTitle}</h2>
           <Button aria-label="Close details" onClick={() => setInspector(null)}>×</Button>
         </div>
-        {inspector === 'item' && selectedItem && <>
-          <CardEditor key={selectedItem.id} item={selectedItem} options={references} unlocked={editing} reset={resetEditor} boardId={board.id}
-            onEdit={(patch, expected) => apply({ kind: 'item_edit', item_id: selectedItem.id, patch, expected })} />
-          {board.links.some(link => link.to === selectedItem.id || link.from === selectedItem.id) && <section>
-            <h3>Connections</h3>
-            {board.links.filter(link => link.to === selectedItem.id || link.from === selectedItem.id).map(link =>
-              <div key={link.id} className="board-connection-row">
-                <span>{linkLabel(link.from)} → {linkLabel(link.to)}</span>
-                {editing && <Button aria-label={`Remove connection from ${linkLabel(link.from)} to ${linkLabel(link.to)}`}
-                  onClick={async () => {
-                    if (await apply({ kind: 'link_remove', link_id: link.id })) {
-                      toast('Connection removed', {
-                        action: { label: 'Undo', onAction: () => {
-                          void apply({ kind: 'link_add', link: { id: uid(), from: link.from, to: link.to, label: link.label } })
-                        } },
-                      })
-                    }
-                  }}>Remove</Button>}
-              </div>)}
-          </section>}
-          <ThreadPanel key={selectedItem.id + '-threads'} itemId={selectedItem.id} threads={selectedThreads} apply={apply} />
-          {editing && <Button className="board-danger"
-            onClick={async () => {
-              const yes = await confirm({
-                title: `Remove “${selectedItem.title}”?`,
-                description: 'This removes the item and its connections from the board. Its discussion threads stay archived. This cannot be undone.',
-                confirmLabel: 'Remove', cancelLabel: 'Cancel',
-              })
-              if (yes && await apply({ kind: 'item_remove', item_id: selectedItem.id, expected_revision: board.revision })) setInspector(null)
-            }}>Remove item</Button>}
-        </>}
-        {inspector === 'item' && !selectedItem && <>
-          <p>The linked item is no longer on the board.</p>
-          {selectedThreads.length > 0 && <ThreadPanel key={selected + '-archived'} itemId={selected}
-            threads={selectedThreads} apply={apply} archived />}
-        </>}
-        {inspector === 'activity' && <>
-          {workspace.history.length === 0 && <p>No recorded edits yet.</p>}
-          <ol className="board-history">{[...workspace.history].reverse().map(change => <li key={change.revision}>
-            <strong>{actions[change.kind] ?? change.kind.replaceAll('_', ' ')}</strong>
-            <span>{change.actor.id} · {eventTime(change.created_at)}</span>
-          </li>)}</ol>
-        </>}
-        {inspector === 'reviews' && session && <DesignReviews key={pinnedReview ?? board.id}
-          boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} />}
+        {inspectorBody}
       </aside>}
     </main>
     <OverlayHost />
