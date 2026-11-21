@@ -43,7 +43,7 @@
 .board-app [data-slot="button"][aria-pressed="true"] {
   color: #14211d;
   background: var(--workbench-accent-strong);
-  border-color: var(--workbench-accent-strong);
+  border-color: var(--workbench-text);
 }
 .board-app [data-slot="button"][data-primary]:hover,
 .board-app [data-slot="button"][aria-pressed="true"]:hover {
@@ -414,7 +414,7 @@
 }
 
 /* Touch: fingers need 44px, pointers do not. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 750px) {
   .board-app [data-slot="button"],
   .board-app [data-slot="select-trigger"] { min-height: 44px; }
   .board-tools [data-slot="button"] { min-height: 44px; }

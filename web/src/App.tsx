@@ -282,7 +282,7 @@ export function App({ initialId = 'protocol', onOpenBoard }: {
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <Tabs value={tab} onValueChange={value => { if (value) selectTab(value) }}>
-        <TabsList aria-label="Review views">
+        <TabsList aria-label="Review views" className="tabs-list">
           {['Design', 'Impact', 'History', 'Stack', 'Evidence', 'Traces'].map(name =>
             <TabsTab key={name} value={name.toLowerCase()}>{name}</TabsTab>)}
         </TabsList>

@@ -64,7 +64,10 @@ function fitCamera(bounds: DOMRect, items: Card[], toolbarHeight: number) {
   const { minX, minY, maxX, maxY } = itemBounds(items)
   const top = toolbarHeight + 30
   const bottom = 48
-  const scale = Math.max(.25, Math.min(1.5, (bounds.width - 96) / (maxX - minX),
+  // On a phone the exact fit shrinks cards below reading size, so the floor is
+  // higher there and the user pans the rest.
+  const floor = bounds.width < 600 ? .45 : .25
+  const scale = Math.max(floor, Math.min(1.5, (bounds.width - 96) / (maxX - minX),
     (bounds.height - top - bottom) / (maxY - minY)))
   return { scale, x: (bounds.width - scale * (minX + maxX)) / 2,
     y: (bounds.height + top - bottom - scale * (minY + maxY)) / 2 }

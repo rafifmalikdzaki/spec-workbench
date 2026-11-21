@@ -58,6 +58,15 @@ p { margin: 7px 0 13px; }
 .revision-controls, .actions { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .actions { margin-top: 10px; }
 [data-slot="tabs-panel"] { padding: 24px 0; }
+/* The tab strip is seven items; on narrow screens it must scroll, not clip. */
+.tabs-list { max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+@media (pointer: coarse), (max-width: 750px) {
+  [data-slot="tabs-tab"] { height: 44px; }
+  .rail [data-slot="button"] { min-height: 44px; }
+  .revision-controls [data-slot="button"],
+  .revision-controls [data-slot="select-trigger"],
+  .actions [data-slot="button"] { min-height: 44px; }
+}
 .design-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .design-grid section { min-width: 0; padding: 18px; border: 1px solid #d9d3c4; background: #fbf8f0; border-radius: 6px; }
 [data-slot="textarea"] { width: 100%; resize: vertical; font: 13px/1.55 ui-monospace, monospace; }
