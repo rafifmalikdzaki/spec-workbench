@@ -16,6 +16,12 @@ Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
 HTMLElement.prototype.showPopover = function () {}
 HTMLElement.prototype.hidePopover = function () {}
+// ui-sdk's toast region measures itself; jsdom ships no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
 document.head.append(Object.assign(document.createElement('style'), {
   textContent: '[popover] { display: block !important }',
 }))

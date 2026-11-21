@@ -15,6 +15,12 @@ Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => {}
 Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+// ui-sdk's toast region measures itself; jsdom ships no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
 const agent = createAgent()
 afterEach(() => { cleanup(); vi.unstubAllGlobals()
   for (const entry of overlays.entries()) overlays.unmount(entry.id) })
