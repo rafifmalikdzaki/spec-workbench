@@ -12,7 +12,7 @@ body { margin: 0; }
    cannot resolve web.css light-dark() tokens to dark values on cream. */
 .layout {
   display: grid;
-  grid-template-columns: 238px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-height: 100vh;
   color-scheme: light;
 }
@@ -34,17 +34,7 @@ body:has(.layout) {
   --ui-radius: 6px;
   --ui-font-size: 13px;
 }
-.rail { background: #14211d; color: #e9efe9; padding: 28px 18px; }
-.brand { font: 600 22px/1.2 Georgia, serif; margin: 0 0 38px 8px; }
-.rail h2 { color: #9aada3; font-size: 12px; text-transform: uppercase; letter-spacing: .12em; margin: 24px 0 8px 8px; }
-.rail nav { display: grid; gap: 3px; }
-.rail [data-slot="button"] {
-  background: transparent; color: inherit; border-color: transparent; justify-content: start;
-  width: 100%; text-align: left; padding: 7px 8px;
-}
-.rail [aria-current="true"], .rail [data-slot="button"]:hover { background: #22332c; }
-.rail-item { display: flex; align-items: center; gap: 10px; }
-.rail-item i { background: #c9a24a; border-radius: 50%; width: 7px; height: 7px; }
+.brand { font: 600 22px/1.2 Georgia, serif; margin: 0; }
 main { padding: 36px clamp(20px, 4vw, 72px); max-width: 1550px; min-width: 0; }
 .header { display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; margin-bottom: 30px; }
 .eyebrow { color: #5f6b62; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
@@ -62,7 +52,6 @@ p { margin: 7px 0 13px; }
 .tabs-list { max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 @media (pointer: coarse), (max-width: 750px) {
   [data-slot="tabs-tab"] { height: 44px; }
-  .rail [data-slot="button"] { min-height: 44px; }
   .revision-controls [data-slot="button"],
   .revision-controls [data-slot="select-trigger"],
   .actions [data-slot="button"] { min-height: 44px; }
@@ -137,15 +126,7 @@ code { overflow-wrap: anywhere; }
 .checkpoint-effect dt { color: #5f6b62; }
 .checkpoint-effect dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 @media (max-width: 830px) {
-  .layout { grid-template-columns: 170px minmax(0, 1fr); }
   .design-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 550px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .rail nav { display: flex; flex-wrap: wrap; }
-  .rail nav h2 { width: 100%; margin-top: 10px; }
-  .rail [data-slot="button"] { width: auto; }
-  .brand { margin-bottom: 16px; }
 }
 .digest { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .digest code { font-size: 12px; }

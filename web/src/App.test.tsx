@@ -17,9 +17,10 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
-// These tests work on the source, so they start the reading room in Edit mode;
-// Read is the default (see the Read mode tests below).
-function startInEditMode() { window.history.replaceState(null, '', '/?view=design&mode=edit') }
+// These tests work on the source, so they start a document in Edit mode; the
+// reading room itself lands on the library without an id (see the library tests
+// in library.test.tsx).
+function startInEditMode() { window.history.replaceState(null, '', '/?view=design&id=protocol&mode=edit') }
 
 function mockRequests(stale = false) {
   const request = vi.fn(async (url: string, options?: RequestInit) => {
@@ -87,7 +88,7 @@ test('shows a stale save error and keeps the draft', async () => {
 })
 
 test('opens in Read mode with one h1 and the source title below it', async () => {
-  window.history.replaceState(null, '', '/?view=design')
+  window.history.replaceState(null, '', '/?view=design&id=protocol')
   mockRequests()
   render(<App />)
   expect(await screen.findByRole('heading', { level: 2, name: 'Protocol' })).toBeTruthy()
@@ -99,7 +100,7 @@ test('opens in Read mode with one h1 and the source title below it', async () =>
 })
 
 test('switches to Edit mode and keeps the choice in the URL', async () => {
-  window.history.replaceState(null, '', '/?view=design&mode=read')
+  window.history.replaceState(null, '', '/?view=design&id=protocol&mode=read')
   mockRequests()
   render(<App />)
   await screen.findByRole('heading', { level: 2, name: 'Protocol' })
@@ -123,7 +124,7 @@ function openCheckpointDialog(): HTMLElement {
 }
 
 test('checkpoint dialog names the version and the approving commit before confirming', async () => {
-  window.history.replaceState(null, '', '/?view=design')
+  window.history.replaceState(null, '', '/?view=design&id=protocol')
   const request = mockRequests()
   render(<App />)
   await screen.findByRole('heading', { level: 2, name: 'Protocol' })
@@ -148,7 +149,7 @@ test('checkpoint dialog names the version and the approving commit before confir
 })
 
 test('checkpoint confirm stays disabled for a malformed or already-taken version', async () => {
-  window.history.replaceState(null, '', '/?view=design')
+  window.history.replaceState(null, '', '/?view=design&id=protocol')
   mockRequests()
   render(<App />)
   await screen.findByRole('heading', { level: 2, name: 'Protocol' })
