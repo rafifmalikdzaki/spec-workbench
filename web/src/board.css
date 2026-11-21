@@ -65,8 +65,16 @@
   background: var(--workbench-chrome);
   border-bottom: 1px solid var(--workbench-edge);
 }
-.board-header { min-height: 63px; justify-content: space-between; }
-.board-identity, .board-heading, .board-header-actions, .board-review-actions, .board-actions {
+/* Three columns put the title in a track that the flanks cannot skew: the
+   two 1fr tracks stay equal whatever the identity and action widths are. */
+.board-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: 14px;
+  min-height: 63px;
+  align-items: center;
+}
+.board-identity, .board-heading, .board-header-actions, .board-navigation-main, .board-review-actions, .board-actions {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -94,8 +102,14 @@
   text-transform: none;
   margin: 0;
 }
-.board-heading { flex: 1 1 auto; justify-content: center; min-width: 120px; }
-.board-header-actions { flex: 0 0 auto; }
+.board-heading {
+  grid-column: 2;
+  justify-self: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.board-header-actions { grid-column: 3; justify-self: end; flex: 0 0 auto; }
 .board-session, .board-stage-status {
   font: 12px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace;
   color: var(--workbench-muted);
@@ -104,12 +118,11 @@
 .board-session i { width: 7px; height: 7px; border-radius: 100%; background: #e9bc77; }
 .board-session i[data-connection="ready"] { background: #8dddca; }
 .board-session i[data-connection="offline"] { background: #ef9b91; }
-.board-navigation { min-height: 55px; justify-content: flex-start; }
-.board-navigation > [data-slot="field"] { flex: 0 1 280px; min-width: 135px; }
-.board-navigation > [data-slot="field"] [data-slot="field-label"] {
-  font-size: 11px;
-  color: var(--workbench-muted);
-}
+.board-navigation { min-height: 0; justify-content: flex-start; gap: 12px; }
+.board-navigation-main, .board-review-actions { gap: 12px; }
+.board-navigation-main { flex: 0 1 auto; }
+.board-navigation-main > [data-slot="select"] { flex: 0 0 auto; }
+.board-navigation-main > [data-slot="select"] > [data-slot="select-trigger"] { width: min(280px, 40vw); }
 .board-review-actions { margin-inline-start: auto; }
 .board-create, .board-conflict {
   z-index: 5;
@@ -235,7 +248,7 @@
   right: 5px;
   bottom: 5px;
   z-index: 3;
-  pointer-events: auto;
+  pointer-events: none;
   height: 26px;
   min-height: 26px;
   padding-inline: 8px;
@@ -246,12 +259,16 @@
   opacity: 0;
   transition: opacity 160ms cubic-bezier(.23, 1, .32, 1);
 }
+/* Reveal lifts the pointer gate too: an invisible but clickable control turns a
+   click meant for the card into a navigation. */
 .board-card:hover .board-card-link,
 .board-card:focus-within .board-card-link,
 .board-card[data-selected="true"] .board-card-link,
 .board-canvas[data-tool="connect"] .board-card-link {
   opacity: 1;
+  pointer-events: auto;
 }
+.board-card:focus-within .board-card-link { outline: 2px solid var(--workbench-accent); outline-offset: 1px; }
 /* Keep clear of the sibling resize corner when it is showing. */
 .board-card .board-card-link:has(~ .board-resize) { right: 27px; }
 @media (prefers-reduced-motion: reduce) {
@@ -432,10 +449,14 @@
 @media (max-width: 750px) {
   .board-header, .board-navigation { padding-inline: 10px; gap: 8px; }
   .board-identity span:nth-child(2) { display: none; }
-  .board-heading { justify-content: flex-start; order: 3; flex-basis: 100%; }
-  .board-header { flex-wrap: wrap; row-gap: 6px; }
+  .board-header { row-gap: 6px; }
+  .board-heading { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: flex-start; }
+  .board-header-actions { grid-column: 3; }
   .board-navigation { flex-wrap: wrap; }
-  .board-review-actions { flex-wrap: wrap; margin-inline-start: 0; }
+  .board-navigation-main, .board-review-actions { flex-wrap: wrap; gap: 8px; }
+  .board-navigation-main > [data-slot="select"] { flex: 1 1 100%; }
+  .board-navigation-main > [data-slot="select"] > [data-slot="select-trigger"] { width: 100%; }
+  .board-review-actions { margin-inline-start: 0; }
   .board-space { position: relative; }
   .board-inspector {
     position: absolute;
