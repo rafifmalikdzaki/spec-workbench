@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
 import { overlays } from '@ui-sdk/core/overlays'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -336,4 +336,63 @@ test('opens the inspector on a plain card click but not on a drag or the resize 
   // A click on the resize corner without moving keeps the inspector shut as well.
   press(screen.getByRole('button', { name: 'Resize Input validation' }), { x: 305, y: 298, up: 305 })
   expect(screen.queryByLabelText('Item title')).toBeNull()
+})
+
+// A phone is 390px wide, and jsdom has no media query engine, so stub `matchMedia`
+// against the width the test sets and let the app's own narrow check read it.
+function useViewport(width: number) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => {
+    const limit = Number(query.match(/max-width:\s*(\d+)px/)?.[1] ?? Infinity)
+    return {
+      matches: width < limit, media: query, onchange: null,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      addListener: (listener: () => void) => listeners.add(listener),
+      removeListener: (listener: () => void) => listeners.delete(listener),
+      dispatchEvent: () => false,
+    }
+  })
+}
+
+test('opens the inspector as a sheet with a scrim on a phone, and Escape returns focus to the list', async () => {
+  useViewport(390)
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const list = await screen.findByRole('list', { name: 'Board items' })
+  const opener = within(list).getByRole('button')
+  opener.focus()
+  fireEvent.click(opener)
+  const sheet = await screen.findByRole('dialog', { name: 'Process' })
+  expect(sheet.getAttribute('aria-modal')).toBe('true')
+  expect(sheet.className).toContain('board-sheet')
+  // The scrim is the drawer's own backdrop, so it dims the list behind the sheet.
+  const scrim = document.querySelector('[data-slot="drawer-backdrop"]')
+  expect(scrim).toBeTruthy()
+  expect(scrim!.className).toContain('board-scrim')
+  // Focus moved into the sheet, and the list behind it left the tab order.
+  expect(sheet.contains(document.activeElement)).toBe(true)
+  expect(list.closest('[inert]')).toBeTruthy()
+  // The canvas is inert as well, so its cards cannot be reached from the keyboard.
+  expect(document.querySelector('.board-stage')?.hasAttribute('inert')).toBe(true)
+  // The desktop side panel is not drawn at this width.
+  expect(document.querySelector('.board-inspector')).toBeNull()
+  fireEvent.keyDown(document.activeElement ?? sheet, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Process' })).toBeNull())
+  expect(document.activeElement).toBe(opener)
+  expect(list.closest('[inert]')).toBeNull()
+  // Closing the sheet never leaves the list unreachable.
+  expect(opener.tabIndex).toBe(0)
+})
+
+test('keeps the side panel, and no scrim, on a desktop viewport', async () => {
+  useViewport(1440)
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  expect(await screen.findByLabelText('Item title')).toBeTruthy()
+  expect(document.querySelector('.board-inspector')).toBeTruthy()
+  expect(document.querySelector('.board-scrim')).toBeNull()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
 })
