@@ -199,7 +199,12 @@ class Trace:
             entry["error_type"] = type(exc).__name__
             raise
         finally:
-            entry["duration_ms"] = (time.monotonic_ns() - started) // 1_000_000
+            # At least 1 ms: rounding still reports 0 for a span that ran in a
+            # few hundred microseconds, and a trace full of 0 ms spans draws a
+            # waterfall with no width. The caller records elapsed milliseconds, so
+            # the readback says the span ran instead of claiming it never did.
+            elapsed = (time.monotonic_ns() - started) / 1_000_000
+            entry["duration_ms"] = max(1, round(elapsed))
             self.save()
 
     def save(self):

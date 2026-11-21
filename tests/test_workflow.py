@@ -210,6 +210,21 @@ def test_trace_finds_failed_step_and_keeps_payload_out(repository):
     assert "private payload" not in json.dumps(readback)
 
 
+def test_span_records_sub_millisecond_work_as_a_measurement(repository):
+    # A span that finishes in well under a millisecond still did work. Flooring
+    # it to 0 ms makes a trace of real spans unreadable, which is what a
+    # waterfall draws, so the recorded value rounds instead.
+    tree, base = repository
+    fingerprint = design.impact(base, tree)["digest"]
+    trace = evidence.Trace(tree.root, fingerprint)
+    with trace.span("tool", "Instant check"):
+        pass
+    readback = next(item for item in evidence.traces(tree.root) if item["id"] == trace.id)
+    duration = readback["spans"][0]["duration_ms"]
+    assert isinstance(duration, int)
+    assert duration >= 1
+
+
 def test_web_api_checks_expected_hash_and_origin(repository):
     tree, base = repository
     with make_server(tree, 0, Path("web/dist")) as server:
