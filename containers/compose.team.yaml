@@ -1,0 +1,76 @@
+services:
+  board:
+    build:
+      context: ..
+      target: workbench
+    init: true
+    restart: unless-stopped
+    environment:
+      SPEC_BOARD_PROXY_KEY_FILE: /run/secrets/board_proxy_key
+    command:
+      - spec
+      - --board-db
+      - /var/lib/spec-workbench/team.sqlite3
+      - serve
+      - --bind
+      - 0.0.0.0
+      - --shared-members
+      - /run/secrets/team_members
+      - --origin
+      - "${BOARD_ORIGIN:?Set BOARD_ORIGIN to the public HTTPS origin}"
+    secrets: [board_proxy_key, team_members]
+    volumes:
+      - board-data:/var/lib/spec-workbench
+
+  proxy:
+    image: caddy:2.10-alpine
+    depends_on: [board]
+    restart: unless-stopped
+    environment:
+      BOARD_DOMAIN: "${BOARD_DOMAIN:?Set BOARD_DOMAIN to the board hostname}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export SPEC_BOARD_PROXY_KEY="$$(cat /run/secrets/board_proxy_key)"
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    ports:
+      - "${TEAM_BIND:-0.0.0.0}:${TEAM_HTTP_PORT:-80}:80"
+      - "${TEAM_BIND:-0.0.0.0}:${TEAM_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+      - proxy-config:/config
+    secrets: [board_proxy_key, team_users]
+
+  github:
+    profiles: ["github"]
+    build:
+      context: ..
+      target: workbench
+    init: true
+    restart: unless-stopped
+    command: [spec-github]
+    environment:
+      GITHUB_APP_ID: "${GITHUB_APP_ID:-}"
+      GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github_private_key
+      GITHUB_WEBHOOK_SECRET_FILE: /run/secrets/github_webhook_key
+      SPEC_GITHUB_REPOSITORIES: "${SPEC_GITHUB_REPOSITORIES:-}"
+      SPEC_GITHUB_BIND: 0.0.0.0
+    secrets: [github_private_key, github_webhook_key]
+
+secrets:
+  board_proxy_key:
+    file: "${BOARD_PROXY_KEY_FILE:-./team/proxy-key}"
+  team_members:
+    file: "${BOARD_MEMBERS_FILE:-./team/members.json}"
+  team_users:
+    file: "${BOARD_USERS_FILE:-./team/users}"
+  github_private_key:
+    file: "${GITHUB_PRIVATE_KEY_FILE:-./team/github.pem}"
+  github_webhook_key:
+    file: "${GITHUB_WEBHOOK_KEY_FILE:-./team/github-webhook-key}"
+
+volumes:
+  board-data:
+  proxy-data:
+  proxy-config:

@@ -1,14 +1,14 @@
 sequenceDiagram
   actor Researcher
-  participant Workbench
-  participant Git
+  participant Board as Sketch board
+  participant Store as Workspace store
+  actor Owner as Assigned reviewer
   participant GitHub
-  actor Owner
-  Researcher->>Workbench: Edit and preview a design source
-  Workbench->>Git: Compare source to checkpoint
-  Git-->>Workbench: Linked changes and stack differences
-  Researcher->>Workbench: Save with expected source hash
-  Researcher->>Git: Commit code, design, and disposition
-  Researcher->>GitHub: Open PR for owner review
-  GitHub-->>Owner: Show impacted sections and digest
-  Owner->>GitHub: Approve the current head and impact digest
+  Researcher->>Board: Arrange cards and edit Mermaid
+  Board->>Store: Apply edit with field versions and operation ID
+  Store-->>Board: Commit the edit and audit event
+  Researcher->>Board: Open review with selected items and objective
+  Board->>Store: Pin the revision and checklist
+  Owner->>Board: Check coherence, evidence, and accountability
+  Owner->>Store: Approve the reviewed digest
+  Researcher->>GitHub: Attach the portable design review to the PR

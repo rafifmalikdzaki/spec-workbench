@@ -1,9 +1,13 @@
 ---
 name: research-design
-description: Explain how a research implementation follows its protocol. Use for research PRs, experiment changes, design drift, diagram updates, and process-owner review in repositories with a Spec Workbench design manifest.
+description: Explain how a research implementation follows its protocol. Use for research PRs, experiment changes, design drift, diagram updates, sketch boards, and process-owner review in repositories with a Spec Workbench design manifest.
 ---
 
 # Research design review
+
+For sketch-board edits, shared workspaces, or a pinned board design review,
+follow [Board design review](references/board-workflow.md). For source-level
+impact and a GitHub PR, continue here.
 
 Run the repository's `spec` CLI. Use the current PR merge base or the named
 design checkpoint the user chose.

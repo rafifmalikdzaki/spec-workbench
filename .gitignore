@@ -29,3 +29,7 @@ mlartifacts/
 
 node_modules/
 .spec-workbench/
+
+# Private container deployment inputs
+/containers/team/
+/containers/team.env

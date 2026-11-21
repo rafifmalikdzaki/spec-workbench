@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import design, evidence, review, scaffold
+from . import board_cli, design, evidence, review, scaffold
 
 
 def parser():
@@ -64,12 +64,21 @@ def parser():
     trace.add_argument("file", nargs="?", type=Path)
     serve = sub.add_parser("serve")
     serve.add_argument("--port", type=int, default=8790)
+    serve.add_argument("--bind", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
+    serve.add_argument("--shared-members", type=Path)
+    serve.add_argument("--origin", help="HTTPS origin for a shared workspace")
+    board_cli.add_arguments(cli, sub)
     return cli
 
 
 def dispatch(args):
-    working = design.Tree.open(args.root)
     command = args.command
+    if command in {"board", "review"}:
+        return board_cli.run(args)
+    if command == "serve":
+        board_cli.serve(args)
+        return None
+    working = design.Tree.open(args.root)
     if command == "init":
         return scaffold.init(working, args.owner, args.backup)
     if command == "lock":
@@ -113,11 +122,6 @@ def dispatch(args):
         if not args.file:
             return evidence.traces(working.root)
         return str(evidence.save_trace(working.root, json.loads(args.file.read_bytes())))
-    if command == "serve":
-        from .server import serve
-
-        serve(working, args.port)
-        return None
     before = design.Tree.open(working.root, args.base) if args.base else None
     after = design.Tree.open(working.root, args.head) if args.head else working
     if command == "stack":

@@ -132,9 +132,12 @@ function ReviewDialog({ submit }: { submit: (version: string) => Promise<void> }
   </Dialog>
 }
 
-export function App() {
+export function App({ initialId = 'protocol', onOpenBoard }: {
+  initialId?: string
+  onOpenBoard?: () => void
+} = {}) {
   const [session, setSession] = useState<Session>()
-  const [id, setId] = useState('protocol')
+  const [id, setId] = useState(initialId)
   const [base, setBase] = useState('HEAD')
   const [at, setAt] = useState('Working tree')
   const [record, setRecord] = useState<RecordSource>()
@@ -217,15 +220,16 @@ export function App() {
   return <div className="layout">
     <aside className="rail">
       <div className="brand">Spec Workbench</div>
+      {onOpenBoard && <Button onClick={onOpenBoard}>Back to boards</Button>}
       <nav aria-label="Research sources">
         <Button aria-current={id === 'protocol'} onClick={() => changeSource(() => { setId('protocol'); selectTab('design') })}>Research protocol</Button>
         <h2>Processes</h2>
-        {Object.keys(session?.manifest.processes ?? {}).map(key => <Button key={key} aria-current={id === key}
+        {Object.keys(session?.manifest?.processes ?? {}).map(key => <Button key={key} aria-current={id === key}
           onClick={() => changeSource(() => { setId(key); selectTab('design') })}>
           <span className="rail-item">{title(key)}{report?.processes[key] && <i aria-label="Affected" />}</span>
         </Button>)}
         <h2>Diagrams</h2>
-        {Object.keys(session?.manifest.diagrams ?? {}).map(key => <Button key={key} aria-current={id === key}
+        {Object.keys(session?.manifest?.diagrams ?? {}).map(key => <Button key={key} aria-current={id === key}
           onClick={() => changeSource(() => { setId(key); selectTab('design') })}>{title(key)}</Button>)}
       </nav>
     </aside>
@@ -281,7 +285,7 @@ export function App() {
           {report && <>
             {Object.keys(report.processes).length === 0 && !report.unmapped.length && <p>No research impact detected.</p>}
             {Object.entries(report.processes).map(([key, reasons]) => <section className="card" key={key}>
-              <h3>{title(key)}</h3><p>Owner {session?.manifest.processes[key]?.owner}</p>
+              <h3>{title(key)}</h3><p>Owner {session?.manifest?.processes[key]?.owner}</p>
               <List rows={reasons} /><List rows={report.checks[key]} />
               {report.dispositions[key] && <p>Disposition · {report.dispositions[key]}</p>}
               {!historical && <Button onClick={() => { setDisposition(key); setReason('') }}>Record disposition for {title(key)}</Button>}
@@ -306,7 +310,7 @@ export function App() {
             <h3>Agent proposals</h3>
             {!report.proposals.length && <p>Use the research-design skill to bring an agent proposal into this review.</p>}
             {report.proposals.flatMap((proposal, group) => proposal.findings.map((finding, index) => {
-              const diagram = session?.manifest.diagrams[finding.target]
+              const diagram = session?.manifest?.diagrams[finding.target]
               return <section className="card" key={group + ':' + index}>
                 <h4>{title(finding.target)} {proposal.stale && <small>Stale</small>}</h4>
                 <p>{finding.explanation}</p>

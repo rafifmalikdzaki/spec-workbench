@@ -1,7 +1,8 @@
-"""Single-repository, loopback workbench API."""
+"""Local workbench and optional shared board behind a trusted proxy."""
 
 import json
 import mimetypes
+import os
 import secrets
 from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,14 +11,32 @@ from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 from . import design, evidence, review
+from .board_auth import local_actor, session_token
+from .board_workspace import Workspace, WorkspaceError, local_database
 
 
-def make_server(tree, port, assets):
-    token, write_lock = secrets.token_urlsafe(32), Lock()
+def make_server(
+    tree, port, assets, *, root=None, database=None, access=None, identity=None, bind="127.0.0.1"
+):
+    from .board_reviews import ReviewConflict, ReviewForbidden, ReviewNotFound
+    from .boards import BoardConflict, BoardForbidden, BoardNotFound
+
+    root = Path(root if root is not None else tree.root)
+    if access is not None and database is None:
+        raise WorkspaceError("Choose a separate database when hosting a shared workspace")
+    workspace = Workspace(
+        database or local_database(root),
+        None if access else tree,
+        public_origin=access.origin if access else None,
+    )
+    actor = local_actor(identity)
+    secret, write_lock = secrets.token_bytes(32), Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, value, status=200, mime="application/json"):
             body = design.json_bytes(value) if mime == "application/json" else value
+            if isinstance(body, str):
+                body = body.encode()
             self.send_response(status)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
@@ -35,30 +54,61 @@ def make_server(tree, port, assets):
         def host(self):
             return f"127.0.0.1:{self.server.server_port}"
 
-        def check_host(self):
-            if self.headers.get("Host") != self.host():
-                raise PermissionError("Connect through the loopback URL printed by spec serve")
+        def origin(self):
+            return access.origin if access else f"http://{self.host()}"
+
+        def identity(self):
+            if self.headers.get("Host") != (access.host if access else self.host()):
+                raise PermissionError("Connect through the configured workbench origin")
+            return access.actor(self.headers) if access else actor
+
+        def fail(self, exc):
+            current = getattr(exc, "current", None)
+            if isinstance(exc, (BoardConflict, ReviewConflict)):
+                self.reply({"error": str(exc), "current": current}, 409)
+                return
+            if isinstance(exc, (PermissionError, BoardForbidden, ReviewForbidden)):
+                status = 403
+            elif isinstance(exc, (BoardNotFound, ReviewNotFound)):
+                status = 404
+            else:
+                status = getattr(exc, "status", 400)
+            self.reply({"error": str(exc)}, status)
+
+        def session(self, identity):
+            manifest, revisions, head = None, [], None
+            if not access and tree is not None and tree.read(design.MANIFEST) is not None:
+                manifest = design.manifest(tree)
+                revisions = (
+                    tree.git("tag", "--list", "spec/v*", "--sort=-version:refname")
+                    .decode()
+                    .splitlines()
+                )
+                with suppress(design.DesignError):
+                    head = design.Tree.open(tree.root, "HEAD").ref
+            return {
+                "schema": 1,
+                "token": session_token(secret, identity),
+                "actor": identity,
+                "board_mode": "shared" if access else "local",
+                "manifest": manifest,
+                "revisions": revisions,
+                "head": head,
+            }
 
         def do_GET(self):
             try:
-                self.check_host()
+                identity = self.identity()
                 parsed = urlsplit(self.path)
                 params = {key: value[0] for key, value in parse_qs(parsed.query).items()}
                 path = parsed.path
                 if path == "/api/session":
-                    self.reply(
-                        {
-                            "schema": 1,
-                            "token": token,
-                            "manifest": design.manifest(tree),
-                            "revisions": tree.git(
-                                "tag", "--list", "spec/v*", "--sort=-version:refname"
-                            )
-                            .decode()
-                            .splitlines(),
-                            "head": design.Tree.open(tree.root, "HEAD").ref,
-                        }
-                    )
+                    self.reply(self.session(identity))
+                elif workspace.handles(path):
+                    response = workspace.handle("GET", path, params, identity)
+                    self.reply(response.value, mime=response.mime)
+                elif path.startswith("/api/") and (access or tree is None):
+                    self.reply({"error": "Repository views are unavailable for this board"}, 404)
                 elif path == "/api/source":
                     at = design.Tree.open(tree.root, params.get("at"))
                     record = design.artifacts(design.manifest(at))[params["id"]]
@@ -104,16 +154,15 @@ def make_server(tree, port, assets):
                         return
                     mime = mimetypes.guess_type(file)[0] or "application/octet-stream"
                     self.reply(file.read_bytes(), mime=mime)
-            except (ValueError, KeyError, TypeError, OSError) as exc:
-                self.reply({"error": str(exc)}, 403 if isinstance(exc, PermissionError) else 400)
+            except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+                self.fail(exc)
 
         def do_POST(self):
             try:
-                self.check_host()
-                if self.headers.get(
-                    "Origin"
-                ) != f"http://{self.host()}" or not secrets.compare_digest(
-                    self.headers.get("X-Workbench-Token", ""), token
+                identity = self.identity()
+                if self.headers.get("Origin") != self.origin() or not secrets.compare_digest(
+                    self.headers.get("X-Workbench-Token", "").encode(),
+                    session_token(secret, identity).encode(),
                 ):
                     raise PermissionError("Invalid workbench session")
                 if self.headers.get_content_type() != "application/json":
@@ -122,6 +171,22 @@ def make_server(tree, port, assets):
                 if not 0 < limit <= 1_000_000:
                     raise design.DesignError("Invalid request length")
                 body = json.loads(self.rfile.read(limit))
+                if workspace.handles(self.path):
+                    if access and self.path.endswith("/reviews") and isinstance(body, dict):
+                        reviewers = body.get("reviewers")
+                        owner = body.get("owner")
+                        nominees = [owner, *reviewers] if isinstance(reviewers, list) else []
+                        if not nominees or any(
+                            not isinstance(account, str) or account not in access.members
+                            for account in nominees
+                        ):
+                            raise WorkspaceError("Choose an owner and reviewers from the workspace")
+                    response = workspace.handle("POST", self.path, {}, identity, body)
+                    self.reply(response.value, mime=response.mime)
+                    return
+                if access or tree is None:
+                    self.reply({"error": "Repository views are unavailable for this board"}, 404)
+                    return
                 with write_lock:
                     if self.path == "/api/source":
                         record = design.artifacts(design.manifest(tree))[body["id"]]
@@ -149,18 +214,34 @@ def make_server(tree, port, assets):
                     else:
                         self.reply({"error": "Not found"}, 404)
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
-                self.reply({"error": str(exc)}, 403 if isinstance(exc, PermissionError) else 400)
+                self.fail(exc)
 
         def log_message(self, *_args):
             pass
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return ThreadingHTTPServer((bind, port), Handler)
 
 
-def serve(tree, port):
-    assets = Path(__file__).parents[2] / "web" / "dist"
+def serve(root, port, *, database=None, access=None, identity=None, bind="127.0.0.1"):
+    root = Path(root).resolve(strict=True)
+    tree = None
+    if access is None:
+        with suppress(design.DesignError):
+            tree = design.Tree.open(root)
+            root = tree.root
+    assets = Path(os.environ.get("SPEC_WEB_ASSETS") or Path(__file__).parents[2] / "web" / "dist")
     if not (assets / "index.html").exists():
         raise design.DesignError("Build the web client with npm --prefix web run build")
-    with make_server(tree, port, assets) as server:
-        print(f"Spec Workbench at http://127.0.0.1:{server.server_port}", flush=True)
+    with make_server(
+        tree,
+        port,
+        assets,
+        root=root,
+        database=database,
+        access=access,
+        identity=identity,
+        bind=bind,
+    ) as server:
+        url = access.origin if access else f"http://127.0.0.1:{server.server_port}"
+        print(f"Spec Workbench at {url}", flush=True)
         server.serve_forever()

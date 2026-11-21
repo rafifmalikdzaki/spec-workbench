@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+if ! docker compose version >/dev/null 2>&1; then
+    echo "Install Docker with the Docker Compose plugin, then rerun ./workbench." >&2
+    exit 1
+fi
+
+checkout=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+export WORKBENCH_UID="$(id -u)" WORKBENCH_GID="$(id -g)"
+export SPEC_BOARD_ACTOR="${SPEC_BOARD_ACTOR:-$(id -un)}"
+
+compose() {
+    docker compose --project-directory "$checkout" -f "$checkout/compose.yaml" "$@"
+}
+
+action=${1:-up}
+if [ "$#" -gt 0 ]; then shift; fi
+case "$action" in
+    up) compose up -d --build --wait workbench "$@" ;;
+    down) compose down "$@" ;;
+    logs) compose logs -f workbench "$@" ;;
+    spec)
+        compose run --rm --no-deps -e SPEC_BOARD_USER -e SPEC_BOARD_PASSWORD workbench spec "$@"
+        ;;
+    tui)
+        compose up -d --wait workbench
+        compose run --rm tui "$@"
+        ;;
+    evidence) compose run --rm --no-deps trackers spec evidence "$@" ;;
+    *)
+        echo "Usage: ./workbench [up|down|logs|spec|tui|evidence]" >&2
+        exit 2
+        ;;
+esac

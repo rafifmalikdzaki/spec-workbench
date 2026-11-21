@@ -1,5 +1,8 @@
 # GitHub sign-off
 
+The [GitHub profile](containers.md#github-app) packages the webhook service
+and routes it through the team stack's HTTPS proxy.
+
 Deploy one `spec-github` service for the pilot. Install the `github` extra.
 Set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, and
 `SPEC_GITHUB_REPOSITORIES` as a comma-separated list of approved repositories.

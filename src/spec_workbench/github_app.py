@@ -270,9 +270,23 @@ def webhook(app_id, private_key, secret, repositories, host, port):
 def main():
     app_id = os.environ["GITHUB_APP_ID"]
     key = Path(os.environ["GITHUB_APP_PRIVATE_KEY_FILE"]).read_text()
-    secret = os.environ["GITHUB_WEBHOOK_SECRET"].encode()
-    repositories = set(os.environ["SPEC_GITHUB_REPOSITORIES"].split(","))
+    secret_file = os.environ.get("GITHUB_WEBHOOK_SECRET_FILE")
+    secret = (
+        Path(secret_file).read_bytes().rstrip(b"\r\n")
+        if secret_file
+        else (os.environ["GITHUB_WEBHOOK_SECRET"].encode())
+    )
+    repositories = {name.strip() for name in os.environ["SPEC_GITHUB_REPOSITORIES"].split(",")}
+    if not app_id.isdecimal() or not secret or not all(map(REPOSITORY.fullmatch, repositories)):
+        raise ValueError(
+            "Configure a GitHub App ID, webhook secret, and owner/repository allowlist"
+        )
     with webhook(
-        app_id, key, secret, repositories, "127.0.0.1", int(os.environ.get("PORT", "8791"))
+        app_id,
+        key,
+        secret,
+        repositories,
+        os.environ.get("SPEC_GITHUB_BIND", "127.0.0.1"),
+        int(os.environ.get("PORT", "8791")),
     ) as server:
         server.serve_forever()

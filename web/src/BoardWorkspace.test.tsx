@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createAgent } from '@ui-sdk/react/agent'
+import { afterEach, expect, test, vi } from 'vitest'
+import { BoardWorkspace } from './BoardWorkspace'
+
+vi.mock('./DesignReviews', () => ({
+  DesignReviews: ({ boardId, initialReviewId }: { boardId: string; initialReviewId?: string }) =>
+    <p>Review workspace {initialReviewId || boardId}</p>,
+}))
+
+Element.prototype.getAnimations = () => []
+Element.prototype.scrollIntoView = () => {}
+Element.prototype.checkVisibility = () => true
+Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+const agent = createAgent()
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, '', '/') })
+
+const actor = { id: 'developer', role: 'editor', verified: false }
+const baseItem = {
+  id: 'process', kind: 'card', title: 'Input validation', text: 'Inspect the input',
+  x: 70, y: 150, width: 235, height: 148, ref: null,
+  versions: { x: 1, y: 1, width: 1, height: 1, title: 1, text: 1, ref: 1 },
+}
+const master = { id: 'master', title: 'Masterboard', kind: 'master', revision: 1, items: [baseItem], links: [], threads: [] }
+const study = { id: 'study', title: 'Validation study', kind: 'study', revision: 1, items: [], links: [], threads: [] }
+const respond = (data: unknown, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => data,
+})
+
+function mockWorkspace({
+  operations,
+  role = 'editor',
+  pinned = false,
+}: {
+  operations?: (operation: Record<string, unknown>) => ReturnType<typeof respond>
+  role?: string
+  pinned?: boolean
+} = {}) {
+  const board = pinned ? { ...master, items: [
+    { ...baseItem, id: 'study-card', kind: 'link', title: 'Validation study', ref: 'board:study' },
+    { ...baseItem, id: 'pinned', kind: 'link', title: 'Approved decision', ref: 'review:r1' },
+  ] } : master
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/session') return respond({ token: 'token', board_mode: 'local', actor: { ...actor, role }, manifest: null })
+    if (url === '/api/boards') return respond({ boards: [study, board] })
+    if (url.startsWith('/api/boards/master/changes?')) return respond({ revision: board.revision, changes: [] })
+    if (url.startsWith('/api/boards/study/changes?')) return respond({ revision: study.revision, changes: [] })
+    if (url === '/api/boards/master/ops' && init?.body) {
+      return operations?.(JSON.parse(String(init.body))) ?? respond(board)
+    }
+    if (url === '/api/boards/master') return respond(board)
+    if (url === '/api/boards/study') return respond(study)
+    return respond({ error: 'Unexpected request' }, 404)
+  })
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+test('starts at the masterboard and the agent can add a sketch note', async () => {
+  const request = mockWorkspace({
+    operations: operation => respond({ ...master, revision: 2, items: [...master.items, operation.item] }),
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  expect(await screen.findByRole('heading', { name: 'Masterboard' })).toBeTruthy()
+  const visible = agent.snapshot().filter(entry => !entry.offPage && entry.component !== 'more')
+  expect(visible.every(entry => entry.label)).toBe(true)
+  expect(visible.map(entry => entry.label)).toContain('Add note')
+  const result = await agent.act({ steps: [{ ref: 'Add note', action: 'press' }] })
+  expect(result.ok, result.error?.message).toBe(true)
+  await waitFor(() => expect(request.mock.calls.some(([url, init]) => url === '/api/boards/master/ops'
+    && JSON.parse(String(init?.body)).kind === 'item_add')).toBe(true))
+  expect(await screen.findByRole('button', { name: 'Select Note' })).toBeTruthy()
+})
+
+test('preserves a conflicting draft and requires the editor to apply it against the latest version', async () => {
+  let attempts = 0
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({
+    operations: operation => {
+      seen.push(operation)
+      const current = { ...master, revision: 2, items: [{ ...baseItem, title: 'Remote title',
+        versions: { ...baseItem.versions, title: 2 } }] }
+      if (++attempts === 1) return respond({ error: 'The title changed.', current }, 409)
+      return respond({ ...current, revision: 3, items: [{ ...current.items[0], title: 'My draft' }] })
+    },
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  const title = screen.getByLabelText<HTMLInputElement>('Item title')
+  fireEvent.input(title, { target: { value: 'My draft' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save item' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Remote title')
+  expect(title.value).toBe('My draft')
+  expect(attempts).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Apply my edit to current version' }))
+  expect(await screen.findByRole('button', { name: 'Select My draft' })).toBeTruthy()
+  expect(seen[0].expected).toEqual({ title: 1 })
+  expect(seen[1].expected).toEqual({ title: 2 })
+  expect(seen[0].op_id).not.toBe(seen[1].op_id)
+})
+
+test('opens a pinned review without leaving the masterboard and follows a linked study', async () => {
+  mockWorkspace({ pinned: true })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Open pinned review' }))
+  expect(await screen.findByText('Review workspace r1')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Masterboard' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Open board' }))
+  expect(await screen.findByRole('heading', { name: 'Validation study' })).toBeTruthy()
+})
+
+test('opens design comments directly from a board and item URL', async () => {
+  window.history.replaceState({}, '', '/?board=master&item=process')
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  expect(await screen.findByLabelText('Comment')).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('Item title').value).toBe('Input validation')
+})
+
+test('lets a member start a discussion without edit controls', async () => {
+  const request = mockWorkspace({
+    role: 'member', operations: operation => respond({
+      ...master, revision: 2, threads: [{
+        id: operation.thread_id, item_id: operation.item_id, resolved: false,
+        comments: [{ id: operation.thread_id, body: operation.body, actor, created_at: '2026-11-21T09:00:00Z' }],
+      }],
+    }),
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Input validation' }))
+  expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull()
+  fireEvent.input(screen.getByLabelText('Comment'), { target: { value: 'What is the baseline?' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Start thread' }))
+  expect(await screen.findByText('What is the baseline?')).toBeTruthy()
+  const operation = request.mock.calls.find(([url]) => url === '/api/boards/master/ops')
+  expect(JSON.parse(String(operation?.[1]?.body))).toMatchObject({
+    kind: 'thread_add', item_id: 'process', body: 'What is the baseline?',
+  })
+})

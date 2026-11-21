@@ -1,0 +1,15 @@
+{$BOARD_DOMAIN} {
+  handle /github/webhook {
+    reverse_proxy github:8791
+  }
+  handle {
+    basic_auth {
+      import /run/secrets/team_users
+    }
+    reverse_proxy board:8790 {
+      header_up X-Workbench-User {http.auth.user.id}
+      header_up X-Workbench-Proxy-Key {env.SPEC_BOARD_PROXY_KEY}
+      header_up -Authorization
+    }
+  }
+}

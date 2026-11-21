@@ -70,7 +70,12 @@ processes:
       - web/package-lock.json
       - tui/package.json
       - tui/bun.lock
-    checks: [just test, just build]
+      - Dockerfile
+      - .dockerignore
+      - compose.yaml
+      - containers/**
+      - workbench
+    checks: [just test, just build, tests/container_smoke.sh]
     diagrams: [review-use-cases, review-sequence]
   metrics:
     path: docs/design/metrics.md

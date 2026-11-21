@@ -18,3 +18,14 @@ lifecycles.
 
 Verify the browser's report against the CLI, including a dependency-only
 change. Check that stale source writes and stale proposals are refused.
+
+## Board workspace
+
+Use the Masterboard to navigate studies and link approved design snapshots.
+Store local board edits in SQLite. A shared workspace uses the same operations
+behind an authenticated proxy and keeps its own database. A field version
+detects conflicting edits, and an operation ID makes retries safe.
+
+A board review pins a selection and checklist. Review decisions and blocker
+events belong to that snapshot. Export a review separately from Git source
+revisions so a repository PR can carry the result without access to the board.

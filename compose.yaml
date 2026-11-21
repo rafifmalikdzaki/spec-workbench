@@ -1,0 +1,51 @@
+x-workspace: &workspace
+  user: "${WORKBENCH_UID:-1000}:${WORKBENCH_GID:-1000}"
+  working_dir: /workspace
+  volumes:
+    - type: bind
+      source: "${SPEC_WORKSPACE:-.}"
+      target: /workspace
+      bind:
+        create_host_path: false
+
+services:
+  workbench:
+    <<: *workspace
+    build:
+      context: .
+      target: workbench
+    init: true
+    environment:
+      SPEC_BOARD_ACTOR: "${SPEC_BOARD_ACTOR:-local}"
+    command: ["spec", "serve", "--bind", "0.0.0.0", "--port", "${WORKBENCH_PORT:-8790}"]
+    ports:
+      - "127.0.0.1:${WORKBENCH_PORT:-8790}:${WORKBENCH_PORT:-8790}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:${WORKBENCH_PORT:-8790}/', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 4
+
+  tui:
+    profiles: ["tools"]
+    build:
+      context: .
+      target: tui
+    network_mode: service:workbench
+    environment:
+      SPEC_WORKBENCH_URL: "http://127.0.0.1:${WORKBENCH_PORT:-8790}"
+      TERM: xterm-256color
+
+  trackers:
+    <<: *workspace
+    profiles: ["tools"]
+    build:
+      context: .
+      target: trackers
+    environment:
+      - MLFLOW_TRACKING_URI
+      - MLFLOW_TRACKING_TOKEN
+      - MLFLOW_TRACKING_USERNAME
+      - MLFLOW_TRACKING_PASSWORD
+      - WANDB_API_KEY
+      - WANDB_BASE_URL

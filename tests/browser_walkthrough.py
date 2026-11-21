@@ -26,7 +26,7 @@ with TemporaryDirectory(prefix="spec-browser-") as temp:
         worker.start()
         browser = playwright.chromium.launch(executable_path="/usr/bin/chromium")
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
-        page.goto(f"http://127.0.0.1:{server.server_port}")
+        page.goto(f"http://127.0.0.1:{server.server_port}/?view=design")
         expect(
             page.get_by_role("heading", name="Research protocol", exact=True).first
         ).to_be_visible()

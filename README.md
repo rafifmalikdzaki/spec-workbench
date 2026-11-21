@@ -5,19 +5,32 @@ change touches, and give process owners a concrete review record.
 
 ## Start the workbench
 
-Run from this checkout with Python 3.12, Node.js 22, and Bun installed.
+With Docker and Docker Compose installed, run from the checkout:
+
+```sh
+./workbench up
+```
+
+Open <http://127.0.0.1:8790>. The Masterboard uses the checkout's local
+SQLite workspace. Use `./workbench spec board list` for the CLI,
+`./workbench tui v0.1.0` for the terminal view, and `./workbench down`
+to stop. Set `SPEC_WORKSPACE=/absolute/path/to/study` to use a different
+workspace. Shared hosting, the GitHub App, and tracker commands are described
+in [Container setup](docs/containers.md).
+
+For a native install with uv and Node.js 22:
 
 ```sh
 uv sync --locked
 npm --prefix web ci
 npm --prefix web run build
-(cd tui && bun install --frozen-lockfile)
 uv run spec serve
 ```
 
-Open <http://127.0.0.1:8790>. Select a process or diagram and a comparison
-checkpoint. The terminal client uses the same report. From the `tui` directory
-run `bun run start v0.1.0`, then use `i` for impact and `d` for diff.
+Use [Boards and design reviews](docs/boards.md) for everyday board commands.
+Running the terminal view natively also needs Bun. Install it with
+`(cd tui && bun install --frozen-lockfile)` and start it with
+`(cd tui && bun run start v0.1.0)`.
 
 ## Adopt it in a study
 

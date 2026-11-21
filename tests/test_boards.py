@@ -1,0 +1,259 @@
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from spec_workbench.boards import (
+    BoardConflict,
+    BoardForbidden,
+    BoardInvalid,
+    BoardNotFound,
+    BoardStore,
+)
+
+EDITOR = {"id": "Lin", "role": "editor", "verified": True}
+COLLABORATOR = {"id": "Ari", "role": "editor", "verified": True}
+MEMBER = {"id": "Sam", "role": "member", "verified": True}
+OTHER_MEMBER = {"id": "Mo", "role": "member", "verified": True}
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    path = tmp_path / "store" / "boards.db"
+    return BoardStore(path), BoardStore(path)
+
+
+def test_committed_boards_reopen_and_master_is_singleton(workspace):
+    first, second = workspace
+    with ThreadPoolExecutor(max_workers=2) as clients:
+        one = clients.submit(first.create_board, "Masterboard", "master")
+        two = clients.submit(second.create_board, "Another master", "master")
+        master = one.result()
+        assert two.result() == master
+    study = second.create_board("Researchers")
+    assert first.get_board(study["id"]) == study
+    assert first.list_boards() == [
+        {"id": master["id"], "title": master["title"], "kind": "master", "revision": 0},
+        {"id": study["id"], "title": "Researchers", "kind": "study", "revision": 0},
+    ]
+    assert first.changes(master["id"], 0) == []
+    with pytest.raises(BoardNotFound):
+        second.get_board("missing")
+
+
+def create_item(store, board_id, key="example", **fields):
+    return store.apply(
+        board_id,
+        EDITOR,
+        {
+            "op_id": f"create-{key}",
+            "kind": "item_add",
+            "item": {"id": key, **fields},
+        },
+    )
+
+
+def test_concurrent_different_fields_and_stale_same_field(workspace):
+    first, second = workspace
+    board_id = first.create_board("Research")["id"]
+    board = create_item(first, board_id, title="Initial", x=10)
+    field_versions = board["items"][0]["versions"]
+    title = {
+        "op_id": "title",
+        "kind": "item_edit",
+        "item_id": "example",
+        "patch": {"title": "Defined"},
+        "expected": {"title": field_versions["title"]},
+    }
+    move = {
+        "op_id": "move",
+        "kind": "item_edit",
+        "item_id": "example",
+        "patch": {"x": 200, "y": -10},
+        "expected": {key: field_versions[key] for key in ("x", "y")},
+    }
+    with ThreadPoolExecutor(max_workers=2) as clients:
+        one = clients.submit(first.apply, board_id, EDITOR, title)
+        two = clients.submit(second.apply, board_id, COLLABORATOR, move)
+        assert sorted([one.result()["revision"], two.result()["revision"]]) == [2, 3]
+    latest = first.get_board(board_id)
+    (item,) = latest["items"]
+    assert (item["title"], item["x"], item["y"]) == ("Defined", 200, -10)
+    stale = {**title, "op_id": "stale", "patch": {"title": "Lost update"}}
+    with pytest.raises(BoardConflict, match="another edit") as error:
+        second.apply(board_id, COLLABORATOR, stale)
+    assert error.value.current == latest
+    assert first.get_board(board_id) == latest
+    assert {tuple(entry["fields"]) for entry in second.changes(board_id, 1)} == {
+        ("title",),
+        ("x", "y"),
+    }
+
+
+def test_exact_operation_retries_do_not_repeat_or_rewind(workspace):
+    first, second = workspace
+    board_id = first.create_board("Research")["id"]
+    operation = {"op_id": "new-note", "kind": "item_add", "item": {"id": "note"}}
+    with ThreadPoolExecutor(max_workers=2) as clients:
+        applications = [
+            clients.submit(store.apply, board_id, EDITOR, operation) for store in workspace
+        ]
+        assert [application.result()["revision"] for application in applications] == [1, 1]
+    create_item(first, board_id)
+    assert second.apply(board_id, EDITOR, operation)["revision"] == 2
+    with pytest.raises(BoardConflict, match="already in use"):
+        second.apply(board_id, COLLABORATOR, operation)
+    with pytest.raises(BoardConflict, match="already in use"):
+        second.apply(board_id, EDITOR, {**operation, "item": {"id": "new-item"}})
+    audit = first.changes(board_id, 0)
+    assert [entry["op_id"] for entry in audit] == ["new-note", "create-example"]
+    assert [entry["actor"] for entry in audit] == [EDITOR, EDITOR]
+
+
+def test_invalid_multi_field_patch_is_atomic(workspace):
+    first, second = workspace
+    board_id = first.create_board("Research")["id"]
+    before = create_item(first, board_id, title="Initial")
+    with pytest.raises(BoardInvalid, match="positive"):
+        second.apply(
+            board_id,
+            EDITOR,
+            {
+                "op_id": "atomic",
+                "kind": "item_edit",
+                "item_id": "example",
+                "patch": {"title": "Do not save this change", "width": -1},
+                "expected": {"title": 1, "width": 1},
+            },
+        )
+    assert first.get_board(board_id) == before
+    assert first.changes(board_id, 1) == []
+
+
+def test_members_can_discuss_and_history_survives_item_removal(workspace):
+    first, second = workspace
+    board_id = first.create_board("Research")["id"]
+    with pytest.raises(BoardForbidden):
+        first.apply(
+            board_id,
+            MEMBER,
+            {
+                "op_id": "member-add",
+                "kind": "item_add",
+                "item": {"id": "item"},
+            },
+        )
+    create_item(first, board_id, "source")
+    create_item(first, board_id, "target")
+    first.apply(
+        board_id,
+        EDITOR,
+        {
+            "op_id": "connect",
+            "kind": "link_add",
+            "link": {"id": "related", "from": "source", "to": "target", "label": "informs"},
+        },
+    )
+    first.apply(
+        board_id,
+        MEMBER,
+        {
+            "op_id": "critique",
+            "kind": "thread_add",
+            "thread_id": "discussion",
+            "item_id": "source",
+            "body": "Please describe the control group.",
+        },
+    )
+    second.apply(
+        board_id,
+        OTHER_MEMBER,
+        {
+            "op_id": "reply",
+            "kind": "thread_reply",
+            "thread_id": "discussion",
+            "comment_id": "reply-a",
+            "body": "We will include the prior study.",
+        },
+    )
+    resolve = {
+        "op_id": "resolve",
+        "kind": "thread_resolve",
+        "thread_id": "discussion",
+        "resolved": True,
+    }
+    with pytest.raises(BoardForbidden):
+        first.apply(board_id, OTHER_MEMBER, resolve)
+    finished = second.apply(board_id, MEMBER, resolve)
+    remove = {"op_id": "remove", "kind": "item_remove", "item_id": "source", "expected_revision": 2}
+    with pytest.raises(BoardConflict, match="board changed"):
+        first.apply(board_id, EDITOR, remove)
+    final = first.apply(board_id, EDITOR, {**remove, "expected_revision": finished["revision"]})
+    assert final["links"] == []
+    assert [item["id"] for item in final["items"]] == ["target"]
+    (thread,) = final["threads"]
+    assert thread["item_id"] == "source"
+    assert thread["resolved"] is True
+    assert [comment["actor"] for comment in thread["comments"]] == [MEMBER, OTHER_MEMBER]
+    with pytest.raises(BoardConflict, match="already been used"):
+        first.apply(
+            board_id,
+            EDITOR,
+            {
+                "op_id": "recreate",
+                "kind": "item_add",
+                "item": {"id": "source"},
+            },
+        )
+
+
+def test_import_master_as_study_restores_content_without_authority(workspace):
+    first, second = workspace
+    source = first.create_board("Masterboard", "master")
+    board_id = source["id"]
+    create_item(first, board_id, "self", kind="link", ref=f"board:{board_id}")
+    create_item(first, board_id, "next", ref="board:external")
+    first.apply(
+        board_id,
+        EDITOR,
+        {
+            "op_id": "connect",
+            "kind": "link_add",
+            "link": {"id": "ref", "from": "self", "to": "next"},
+        },
+    )
+    snapshot = first.apply(
+        board_id,
+        MEMBER,
+        {
+            "op_id": "comment",
+            "kind": "thread_add",
+            "thread_id": "context",
+            "item_id": "self",
+            "body": "Supporting evidence here.",
+        },
+    )
+    imported = second.import_board({**snapshot, "approvals": [{"verified": True}]})
+    assert imported["id"] != source["id"]
+    assert imported["kind"] == "study"
+    assert imported["revision"] == 0
+    assert "approvals" not in imported
+    assert imported["links"] == snapshot["links"]
+    assert imported["items"][0]["ref"] == f"board:{imported['id']}"
+    assert imported["items"][1]["ref"] == "board:external"
+    assert set(imported["items"][0]["versions"].values()) == {0}
+
+    (thread,) = imported["threads"]
+    assert thread["item_id"] == "self"
+    assert thread["comments"][0]["actor"] == {**MEMBER, "verified": False}
+    assert second.changes(imported["id"], 0) == []
+    with pytest.raises(BoardForbidden):
+        second.apply(
+            imported["id"],
+            MEMBER,
+            {
+                "op_id": "protected-origin",
+                "kind": "thread_resolve",
+                "thread_id": "context",
+                "resolved": True,
+            },
+        )
