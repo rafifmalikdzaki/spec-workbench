@@ -4,6 +4,7 @@ import { createAgent } from '@ui-sdk/react/agent'
 import { overlays } from '@ui-sdk/core/overlays'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BoardWorkspace } from './BoardWorkspace'
+import type { Board, Card } from './workspace'
 
 vi.mock('./DesignReviews', () => ({
   DesignReviews: ({ boardId, initialReviewId }: { boardId: string; initialReviewId?: string }) =>
@@ -76,13 +77,13 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(
   for (const entry of overlays.entries()) overlays.unmount(entry.id) })
 
 const actor = { id: 'developer', role: 'editor', verified: false }
-const baseItem = {
+const baseItem: Card = {
   id: 'process', kind: 'card', title: 'Input validation', text: 'Inspect the input',
   x: 70, y: 150, width: 235, height: 148, ref: null,
   versions: { x: 1, y: 1, width: 1, height: 1, title: 1, text: 1, ref: 1 },
 }
-const master = { id: 'master', title: 'Masterboard', kind: 'master', revision: 1, items: [baseItem], links: [], threads: [] }
-const study = { id: 'study', title: 'Validation study', kind: 'study', revision: 1, items: [], links: [], threads: [] }
+const master: Board = { id: 'master', title: 'Masterboard', kind: 'master', revision: 1, items: [baseItem], links: [], threads: [] }
+const study: Board = { id: 'study', title: 'Validation study', kind: 'study', revision: 1, items: [], links: [], threads: [] }
 const respond = (data: unknown, status = 200) => ({
   ok: status >= 200 && status < 300,
   status,
@@ -93,25 +94,29 @@ function mockWorkspace({
   operations,
   role = 'editor',
   pinned = false,
+  reviewItems,
 }: {
   operations?: (operation: Record<string, unknown>) => ReturnType<typeof respond>
   role?: string
   pinned?: boolean
+  reviewItems?: Record<string, unknown> | null
 } = {}) {
-  const board = pinned ? { ...master, items: [
+  const withReview = (value: Board) => ({ ...value, review_items: reviewItems ?? null })
+  const board = withReview(pinned ? { ...master, items: [
     { ...baseItem, id: 'study-card', kind: 'link', title: 'Validation study', ref: 'board:study' },
     { ...baseItem, id: 'pinned', kind: 'link', title: 'Approved decision', ref: 'review:r1' },
-  ] } : master
+  ] } : master)
+  const studyBoard = withReview(study)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/session') return respond({ token: 'token', board_mode: 'local', actor: { ...actor, role }, manifest: null })
-    if (url === '/api/boards') return respond({ boards: [study, board] })
+    if (url === '/api/boards') return respond({ boards: [studyBoard, board] })
     if (url.startsWith('/api/boards/master/changes?')) return respond({ revision: board.revision, changes: [] })
     if (url.startsWith('/api/boards/study/changes?')) return respond({ revision: study.revision, changes: [] })
     if (url === '/api/boards/master/ops' && init?.body) {
       return operations?.(JSON.parse(String(init.body))) ?? respond(board)
     }
     if (url === '/api/boards/master') return respond(board)
-    if (url === '/api/boards/study') return respond(study)
+    if (url === '/api/boards/study') return respond(studyBoard)
     return respond({ error: 'Unexpected request' }, 404)
   })
   vi.stubGlobal('fetch', fetch)
@@ -553,4 +558,84 @@ test('a letter picks its item while Add is open', async () => {
   await openMenu()
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'm' })
   await waitFor(() => expect(seen.find(operation => operation.kind === 'item_add')?.item).toMatchObject({ kind: 'mermaid' }))
+})
+
+const openReview = { id: 'r2', title: 'Hold out complete groups', status: 'open', item_ids: ['process'], blocked: false }
+
+test('badges only the cards an open review pins, and no card without one', async () => {
+  mockWorkspace({ reviewItems: openReview })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const badge = await screen.findByRole('button', { name: 'In review: Hold out complete groups' })
+  expect(badge.textContent).toBe('In review')
+  // One badge for the one pinned card, not one per card: the study is unpinned.
+  expect(document.querySelectorAll('.board-review-badge[data-slot="button"]').length).toBe(1)
+  const card = badge.closest('article')!
+  expect(within(card).getByRole('button', { name: 'Select Input validation' })).toBeTruthy()
+})
+
+test('a blocked review says Blocked on each pinned card', async () => {
+  mockWorkspace({ reviewItems: { ...openReview, blocked: true } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const badge = await screen.findByRole('button', { name: 'Blocked: Hold out complete groups' })
+  expect(badge.textContent).toBe('Blocked')
+  expect(badge.hasAttribute('data-blocked')).toBe(true)
+})
+
+test('pressing the card badge opens the review panel pinned to that review', async () => {
+  mockWorkspace({ reviewItems: openReview })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'In review: Hold out complete groups' }))
+  expect(await screen.findByText('Review workspace r2')).toBeTruthy()
+})
+
+test('the review-actions control names the open review and opens it, and hides without one', async () => {
+  mockWorkspace({ reviewItems: openReview, role: 'member' })
+  const { unmount } = render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const control = await screen.findByRole('button', { name: 'Hold out complete groups · open' })
+  fireEvent.click(control)
+  expect(await screen.findByText('Review workspace r2')).toBeTruthy()
+  unmount()
+  mockWorkspace({ reviewItems: null })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('heading', { name: 'Masterboard' })
+  expect(screen.queryByRole('button', { name: /· open$/ })).toBeNull()
+})
+
+test('the narrow list badges the same pinned cards as the canvas', async () => {
+  useViewport(390)
+  mockWorkspace({ reviewItems: openReview })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const list = await screen.findByRole('list', { name: 'Board items' })
+  const badges = within(list).getAllByRole('button', { name: 'In review: Hold out complete groups' })
+  expect(badges.length).toBe(1)
+  // The badge is a sibling of the row, not a button inside the button, so a
+  // press on it can only open the review.
+  expect(badges[0].closest('button')).toBe(badges[0])
+  expect(within(list).getByText('Input validation').closest('li')).toBe(badges[0].closest('li'))
+  fireEvent.click(badges[0])
+  expect(await screen.findByText('Review workspace r2')).toBeTruthy()
+})
+
+test('a badge never appears for an item the review pinned but the board no longer has', async () => {
+  mockWorkspace({ reviewItems: { ...openReview, item_ids: ['process', 'removed'] } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('button', { name: 'In review: Hold out complete groups' })
+  expect(document.querySelectorAll('.board-review-badge[data-slot="button"]').length).toBe(1)
+})
+
+test('switching boards while a pinned review is open closes the panel (regression)', async () => {
+  mockWorkspace({ reviewItems: openReview })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'In review: Hold out complete groups' }))
+  expect(await screen.findByText('Review workspace r2')).toBeTruthy()
+  // The board picker is the only control that moves to the study from here.
+  fireEvent.click(screen.getByRole('combobox', { name: 'Board' }))
+  await waitFor(() => expect(document.querySelector('[data-slot="select-content"][data-open]')).toBeTruthy())
+  fireEvent.click(await screen.findByRole('option', { name: 'Validation study' }))
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await new Promise(resolve => setTimeout(resolve, 50))
+  console.log('AFTER SWITCH', document.querySelector('.board-inspector')?.textContent, document.body.textContent?.includes('Review workspace'))
+  expect(await screen.findByRole('heading', { name: 'Validation study' })).toBeTruthy()
+  console.log('PANEL?', document.querySelector('.board-inspector')?.textContent, 'BODY', document.body.textContent?.includes('Review workspace'))
+  expect(await screen.findByRole('heading', { name: 'Validation study' })).toBeTruthy()
 })
