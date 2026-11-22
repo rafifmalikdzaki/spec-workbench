@@ -425,6 +425,17 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   const approvedReviews = board?.kind === 'master' ? boards.flatMap(item => item.approved_review
     ? [{ value: 'review:' + item.approved_review.id, label: 'Approved · ' + item.title + ' · ' + item.approved_review.title }]
     : []) : []
+  // The review the board is under, if any. The board payload owns it; the
+  // board list is the fallback for a board switch that has not landed yet.
+  const openReview = ('review_items' in (board ?? {}) ? board?.review_items : undefined) ??
+    boards.find(item => item.id === boardId)?.review_items
+  const reviewing = new Set(openReview?.item_ids ?? [])
+  const reviewLabel = openReview ? (openReview.blocked ? 'Blocked' : 'In review') : ''
+  function openReviewPanel() {
+    if (!openReview) return
+    setPinnedReview(openReview.id)
+    setInspector('reviews')
+  }
   const references = [{ value: '', label: 'No link' }, ...availableBoards, ...approvedReviews, ...availableArtifacts]
   if (selectedItem?.ref && !references.some(option => option.value === selectedItem.ref)) {
     references.push({ value: selectedItem.ref, label: selectedItem.ref })
@@ -752,6 +763,10 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
       </div>
       <div className="board-review-actions">
         {board && <>
+          {openReview && <Button className="board-review-current" aria-pressed={inspector === 'reviews' && pinnedReview === openReview.id}
+            onClick={() => inspector === 'reviews' && pinnedReview === openReview.id ? setInspector(null) : openReviewPanel()}>
+            {openReview.title} · {openReview.status.replaceAll('_', ' ')}
+          </Button>}
           <Button aria-pressed={inspector === 'activity'} onClick={() => setInspector(inspector === 'activity' ? null : 'activity')}>Activity</Button>
           <Button aria-pressed={inspector === 'reviews'} onClick={() => {
             setPinnedReview(undefined)
@@ -824,6 +839,8 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
                   : item.text && <CardBody text={item.text} />}
                 {linked?.review_status && <span className="board-review-badge">{linked.review_status.status.replaceAll('_', ' ')}</span>}
                 {item.ref?.startsWith('review:') && <span className="board-review-badge">Pinned review</span>}
+                {reviewing.has(item.id) && <Button className="board-review-badge" data-blocked={openReview?.blocked || undefined}
+                  aria-label={`${reviewLabel}: ${openReview?.title}`} onClick={openReviewPanel}>{reviewLabel}</Button>}
                 {item.ref && <Button className="board-card-link" disabled={item.ref.startsWith('artifact:') && !session?.manifest}
                   onClick={() => openRef(item.ref!)}>{item.ref.startsWith('board:') ? 'Open board' :
                     item.ref.startsWith('review:') ? 'Open pinned review' : 'Open design artifact'}</Button>}
@@ -851,6 +868,12 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
                 ? <span className="board-list-diagram"><Diagram source={item.text} /></span>
                 : item.text && <span>{item.text}</span>}
             </button>
+            {/* The badge is a sibling of the row, not a nested control: a press
+                has to open the review, never the item the row opens. */}
+            {reviewing.has(item.id) && <div className="board-list-review">
+              <Button className="board-review-badge" data-blocked={openReview?.blocked || undefined}
+                aria-label={`${reviewLabel}: ${openReview?.title}`} onClick={openReviewPanel}>{reviewLabel}</Button>
+            </div>}
           </li>)}
         </ul>}
         {board && <div className="board-tools" ref={toolbar} aria-label="Canvas tools">

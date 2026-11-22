@@ -510,6 +510,25 @@
   margin: 4px 8px;
   padding: 3px 6px;
 }
+/* The review badge is the one card control that both says a state and opens
+   the review: it keeps the badge look and takes only the edge and the lift a
+   pressable control needs, so it sits in the same place as its span sibling. */
+.board-app [data-slot="button"].board-review-badge {
+  gap: 0;
+  min-height: 0;
+  height: auto;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+.board-app [data-slot="button"].board-review-badge:hover { border-color: #6f8a76; }
+.board-app [data-slot="button"].board-review-badge:active { transform: translateY(1px); }
+.board-app [data-slot="button"].board-review-badge[data-blocked] { background: var(--workbench-paper-edge); }
+.board-list-review { display: block; margin: 0 0 8px; }
+.board-app:has(.board-list) .board-list .board-list-review [data-slot="button"] {
+  min-height: 24px;
+  margin: 0 0 0 12px;
+}
 .design-reviews, .design-reviews .review-form, .design-review-dialog .review-form {
   display: grid;
   gap: 10px;

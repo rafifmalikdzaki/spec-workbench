@@ -82,6 +82,18 @@ class Workspace:
         )
         return {**board, "review_status": current, "approved_review": approved}
 
+    def with_review_items(self, board):
+        return {**board, "review_items": self.open_review_items(board["id"])}
+
+    def open_review_items(self, board_id):
+        from .board_reviews import review_items
+
+        open_reviews = [
+            state for state in self.reviews.list_states(board_id) if state["status"] == "open"
+        ]
+        latest = max(open_reviews, key=lambda item: item["created_at"], default=None)
+        return review_items(latest) if latest else None
+
     def pinned_references(self, snapshot, payload):
         selected = payload.get("item_ids") or [item["id"] for item in snapshot["items"]]
         references = {}
@@ -183,7 +195,7 @@ class Workspace:
         action = parts[1:]
         if method == "GET":
             if not action:
-                return self.boards.get_board(board_id)
+                return self.with_review_items(self.boards.get_board(board_id))
             if action == ["changes"]:
                 since = max(0, int(query.get("since", 0)))
                 changes = self.boards.changes(board_id, since)
@@ -214,7 +226,7 @@ class Workspace:
                 self.boards.get_board(board_id)
                 return {"reviews": self.reviews.list_reviews(board_id)}
         elif action == ["ops"]:
-            return self.boards.apply(board_id, actor, payload)
+            return self.with_review_items(self.boards.apply(board_id, actor, payload))
         elif action == ["reviews"]:
             require_editor(actor)
             snapshot = self.boards.get_board(board_id)
