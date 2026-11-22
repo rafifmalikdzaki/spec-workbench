@@ -1,6 +1,7 @@
 """Read-only tracker adapters and metadata-only agent traces."""
 
 import json
+import math
 import os
 import re
 import time
@@ -148,6 +149,29 @@ def clean_trace(value):
         if type(span["duration_ms"]) is not int or span["duration_ms"] < 0:
             raise DesignError("Invalid span duration")
         span["links"] = [label(item) for item in entry.get("links", [])]
+        raw_metrics = entry.get("metrics")
+        if raw_metrics is not None:
+            if not isinstance(raw_metrics, dict):
+                raise DesignError("Span metrics must be an object")
+            clean_metrics = {}
+            for m_key, m_val in sorted(raw_metrics.items()):
+                label(m_key)
+                if not _is_number(m_val) or not math.isfinite(m_val):
+                    raise DesignError(f"Span metric {m_key!r} must be a finite number")
+                clean_metrics[m_key] = m_val
+            if clean_metrics:
+                span["metrics"] = clean_metrics
+        raw_attrs = entry.get("attributes")
+        if raw_attrs is not None:
+            if not isinstance(raw_attrs, dict):
+                raise DesignError("Span attributes must be an object")
+            clean_attrs = {}
+            for a_key, a_val in sorted(raw_attrs.items()):
+                label(a_key)
+                label(a_val)
+                clean_attrs[a_key] = a_val
+            if clean_attrs:
+                span["attributes"] = clean_attrs
         spans.append(span)
         names.add(uid)
     return {"schema": 1, "id": label(value["id"]), "impact": label(value["impact"]), "spans": spans}
@@ -164,7 +188,181 @@ def save_trace(root, value):
 
 def traces(root):
     directory = Path(root) / ".spec-workbench" / "traces"
+    if not directory.is_dir():
+        return []
     return [clean_trace(json.loads(file.read_bytes())) for file in sorted(directory.glob("*.json"))]
+
+
+def load_trace(root, selector):
+    items = traces(root)
+    exact = [
+        item for item in items if item["id"] == selector or sha(item["id"].encode()) == selector
+    ]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        raise DesignError(f"Ambiguous trace selector: {selector}")
+    if len(selector) >= 4:
+        prefixed = [
+            item
+            for item in items
+            if item["id"].startswith(selector) or sha(item["id"].encode()).startswith(selector)
+        ]
+        if len(prefixed) == 1:
+            return prefixed[0]
+        if len(prefixed) > 1:
+            raise DesignError(f"Ambiguous trace selector: {selector}")
+    raise DesignError(f"Trace not found: {selector}")
+
+
+def summarize_trace(trace):
+    clean = clean_trace(trace)
+    spans = clean["spans"]
+    if not spans:
+        return {
+            "id": clean["id"],
+            "impact": clean["impact"],
+            "span_count": 0,
+            "total_duration_ms": 0,
+            "self_time_by_kind": {},
+            "status_counts": {"ok": 0, "error": 0, "unavailable": 0},
+            "error_spans": [],
+            "validation_total": 0,
+            "validation_passed": 0,
+            "metrics": {},
+        }
+    starts = [int(datetime.fromisoformat(s["started_at"]).timestamp() * 1000) for s in spans]
+    origin = min(starts)
+    total_ms = max(
+        (start - origin) + int(span["duration_ms"])
+        for start, span in zip(starts, spans, strict=True)
+    )
+    children_sum = {}
+    for span in spans:
+        parent = span.get("parent")
+        if parent is not None:
+            children_sum[parent] = children_sum.get(parent, 0) + int(span["duration_ms"])
+    self_by_kind = {}
+    status_counts = {"ok": 0, "error": 0, "unavailable": 0}
+    error_spans = []
+    val_total = 0
+    val_passed = 0
+    agg_metrics = {}
+    for span in spans:
+        self_ms = max(0, int(span["duration_ms"]) - children_sum.get(span["id"], 0))
+        kind = span["kind"]
+        self_by_kind[kind] = self_by_kind.get(kind, 0) + self_ms
+        st = span["status"]
+        status_counts[st] = status_counts.get(st, 0) + 1
+        if st == "error":
+            error_spans.append(span["name"])
+        if kind == "validation":
+            val_total += 1
+            if st == "ok":
+                val_passed += 1
+        for m_key, m_val in (span.get("metrics") or {}).items():
+            agg_metrics[m_key] = agg_metrics.get(m_key, 0) + m_val
+    return {
+        "id": clean["id"],
+        "impact": clean["impact"],
+        "span_count": len(spans),
+        "total_duration_ms": total_ms,
+        "self_time_by_kind": self_by_kind,
+        "status_counts": status_counts,
+        "error_spans": error_spans,
+        "validation_total": val_total,
+        "validation_passed": val_passed,
+        "metrics": agg_metrics,
+    }
+
+
+def diff_traces(left, right):
+    left_sum = summarize_trace(left)
+    right_sum = summarize_trace(right)
+
+    def keyed_spans(trace):
+        counts = {}
+        mapping = {}
+        order = []
+        for span in trace["spans"]:
+            base_key = (span["kind"], span["name"])
+            idx = counts.get(base_key, 0)
+            counts[base_key] = idx + 1
+            full_key = (span["kind"], span["name"], idx)
+            mapping[full_key] = span
+            order.append(full_key)
+        return mapping, order
+
+    left_map, left_order = keyed_spans(left)
+    right_map, right_order = keyed_spans(right)
+    all_keys = list(left_order) + [k for k in right_order if k not in left_map]
+    span_diffs = []
+    for key in all_keys:
+        kind, name, _ = key
+        l_span = left_map.get(key)
+        r_span = right_map.get(key)
+        if l_span and r_span:
+            b_ms = int(l_span["duration_ms"])
+            a_ms = int(r_span["duration_ms"])
+            span_diffs.append(
+                {
+                    "kind": kind,
+                    "name": name,
+                    "change": "matched",
+                    "before_ms": b_ms,
+                    "after_ms": a_ms,
+                    "delta_ms": a_ms - b_ms,
+                    "before_status": l_span["status"],
+                    "after_status": r_span["status"],
+                    "status_changed": l_span["status"] != r_span["status"],
+                }
+            )
+        elif r_span:
+            a_ms = int(r_span["duration_ms"])
+            span_diffs.append(
+                {
+                    "kind": kind,
+                    "name": name,
+                    "change": "added",
+                    "before_ms": None,
+                    "after_ms": a_ms,
+                    "delta_ms": a_ms,
+                    "before_status": None,
+                    "after_status": r_span["status"],
+                    "status_changed": True,
+                }
+            )
+        elif l_span:
+            b_ms = int(l_span["duration_ms"])
+            span_diffs.append(
+                {
+                    "kind": kind,
+                    "name": name,
+                    "change": "removed",
+                    "before_ms": b_ms,
+                    "after_ms": None,
+                    "delta_ms": -b_ms,
+                    "before_status": l_span["status"],
+                    "after_status": None,
+                    "status_changed": True,
+                }
+            )
+
+    metric_diffs = {}
+    for m_key in sorted(left_sum["metrics"].keys() | right_sum["metrics"].keys()):
+        b_val = left_sum["metrics"].get(m_key)
+        a_val = right_sum["metrics"].get(m_key)
+        delta = (a_val - b_val) if (_is_number(b_val) and _is_number(a_val)) else None
+        metric_diffs[m_key] = {"before": b_val, "after": a_val, "delta": delta}
+
+    return {
+        "left": left_sum,
+        "right": right_sum,
+        "impact_changed": left_sum["impact"] != right_sum["impact"],
+        "duration_delta_ms": right_sum["total_duration_ms"] - left_sum["total_duration_ms"],
+        "metrics": metric_diffs,
+        "spans": span_diffs,
+    }
 
 
 @dataclass
@@ -179,7 +377,7 @@ class Trace:
         self.spans = []
 
     @contextmanager
-    def span(self, kind, name, *, parent=None, links=()):
+    def span(self, kind, name, *, parent=None, links=(), metrics=None, attributes=None):
         started = time.monotonic_ns()
         entry = {
             "id": uuid4().hex,
@@ -191,6 +389,10 @@ class Trace:
             "duration_ms": 0,
             "links": list(links),
         }
+        if metrics:
+            entry["metrics"] = dict(metrics)
+        if attributes:
+            entry["attributes"] = dict(attributes)
         self.spans.append(entry)
         try:
             yield entry["id"]
@@ -384,4 +586,71 @@ def diff_runs(left, right):
         "metrics": metric_diff,
         "parameters": param_diff,
         "provenance": prov_diff,
+    }
+
+
+def experiment_table(
+    root,
+    *,
+    provider=None,
+    classification=None,
+    metrics=None,
+    params=None,
+    sort_by=None,
+    baseline=None,
+):
+    rows = list_runs(root, provider=provider, classification=classification)
+    if not rows:
+        return {
+            "baseline_id": None,
+            "metric_columns": list(metrics or []),
+            "param_columns": list(params or []),
+            "runs": [],
+        }
+    base_run = load_run(root, baseline) if baseline else rows[-1]
+    all_metrics = sorted({key for row in rows for key in row["metrics"]})
+    all_params = sorted({key for row in rows for key in row["parameters"]})
+    metric_cols = [key for key in metrics if key in all_metrics] if metrics else all_metrics
+    param_cols = [key for key in params if key in all_params] if params else all_params
+
+    if sort_by:
+        rows = sorted(
+            rows,
+            key=lambda item: (
+                item["metrics"].get(sort_by) is not None,
+                item["metrics"].get(sort_by)
+                if _is_number(item["metrics"].get(sort_by))
+                else float("-inf"),
+            ),
+            reverse=True,
+        )
+
+    enriched = []
+    for row in rows:
+        deltas = {}
+        for m_key in metric_cols:
+            val = row["metrics"].get(m_key)
+            base_val = base_run["metrics"].get(m_key)
+            if _is_number(val) and _is_number(base_val) and row["digest"] != base_run["digest"]:
+                deltas[m_key] = val - base_val
+        enriched.append(
+            {
+                "id": row["id"],
+                "digest": row["digest"],
+                "provider": row["provider"],
+                "classification": row["classification"],
+                "status": row["status"],
+                "commit": row["commit"],
+                "fetched_at": row["fetched_at"],
+                "is_baseline": row["digest"] == base_run["digest"],
+                "metrics": {key: row["metrics"].get(key) for key in metric_cols},
+                "metric_deltas": deltas,
+                "parameters": {key: row["parameters"].get(key) for key in param_cols},
+            }
+        )
+    return {
+        "baseline_id": base_run["id"],
+        "metric_columns": metric_cols,
+        "param_columns": param_cols,
+        "runs": enriched,
     }

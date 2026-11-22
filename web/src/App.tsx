@@ -15,7 +15,7 @@ import { HistoryPanel } from './HistoryPanel'
 import type { DiffStats } from './DiffView'
 import { Library, clearPreviews, diagramHashes, type Manifest } from './library'
 import { TraceWaterfall } from './TraceWaterfall'
-import type { Span } from './trace'
+import { diffTraceSpans, type Span } from './trace'
 
 type RecordSource = {
   path: string
@@ -67,6 +67,50 @@ function EvidenceTable({ title, value }: { title: string; value: object }) {
       </tr>)}</tbody>
     </table>
   </details>
+}
+
+function ExperimentComparisonMatrix({ runs }: { runs: Evidence[] }) {
+  if (runs.length < 2) return null
+  const baseline = runs[runs.length - 1]
+  const metricKeys = [...new Set(runs.flatMap(run => Object.keys((run.metrics ?? {}) as Record<string, unknown>)))].sort()
+  const paramKeys = [...new Set(runs.flatMap(run => Object.keys((run.parameters ?? {}) as Record<string, unknown>)))].sort()
+  return <section className="card" aria-label="Experiment comparison">
+    <h3>Experiment comparison ({runs.length} runs)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Run</th>
+          <th scope="col">Class</th>
+          <th scope="col">Provider</th>
+          {metricKeys.map(key => <th key={'m:' + key} scope="col">{key}</th>)}
+          {paramKeys.map(key => <th key={'p:' + key} scope="col">{key}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {runs.map(run => {
+          const metrics = (run.metrics ?? {}) as Record<string, unknown>
+          const baseMetrics = (baseline.metrics ?? {}) as Record<string, unknown>
+          const params = (run.parameters ?? {}) as Record<string, unknown>
+          const isBase = run === baseline
+          return <tr key={run.provider + run.id + run.fetched_at}>
+            <th scope="row">{run.id}{isBase ? ' (baseline)' : ''}</th>
+            <td>{run.classification}</td>
+            <td>{run.provider}</td>
+            {metricKeys.map(key => {
+              const val = metrics[key]
+              const baseVal = baseMetrics[key]
+              const delta = !isBase && typeof val === 'number' && typeof baseVal === 'number' ? val - baseVal : null
+              return <td key={'m:' + key}>
+                {val === undefined ? '—' : String(val)}
+                {delta !== null && delta !== 0 ? ` (${delta > 0 ? '+' : ''}${Number(delta.toFixed(4))})` : ''}
+              </td>
+            })}
+            {paramKeys.map(key => <td key={'p:' + key}>{params[key] === undefined ? '—' : String(params[key])}</td>)}
+          </tr>
+        })}
+      </tbody>
+    </table>
+  </section>
 }
 
 async function get<T>(path: string, options?: RequestInit): Promise<T> {
@@ -471,6 +515,7 @@ export function App({ initialId, onOpenBoard }: {
         <TabsPanel value="evidence">
           <h2>Run evidence</h2>
           {!evidence.length && <p>No run evidence imported.</p>}
+          <ExperimentComparisonMatrix runs={evidence} />
           {evidence.map(run => <section key={run.provider + run.id + run.fetched_at} className="card">
             <h3>{run.source ? <a href={run.source}>{run.id}</a> : run.id}</h3>
             <p>{run.provider} · {run.classification} · {run.status}</p>
@@ -486,12 +531,37 @@ export function App({ initialId, onOpenBoard }: {
         <TabsPanel value="traces">
           <h2>Agent traces</h2>
           {!traces.length && <p>No traces recorded.</p>}
-          {traces.map(item => <Button key={item.id} onClick={() => setTrace(item)}>
-            Open trace {item.id.slice(0, 8)}
-          </Button>)}
+          <div className="actions">
+            {traces.map(item => <Button key={item.id} onClick={() => setTrace(item)}>
+              Open trace {item.id.slice(0, 8)}
+            </Button>)}
+          </div>
           {trace && <section><h3>Trace {trace.id.slice(0, 8)}</h3>
             <p>Impact <code>{trace.impact}</code>{report?.digest !== trace.impact && ' · historical input'}</p>
             <TraceWaterfall spans={trace.spans} />
+            {traces.length > 1 && (() => {
+              const other = traces.find(candidate => candidate.id !== trace.id)
+              if (!other) return null
+              const diff = diffTraceSpans(other.spans, trace.spans)
+              return <section className="card" aria-label="Trace comparison">
+                <h4>Comparison vs. {other.id.slice(0, 8)} ({diff.durationDeltaMs >= 0 ? `+${diff.durationDeltaMs}` : diff.durationDeltaMs} ms)</h4>
+                <table>
+                  <thead>
+                    <tr><th scope="col">Span</th><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Delta</th></tr>
+                  </thead>
+                  <tbody>
+                    {diff.rows.map((row, idx) => <tr key={row.name + ':' + idx}>
+                      <th scope="row">{row.name}</th>
+                      <td>{row.kind}</td>
+                      <td>{row.change}</td>
+                      <td>{row.beforeMs === null ? '—' : `${row.beforeMs} ms`}</td>
+                      <td>{row.afterMs === null ? '—' : `${row.afterMs} ms`}</td>
+                      <td>{row.deltaMs >= 0 ? `+${row.deltaMs} ms` : `${row.deltaMs} ms`}</td>
+                    </tr>)}
+                  </tbody>
+                </table>
+              </section>
+            })()}
           </section>}
         </TabsPanel>
       </Tabs>

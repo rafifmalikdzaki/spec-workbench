@@ -89,18 +89,106 @@ def layout(processes, state_fn=None):
         state = state_fn(identifier) if state_fn else {}
         affected = bool(state.get("affected"))
         review_needed = affected and bool(state.get("review"))
-        rows.setdefault(depth_map[identifier], []).append(
-            {
-                "id": identifier,
-                "label": title(identifier),
-                "affected": affected,
-                "review": review_needed,
-            }
-        )
+        node = {
+            "id": identifier,
+            "label": title(identifier),
+            "affected": affected,
+            "review": review_needed,
+        }
+        if "repro_status" in state:
+            node["repro_status"] = state["repro_status"]
+        if "duration_ms" in state:
+            node["duration_ms"] = state["duration_ms"]
+        if "critical" in state:
+            node["critical"] = bool(state["critical"])
+        rows.setdefault(depth_map[identifier], []).append(node)
     return {
         "rows": [{"row": row, "nodes": rows[row]} for row in sorted(rows)],
         "edges": edges(processes),
     }
+
+
+def subgraph(processes, targets=None, *, upstream=False, downstream=False, only_affected=None):
+    selected = set(processes.keys())
+    if targets:
+        unknown = [name for name in targets if name not in processes]
+        if unknown:
+            raise design.DesignError(f"Unknown process: {', '.join(unknown)}")
+        do_up = upstream or not downstream
+        do_down = downstream or not upstream
+        selected = set(targets)
+        if do_up:
+            queue = deque(targets)
+            while queue:
+                current = queue.popleft()
+                for dep in processes.get(current, {}).get("depends_on") or ():
+                    if dep in processes and dep not in selected:
+                        selected.add(dep)
+                        queue.append(dep)
+        if do_down:
+            reverse = {}
+            for proc, record in processes.items():
+                for dep in record.get("depends_on") or ():
+                    reverse.setdefault(dep, []).append(proc)
+            queue = deque(targets)
+            while queue:
+                current = queue.popleft()
+                for child in reverse.get(current, ()):
+                    if child in processes and child not in selected:
+                        selected.add(child)
+                        queue.append(child)
+    if only_affected is not None:
+        affected_set = set(only_affected)
+        selected &= affected_set
+    filtered = {}
+    for name, record in processes.items():
+        if name not in selected:
+            continue
+        deps = [dep for dep in (record.get("depends_on") or ()) if dep in selected]
+        filtered[name] = {**record, "depends_on": deps}
+    return filtered
+
+
+def critical_path(processes, durations=None):
+    if not processes:
+        return {"path": [], "hops": 0, "total_duration_ms": 0}
+    dur_map = durations or {}
+    use_time = any(dur_map.get(name, 0) > 0 for name in processes)
+    memo = {}
+    on_stack = set()
+
+    def best(name):
+        if name in memo:
+            return memo[name]
+        on_stack.add(name)
+        weight = dur_map.get(name, 0) if use_time else 1
+        best_chain = []
+        best_score = (-1, -1)
+        for dep in processes.get(name, {}).get("depends_on") or ():
+            if dep not in processes or dep in on_stack:
+                continue
+            dep_score, dep_chain = best(dep)
+            if dep_score > best_score:
+                best_score = dep_score
+                best_chain = dep_chain
+        on_stack.remove(name)
+        chain = [*best_chain, name]
+        score = (
+            (best_score[0] if best_score[0] >= 0 else 0) + weight,
+            len(chain),
+        )
+        memo[name] = (score, chain)
+        return memo[name]
+
+    winner = []
+    winner_score = (-1, -1)
+    for name in processes:
+        score, chain = best(name)
+        if score > winner_score:
+            winner_score = score
+            winner = chain
+    total_ms = sum(int(dur_map.get(name, 0)) for name in winner)
+    return {"path": winner, "hops": len(winner), "total_duration_ms": total_ms}
 
 
 def topological_order(processes, targets=None, *, downstream=False, single_item=False):
@@ -150,7 +238,7 @@ def topological_order(processes, targets=None, *, downstream=False, single_item=
     return sorted(selected, key=lambda name: (depth_map[name], order_index[name]))
 
 
-def stage_fingerprints(tree):
+def stage_components(tree):
     obj = design.manifest(tree)
     processes = obj["processes"]
     snap = design.snapshot(tree, strict=False)
@@ -177,6 +265,7 @@ def stage_fingerprints(tree):
 
     locals_by_stage = {name: local_payload(name) for name in processes}
     fingerprints = {}
+    upstreams_by_stage = {}
     on_stack = set()
 
     def fingerprint_of(name):
@@ -191,13 +280,31 @@ def stage_fingerprints(tree):
             else:
                 upstream[dep] = fingerprint_of(dep)
         on_stack.remove(name)
+        upstreams_by_stage[name] = upstream
         value = design.digest({"local": locals_by_stage[name], "upstream": upstream})
         fingerprints[name] = value
         return value
 
     for name in processes:
         fingerprint_of(name)
-    return fingerprints
+
+    details = {}
+    for name, loc in locals_by_stage.items():
+        details[name] = {
+            "fingerprint": fingerprints[name],
+            "doc": loc["doc"],
+            "diagrams": design.digest(loc["diagrams"]),
+            "files": loc["files"],
+            "upstream": {
+                dep: val if isinstance(val, str) else design.digest(val)
+                for dep, val in upstreams_by_stage[name].items()
+            },
+        }
+    return details
+
+
+def stage_fingerprints(tree):
+    return {name: item["fingerprint"] for name, item in stage_components(tree).items()}
 
 
 def render_mermaid(processes):
@@ -231,6 +338,10 @@ def render_ascii(processes, status_map=None):
                 tags.append("review needed")
             elif node["affected"]:
                 tags.append("affected")
+            if node.get("repro_status") in {"passed", "failed"}:
+                tags.append(f"repro:{node['repro_status']}")
+            if node.get("critical"):
+                tags.append("critical-path")
             if node["id"] in cycle_sources:
                 tags.append("cycle")
             tag_text = f" [{', '.join(tags)}]" if tags else ""

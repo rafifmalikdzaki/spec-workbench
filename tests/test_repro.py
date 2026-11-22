@@ -111,3 +111,22 @@ def test_repro_refuses_cycle(tmp_path):
     tree.path(design.MANIFEST).write_text(yaml.safe_dump(cfg, sort_keys=False))
     with pytest.raises(design.DesignError, match="Cycle detected"):
         pipeline.topological_order(cfg["processes"])
+
+
+def test_repro_reports_granular_component_drift_reasons(tmp_path):
+    tree = _init_repo_with_checks(tmp_path)
+    cli.dispatch(cli.parser().parse_args(["--root", str(tree.root), "repro", "modeling"]))
+
+    (tree.root / "src" / "prep.py").write_text("scale = 99\n")
+    plans = {p.process: p for p in repro.plan(tree, ["modeling"])}
+    assert "code changed (src/prep.py)" in plans["preprocessing"].reason
+    assert "upstream changed (preprocessing)" in plans["modeling"].reason
+
+    cli.dispatch(cli.parser().parse_args(["--root", str(tree.root), "repro", "modeling"]))
+    doc_path = tree.root / "docs" / "design" / "preprocessing.md"
+    doc_path.write_text(doc_path.read_text() + "\nUpdated note.\n")
+    plans_after_doc = {p.process: p for p in repro.plan(tree, ["modeling"])}
+    assert "doc changed" in plans_after_doc["preprocessing"].reason
+    smap = repro.status_map(tree)
+    assert smap["input"]["repro_status"] == "passed"
+    assert smap["preprocessing"]["repro_status"] == "stale"

@@ -17,9 +17,11 @@ export type Link = { id: string; from: string; to: string; label: string }
 export type Comment = { id: string; body: string; actor: Actor; created_at: string }
 export type Thread = { id: string; item_id: string; resolved: boolean; comments: Comment[] }
 export type Board = BoardSummary & { items: Card[]; links: Link[]; threads: Thread[] }
+export type ArtifactState = { affected: boolean; review: boolean; repro_status?: string }
 export type Session = {
   token: string; actor: Actor; board_mode: 'local' | 'shared'
   manifest: { processes: Record<string, unknown>; diagrams: Record<string, unknown> } | null
+  artifact_status?: Record<string, ArtifactState>
 }
 export type Change = {
   revision: number; actor: Actor; kind: string; created_at: string
@@ -304,6 +306,26 @@ export function useWorkspace(initialBoard: string | null) {
     }
   }
 
+  async function boardAction(action: 'layout' | 'populate-pipeline') {
+    if (!session || !active.current) return undefined
+    setPending(true)
+    setError('')
+    try {
+      const updated = await request<Board>(`${boardPath(active.current)}/${action}`, undefined, {
+        token: session.token, body: { op_id: uid() },
+      })
+      accept(updated)
+      return updated
+    } catch (caught) {
+      setError(message(caught))
+      return undefined
+    } finally {
+      setPending(false)
+    }
+  }
+
   return { session, boards, board, boardId, history, connection, error, select, apply, addBoard,
+    layoutBoard: () => boardAction('layout'),
+    populatePipeline: () => boardAction('populate-pipeline'),
     pending, failure, refreshConflict, resetFailure: () => setFailure(undefined), takeFit }
 }

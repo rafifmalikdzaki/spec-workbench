@@ -14,7 +14,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
-from . import design, evidence, review
+from . import design, evidence, pipeline, repro, review
 from .board_auth import local_actor, session_token
 from .board_workspace import Workspace, WorkspaceError, local_database
 
@@ -40,7 +40,7 @@ class _ServerState:
 
 
 def _session(state, identity):
-    manifest, revisions, head = None, [], None
+    manifest, revisions, head, artifact_status = None, [], None, {}
     if not state.access and state.tree is not None and state.tree.read(design.MANIFEST) is not None:
         manifest = design.manifest(state.tree)
         revisions = (
@@ -49,7 +49,18 @@ def _session(state, identity):
             .splitlines()
         )
         with suppress(design.DesignError):
-            head = design.Tree.open(state.tree.root, "HEAD").ref
+            head_tree = design.Tree.open(state.tree.root, "HEAD")
+            head = head_tree.ref
+            report = design.impact(head_tree, state.tree)
+            disposed = review.dispositions(state.tree, report)
+            repro_states = repro.status_map(state.tree)
+            for proc_id in manifest.get("processes", {}):
+                affected = proc_id in report["processes"]
+                artifact_status[proc_id] = {
+                    "affected": affected,
+                    "review": affected and proc_id not in disposed,
+                    "repro_status": repro_states.get(proc_id, {}).get("repro_status", "stale"),
+                }
     return {
         "schema": 1,
         "token": session_token(state.secret, identity),
@@ -58,6 +69,7 @@ def _session(state, identity):
         "manifest": manifest,
         "revisions": revisions,
         "head": head,
+        "artifact_status": artifact_status,
     }
 
 
@@ -79,11 +91,22 @@ def _get_status(state, _identity, params):
     base = design.Tree.open(state.tree.root, require_field(params, "from", "query"))
     at = design.Tree.open(state.tree.root, params.get("to"))
     result = design.impact(base, at)
+    repro_states = {}
+    crit = {"path": [], "hops": 0, "total_duration_ms": 0}
+    with suppress(design.DesignError):
+        repro_states = repro.status_map(at)
+        procs = design.manifest(at)["processes"]
+        crit = pipeline.critical_path(
+            procs,
+            {name: repro_states.get(name, {}).get("duration_ms", 0) for name in procs},
+        )
     return {
         **result,
         "stack": review.stack_diff(base, at),
         "dispositions": review.dispositions(at, result),
         "proposals": review.proposals(state.tree.root, result["digest"]),
+        "repro": repro_states,
+        "critical_path": crit,
     }, 200
 
 

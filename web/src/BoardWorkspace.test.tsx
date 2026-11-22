@@ -639,3 +639,31 @@ test('switching boards while a pinned review is open closes the panel (regressio
   expect(document.querySelector('.board-inspector')).toBeNull()
   expect(screen.queryByRole('button', { name: /· open$/ })?.getAttribute('aria-pressed')).not.toBe('true')
 })
+
+test('tidy auto-layout and live artifact status chip work on boards with multiple cards', async () => {
+  const secondItem: Card = {
+    ...baseItem, id: 'prep', title: 'Preprocessing', x: 300, y: 150, ref: 'artifact:preprocessing',
+  }
+  const twoCardBoard: Board = { ...master, items: [baseItem, secondItem] }
+  let layoutCalled = false
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/session') return respond({
+      token: 'token', board_mode: 'local', actor,
+      manifest: { processes: { preprocessing: {} }, diagrams: {} },
+      artifact_status: { preprocessing: { affected: true, review: true, repro_status: 'stale' } },
+    })
+    if (url === '/api/boards') return respond({ boards: [twoCardBoard] })
+    if (url.startsWith('/api/boards/master/changes?')) return respond({ revision: twoCardBoard.revision, changes: [] })
+    if (url === '/api/boards/master') return respond(twoCardBoard)
+    if (url === '/api/boards/master/layout' && init?.method === 'POST') {
+      layoutCalled = true
+      return respond({ ...twoCardBoard, revision: 2 })
+    }
+    return respond({ error: 'Unexpected request' }, 404)
+  }))
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  expect(await screen.findByText('Review needed')).toBeTruthy()
+  const tidy = await screen.findByRole('button', { name: 'Tidy' })
+  fireEvent.click(tidy)
+  await waitFor(() => expect(layoutCalled).toBe(true))
+})

@@ -101,3 +101,36 @@ def test_dag_open_uses_preview_without_dirtying_export_unless_requested(tmp_path
         sys, "argv", ["spec", "--root", str(tree.root), "dag", "--format", "mermaid"]
     )
     assert cli.main() == 0
+
+
+def test_subgraph_slicing_and_critical_path():
+    processes = {
+        "input": {"depends_on": []},
+        "loss": {"depends_on": []},
+        "preprocessing": {"depends_on": ["input"]},
+        "modeling": {"depends_on": ["preprocessing", "loss"]},
+        "metrics": {"depends_on": ["modeling"]},
+        "analysis": {"depends_on": ["metrics"]},
+    }
+    up = pipeline.subgraph(processes, ["modeling"], upstream=True)
+    assert list(up.keys()) == ["input", "loss", "preprocessing", "modeling"]
+    assert up["modeling"]["depends_on"] == ["preprocessing", "loss"]
+
+    down = pipeline.subgraph(processes, ["modeling"], downstream=True)
+    assert list(down.keys()) == ["modeling", "metrics", "analysis"]
+    assert down["modeling"]["depends_on"] == []
+
+    aff = pipeline.subgraph(processes, only_affected={"preprocessing", "modeling"})
+    assert list(aff.keys()) == ["preprocessing", "modeling"]
+    assert aff["modeling"]["depends_on"] == ["preprocessing"]
+
+    crit = pipeline.critical_path(processes)
+    assert crit["path"] == ["input", "preprocessing", "modeling", "metrics", "analysis"]
+    assert crit["hops"] == 5
+
+    timed = pipeline.critical_path(
+        processes,
+        {"input": 5, "preprocessing": 10, "loss": 100, "modeling": 20, "metrics": 5, "analysis": 5},
+    )
+    assert timed["path"] == ["loss", "modeling", "metrics", "analysis"]
+    assert timed["total_duration_ms"] == 130

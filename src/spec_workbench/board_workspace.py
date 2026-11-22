@@ -5,8 +5,9 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
-from . import design
+from . import design, pipeline
 
 ID = re.compile(r"[A-Za-z0-9_.@-]{1,80}\Z")
 BOARD_ROOT = "/api/boards"
@@ -227,6 +228,10 @@ class Workspace:
                 return {"reviews": self.reviews.list_reviews(board_id)}
         elif action == ["ops"]:
             return self.with_review_items(self.boards.apply(board_id, actor, payload))
+        elif action == ["layout"] and method == "POST":
+            return self.layout_board(board_id, actor, payload)
+        elif action == ["populate-pipeline"] and method == "POST":
+            return self.populate_pipeline(board_id, actor, payload)
         elif action == ["reviews"]:
             require_editor(actor)
             snapshot = self.boards.get_board(board_id)
@@ -254,3 +259,175 @@ class Workspace:
                     else Reply(content, "text/markdown; charset=utf-8")
                 )
         raise WorkspaceError("Review operation not found", 404)
+
+    def layout_board(self, board_id, actor, payload=None):
+        require_editor(actor)
+        board = self.boards.get_board(board_id)
+        cards = [item for item in board["items"] if item["kind"] != "frame"]
+        if not cards:
+            return self.with_review_items(board)
+        card_ids = {item["id"] for item in cards}
+        outgoing = {item["id"]: [] for item in cards}
+        incoming = {item["id"]: [] for item in cards}
+        linked_ids = set()
+        for link in board["links"]:
+            src, dst = link["from"], link["to"]
+            if src in card_ids and dst in card_ids and src != dst:
+                outgoing[src].append(dst)
+                incoming[dst].append(src)
+                linked_ids.update((src, dst))
+
+        ranks = {}
+        on_stack = set()
+
+        def rank_of(item_id):
+            if item_id in ranks:
+                return ranks[item_id]
+            on_stack.add(item_id)
+            depth = 0
+            for parent in incoming.get(item_id, ()):
+                if parent in on_stack:
+                    continue
+                depth = max(depth, 1 + rank_of(parent))
+            on_stack.remove(item_id)
+            ranks[item_id] = depth
+            return depth
+
+        for item_id in linked_ids:
+            rank_of(item_id)
+
+        by_rank = {}
+        standalone = []
+        for item in cards:
+            if item["id"] in linked_ids:
+                by_rank.setdefault(ranks[item["id"]], []).append(item)
+            else:
+                standalone.append(item)
+
+        positions = {}
+        cur_y = 60
+        for r_idx in sorted(by_rank):
+            row_items = by_rank[r_idx]
+            cur_x = 40
+            row_h = 0
+            for item in row_items:
+                positions[item["id"]] = (cur_x, cur_y)
+                cur_x += int(item.get("width", 260)) + 48
+                row_h = max(row_h, int(item.get("height", 160)))
+            cur_y += row_h + 52
+
+        if standalone:
+            cols = 3
+            col_x = 40
+            row_h = 0
+            for idx, item in enumerate(standalone):
+                if idx > 0 and idx % cols == 0:
+                    cur_y += row_h + 44
+                    col_x = 40
+                    row_h = 0
+                positions[item["id"]] = (col_x, cur_y)
+                col_x += int(item.get("width", 260)) + 44
+                row_h = max(row_h, int(item.get("height", 160)))
+
+        base_op = (payload or {}).get("op_id") or uuid4().hex[:16]
+        for item in cards:
+            target_pos = positions.get(item["id"])
+            if not target_pos:
+                continue
+            nx, ny = target_pos
+            if item.get("x") == nx and item.get("y") == ny:
+                continue
+            self.boards.apply(
+                board_id,
+                actor,
+                {
+                    "op_id": f"{base_op}-{item['id']}"[:64],
+                    "kind": "item_edit",
+                    "item_id": item["id"],
+                    "patch": {"x": nx, "y": ny},
+                    "expected": {
+                        "x": item["versions"]["x"],
+                        "y": item["versions"]["y"],
+                    },
+                },
+            )
+        return self.with_review_items(self.boards.get_board(board_id))
+
+    def populate_pipeline(self, board_id, actor, payload=None):
+        require_editor(actor)
+        if self.tree is None or self.tree.read(design.MANIFEST) is None:
+            raise WorkspaceError("No design manifest is available in this workspace", 400)
+        processes = design.manifest(self.tree)["processes"]
+        graph = pipeline.layout(processes)
+        board = self.boards.get_board(board_id)
+        existing_ids = {item["id"] for item in board["items"]}
+        existing_refs = {item.get("ref"): item["id"] for item in board["items"] if item.get("ref")}
+        base_op = (payload or {}).get("op_id") or uuid4().hex[:16]
+
+        for row in graph["rows"]:
+            r_idx = row["row"]
+            for c_idx, node in enumerate(row["nodes"]):
+                proc_id = node["id"]
+                ref = f"artifact:{proc_id}"
+                if ref in existing_refs:
+                    continue
+                record = processes[proc_id]
+                item_id = proc_id if proc_id not in existing_ids else f"proc-{proc_id}"
+                if item_id in existing_ids:
+                    item_id = f"{proc_id}-{uuid4().hex[:6]}"
+                summary = (
+                    f"Owner: {record['owner']} · "
+                    f"{len(record.get('decisions', []))} decisions · "
+                    f"{len(record.get('checks', []))} checks"
+                )
+                self.boards.apply(
+                    board_id,
+                    actor,
+                    {
+                        "op_id": f"{base_op}-add-{proc_id}"[:64],
+                        "kind": "item_add",
+                        "item": {
+                            "id": item_id,
+                            "kind": "card",
+                            "title": node["label"],
+                            "text": summary,
+                            "x": 40 + c_idx * 288,
+                            "y": 60 + r_idx * 192,
+                            "width": 240,
+                            "height": 140,
+                            "ref": ref,
+                        },
+                    },
+                )
+                existing_ids.add(item_id)
+                existing_refs[ref] = item_id
+
+        board = self.boards.get_board(board_id)
+        existing_pairs = {(lk["from"], lk["to"]) for lk in board["links"]}
+        existing_link_ids = {lk["id"] for lk in board["links"]}
+        for edge in graph["edges"]:
+            src_id = existing_refs.get(f"artifact:{edge['to']}")
+            dst_id = existing_refs.get(f"artifact:{edge['from']}")
+            if not src_id or not dst_id or (src_id, dst_id) in existing_pairs:
+                continue
+            link_id = f"dep-{edge['to']}-{edge['from']}"[:64]
+            if link_id in existing_link_ids:
+                link_id = f"{link_id[:56]}-{uuid4().hex[:6]}"
+            self.boards.apply(
+                board_id,
+                actor,
+                {
+                    "op_id": f"{base_op}-lk-{edge['to']}-{edge['from']}"[:64],
+                    "kind": "link_add",
+                    "link": {
+                        "id": link_id,
+                        "from": src_id,
+                        "to": dst_id,
+                        "label": "cycle" if edge["cycle"] else "depends on",
+                    },
+                },
+            )
+            existing_pairs.add((src_id, dst_id))
+            existing_link_ids.add(link_id)
+
+        return self.with_review_items(self.boards.get_board(board_id))

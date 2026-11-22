@@ -100,8 +100,12 @@ def parser():
     open_cmd.add_argument("--export", action="store_true")
 
     dag_cmd = sub.add_parser("dag", parents=[common])
+    dag_cmd.add_argument("targets", nargs="*")
     dag_cmd.add_argument("--from", dest="base")
     dag_cmd.add_argument("--format", choices=("ascii", "mermaid", "dot"), default="ascii")
+    dag_cmd.add_argument("--upstream", action="store_true")
+    dag_cmd.add_argument("--downstream", action="store_true")
+    dag_cmd.add_argument("--only-affected", action="store_true")
     dag_cmd.add_argument("--export", action="store_true")
     dag_cmd.add_argument("--open", action="store_true")
     dag_cmd.add_argument("--force", action="store_true")
@@ -194,9 +198,34 @@ def parser():
     ev_diff = ev_sub.add_parser("diff", parents=[common])
     ev_diff.add_argument("left")
     ev_diff.add_argument("right")
+    ev_table = ev_sub.add_parser("table", parents=[common])
+    ev_table.add_argument("--provider", choices=("mlflow", "wandb", "json"))
+    ev_table.add_argument(
+        "--class", dest="classification", choices=("synthetic", "diagnostic", "measured")
+    )
+    ev_table.add_argument("--metric", action="append", default=[])
+    ev_table.add_argument("--param", action="append", default=[])
+    ev_table.add_argument("--sort-by")
+    ev_table.add_argument("--baseline")
+
+    exp_cmd = sub.add_parser("exp", parents=[common])
+    exp_sub = exp_cmd.add_subparsers(dest="exp_command", required=True)
+    for exp_name in ("show", "table", "list"):
+        exp_view = exp_sub.add_parser(exp_name, parents=[common])
+        exp_view.add_argument("--provider", choices=("mlflow", "wandb", "json"))
+        exp_view.add_argument(
+            "--class", dest="classification", choices=("synthetic", "diagnostic", "measured")
+        )
+        exp_view.add_argument("--metric", action="append", default=[])
+        exp_view.add_argument("--param", action="append", default=[])
+        exp_view.add_argument("--sort-by")
+        exp_view.add_argument("--baseline")
+    exp_diff = exp_sub.add_parser("diff", parents=[common])
+    exp_diff.add_argument("left")
+    exp_diff.add_argument("right")
 
     trace = sub.add_parser("trace", parents=[common])
-    trace.add_argument("file", nargs="?", type=Path)
+    trace.add_argument("trace_args", nargs="*")
 
     serve = sub.add_parser("serve", parents=[common])
     serve.add_argument("--port", type=int, default=8790)
@@ -372,8 +401,9 @@ def _run_open(working, args):
 
 
 def _run_dag(working, args):
-    processes = design.manifest(working)["processes"]
+    all_processes = design.manifest(working)["processes"]
     status_map = {}
+    affected_names = set()
     has_commits = True
     if args.base is None:
         try:
@@ -386,7 +416,31 @@ def _run_dag(working, args):
         report = design.impact(before, working)
         disposed = review.dispositions(working, report)
         for name in report["processes"]:
+            affected_names.add(name)
             status_map[name] = {"affected": True, "review": name not in disposed}
+
+    repro_states = repro.status_map(working)
+    for name, r_state in repro_states.items():
+        entry = status_map.setdefault(name, {"affected": False, "review": False})
+        entry["repro_status"] = r_state["repro_status"]
+        entry["duration_ms"] = r_state["duration_ms"]
+
+    processes = pipeline.subgraph(
+        all_processes,
+        getattr(args, "targets", None) or None,
+        upstream=getattr(args, "upstream", False),
+        downstream=getattr(args, "downstream", False),
+        only_affected=affected_names if getattr(args, "only_affected", False) else None,
+    )
+    crit = pipeline.critical_path(
+        processes,
+        {name: repro_states.get(name, {}).get("duration_ms", 0) for name in processes},
+    )
+    crit_set = set(crit["path"])
+    for name in processes:
+        status_map.setdefault(name, {"affected": False, "review": False})["critical"] = (
+            name in crit_set
+        )
 
     if args.format == "mermaid":
         rendered = pipeline.render_mermaid(processes)
@@ -403,6 +457,7 @@ def _run_dag(working, args):
     return {
         "format": args.format,
         "graph": pipeline.layout(processes, lambda name: status_map.get(name, {})),
+        "critical_path": crit,
         "rendered": rendered,
         "exported": export_info,
         "opened": open_info,
@@ -542,6 +597,16 @@ def _run_evidence(working, args):
         return evidence.list_runs(
             working.root, provider=args.provider, classification=args.classification
         )
+    if subcmd == "table":
+        return evidence.experiment_table(
+            working.root,
+            provider=args.provider,
+            classification=args.classification,
+            metrics=args.metric or None,
+            params=args.param or None,
+            sort_by=args.sort_by,
+            baseline=args.baseline,
+        )
     if subcmd == "show":
         return evidence.load_run(working.root, args.selector)
     if subcmd == "diff":
@@ -570,6 +635,47 @@ def _run_evidence(working, args):
         tracking_uri=args.tracking_uri,
     )
     return str(path.relative_to(working.root))
+
+
+def _run_exp(working, args):
+    subcmd = args.exp_command
+    if subcmd in {"show", "table", "list"}:
+        return evidence.experiment_table(
+            working.root,
+            provider=args.provider,
+            classification=args.classification,
+            metrics=args.metric or None,
+            params=args.param or None,
+            sort_by=args.sort_by,
+            baseline=args.baseline,
+        )
+    if subcmd == "diff":
+        left = evidence.load_run(working.root, args.left)
+        right = evidence.load_run(working.root, args.right)
+        return evidence.diff_runs(left, right)
+    raise design.DesignError(f"Unknown exp command: {subcmd}")
+
+
+def _run_trace(working, args):
+    items = getattr(args, "trace_args", None) or []
+    if not items:
+        return evidence.traces(working.root)
+    action = items[0]
+    if action == "list" and len(items) == 1:
+        return {"traces": [evidence.summarize_trace(t) for t in evidence.traces(working.root)]}
+    if action == "show":
+        if len(items) != 2:
+            raise design.DesignError("Usage: spec trace show <trace_id>")
+        tr = evidence.load_trace(working.root, items[1])
+        return {"trace": tr, "summary": evidence.summarize_trace(tr)}
+    if action == "diff":
+        if len(items) != 3:
+            raise design.DesignError("Usage: spec trace diff <left_id> <right_id>")
+        left = evidence.load_trace(working.root, items[1])
+        right = evidence.load_trace(working.root, items[2])
+        return evidence.diff_traces(left, right)
+    path = Path(action)
+    return str(evidence.save_trace(working.root, json.loads(path.read_bytes())))
 
 
 def _subcommands(node):
@@ -705,10 +811,10 @@ def dispatch(args):
         return result
     if command == "evidence":
         return _run_evidence(working, args)
+    if command == "exp":
+        return _run_exp(working, args)
     if command == "trace":
-        if not args.file:
-            return evidence.traces(working.root)
-        return str(evidence.save_trace(working.root, json.loads(args.file.read_bytes())))
+        return _run_trace(working, args)
 
     if command == "status" and args.lock:
         return _lock_status(working)
@@ -799,6 +905,7 @@ def main():
                 print(result)
             elif (
                 parsed.command in _NON_TTY_JSON_COMMANDS
+                and not (parsed.command == "trace" and getattr(parsed, "trace_args", None))
                 and not parsed.human
                 and not sys.stdout.isatty()
             ):

@@ -12,6 +12,131 @@ export type Span = {
   duration_ms: number
   error_type: string | null
   links: string[]
+  metrics?: Record<string, number>
+  attributes?: Record<string, string>
+}
+
+export type TraceSummary = {
+  spanCount: number
+  totalDurationMs: number
+  validationTotal: number
+  validationPassed: number
+  errorCount: number
+  metrics: Record<string, number>
+}
+
+export type SpanDiffRow = {
+  kind: string
+  name: string
+  change: 'matched' | 'added' | 'removed'
+  beforeMs: number | null
+  afterMs: number | null
+  deltaMs: number
+  beforeStatus: string | null
+  afterStatus: string | null
+  statusChanged: boolean
+}
+
+export function summarizeTrace(spans: Span[]): TraceSummary {
+  const times = spans
+    .map(span => (span.started_at === null ? Number.NaN : Date.parse(span.started_at)))
+    .filter(time => Number.isFinite(time)) as number[]
+  const origin = times.length ? Math.min(...times) : 0
+  let totalDurationMs = 0
+  let validationTotal = 0
+  let validationPassed = 0
+  let errorCount = 0
+  const metrics: Record<string, number> = {}
+  for (const span of spans) {
+    const start = offset(span.started_at, origin)
+    totalDurationMs = Math.max(totalDurationMs, start + Math.max(0, span.duration_ms))
+    if (span.status === 'error') errorCount++
+    if (span.kind === 'validation') {
+      validationTotal++
+      if (span.status === 'ok') validationPassed++
+    }
+    for (const [key, val] of Object.entries(span.metrics ?? {})) {
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        metrics[key] = (metrics[key] ?? 0) + val
+      }
+    }
+  }
+  return {
+    spanCount: spans.length,
+    totalDurationMs: Math.round(totalDurationMs),
+    validationTotal,
+    validationPassed,
+    errorCount,
+    metrics,
+  }
+}
+
+export function diffTraceSpans(left: Span[], right: Span[]) {
+  const leftSum = summarizeTrace(left)
+  const rightSum = summarizeTrace(right)
+  const indexSpans = (list: Span[]) => {
+    const counts = new Map<string, number>()
+    const map = new Map<string, Span>()
+    const order: string[] = []
+    for (const span of list) {
+      const base = `${span.kind}\u0000${span.name}`
+      const idx = counts.get(base) ?? 0
+      counts.set(base, idx + 1)
+      const key = `${base}\u0000${idx}`
+      map.set(key, span)
+      order.push(key)
+    }
+    return { map, order }
+  }
+  const l = indexSpans(left)
+  const r = indexSpans(right)
+  const keys = [...l.order, ...r.order.filter(k => !l.map.has(k))]
+  const rows: SpanDiffRow[] = keys.map(key => {
+    const [kind, name] = key.split('\u0000')
+    const ls = l.map.get(key)
+    const rs = r.map.get(key)
+    if (ls && rs) {
+      return {
+        kind,
+        name,
+        change: 'matched',
+        beforeMs: ls.duration_ms,
+        afterMs: rs.duration_ms,
+        deltaMs: rs.duration_ms - ls.duration_ms,
+        beforeStatus: ls.status,
+        afterStatus: rs.status,
+        statusChanged: ls.status !== rs.status,
+      }
+    }
+    if (rs) {
+      return {
+        kind,
+        name,
+        change: 'added',
+        beforeMs: null,
+        afterMs: rs.duration_ms,
+        deltaMs: rs.duration_ms,
+        beforeStatus: null,
+        afterStatus: rs.status,
+        statusChanged: true,
+      }
+    }
+    return {
+      kind,
+      name,
+      change: 'removed',
+      beforeMs: ls!.duration_ms,
+      afterMs: null,
+      deltaMs: -ls!.duration_ms,
+      beforeStatus: ls!.status,
+      afterStatus: null,
+      statusChanged: true,
+    }
+  })
+  return {
+    durationDeltaMs: rightSum.totalDurationMs - leftSum.totalDurationMs,
+    rows,
+  }
 }
 
 function offset(started: string | null, origin: number) {

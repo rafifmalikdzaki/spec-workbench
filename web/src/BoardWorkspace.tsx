@@ -653,10 +653,10 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
     setCamera(view => zoomAround(view, view.scale * amount, bounds.width / 2, bounds.height / 2))
   }
 
-  function fit() {
+  function fit(items = board?.items) {
     const bounds = viewport.current?.getBoundingClientRect()
-    if (!bounds || !board?.items.length) { setCamera(initialCamera); return }
-    setCamera(fitCamera(bounds, board.items, toolbar.current?.offsetHeight ?? 44))
+    if (!bounds || !items?.length) { setCamera(initialCamera); return }
+    setCamera(fitCamera(bounds, items, toolbar.current?.offsetHeight ?? 44))
   }
 
   const fittedBoard = useRef('')
@@ -691,6 +691,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   // differs, the content does not.
   const inspectorBody = board ? <>
     {inspector === 'item' && selectedItem && <>
+      {selectedItem.kind === 'frame' && <Button onClick={() => fit([selectedItem])}>Fit to frame</Button>}
       <CardEditor key={selectedItem.id} item={selectedItem} options={references} unlocked={editing} reset={resetEditor} boardId={board.id}
         onEdit={(patch, expected) => apply({ kind: 'item_edit', item_id: selectedItem.id, patch, expected })} />
       {board.links.some(link => link.to === selectedItem.id || link.from === selectedItem.id) && <section>
@@ -841,6 +842,11 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
                 {item.ref?.startsWith('review:') && <span className="board-review-badge">Pinned review</span>}
                 {reviewing.has(item.id) && <Button className="board-review-badge" data-blocked={openReview?.blocked || undefined}
                   aria-label={`${reviewLabel}: ${openReview?.title}`} onClick={openReviewPanel}>{reviewLabel}</Button>}
+                {!reviewing.has(item.id) && item.ref?.startsWith('artifact:') && (() => {
+                  const st = session?.artifact_status?.[item.ref.slice(9)]
+                  const chip = st?.review ? 'Review needed' : st?.affected ? 'Affected' : st?.repro_status === 'passed' ? 'Verified' : ''
+                  return chip ? <span className="board-review-badge" data-artifact-state={chip.toLowerCase().replace(' ', '-')}>{chip}</span> : null
+                })()}
                 {item.ref && <Button className="board-card-link" disabled={item.ref.startsWith('artifact:') && !session?.manifest}
                   onClick={() => openRef(item.ref!)}>{item.ref.startsWith('board:') ? 'Open board' :
                     item.ref.startsWith('review:') ? 'Open pinned review' : 'Open design artifact'}</Button>}
@@ -856,9 +862,16 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           <h2>{board.kind === 'master' ? 'Map your studies' : 'Sketch the workflow'}</h2>
           <p>{board.kind === 'master' ? 'Add links to study boards and sketch the dependencies between them.' :
             'Add a process, note, or Mermaid diagram. Connect them as the design takes shape.'}</p>
-          {editing && <Button data-primary onClick={() => createItem(board.kind === 'master' ? 'link' : 'card')}>
-            {board.kind === 'master' ? 'Add a study link' : 'Add a process'}
-          </Button>}
+          {editing && <div className="board-actions" style={{ justifyContent: 'center' }}>
+            <Button data-primary onClick={() => createItem(board.kind === 'master' ? 'link' : 'card')}>
+              {board.kind === 'master' ? 'Add a study link' : 'Add a process'}
+            </Button>
+            {board.kind === 'study' && session?.manifest && (
+              <Button onClick={() => { void workspace.populatePipeline().then(res => { if (res) fit(res.items) }) }}>
+                Import pipeline
+              </Button>
+            )}
+          </div>}
         </div>}
         {!board && <p className="board-empty">{connection === 'offline' ? 'Board unavailable' : 'Loading board…'}</p>}
         {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items" {...inertWhen(inspectorOpen)}>          {board.items.filter(item => item.kind !== 'frame').map(item => <li key={item.id}>
@@ -902,7 +915,10 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
             <Button aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}>−</Button>
             <output aria-label="Zoom level">{Math.round(camera.scale * 100)}%</output>
             <Button aria-label="Zoom in" onClick={() => zoom(1.2)}>+</Button>
-            <Button onClick={fit}>Fit</Button>
+            <Button onClick={() => fit()}>Fit</Button>
+            {editing && (board?.items.length ?? 0) > 1 && (
+              <Button onClick={() => { void workspace.layoutBoard().then(res => { if (res) fit(res.items) }) }}>Tidy</Button>
+            )}
           </div>
         </div>
         {board && editing && <Drawer open={add === 'sheet'} onOpenChange={open => setAdd(open ? 'sheet' : null)}>

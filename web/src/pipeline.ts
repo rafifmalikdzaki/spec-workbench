@@ -210,3 +210,46 @@ export function flowchart(
   for (const edge of cycles) lines.push(`  ${edge.from} -.->|cycle| ${edge.to}`)
   return lines.join('\n') + '\n'
 }
+
+export function criticalPath(processes: Record<string, DependsProcess>): string[] {
+  const ids = Object.keys(processes)
+  if (!ids.length) return []
+  const memo = new Map<string, string[]>()
+  const onStack = new Set<string>()
+  const visit = (id: string): string[] => {
+    if (memo.has(id)) return memo.get(id)!
+    onStack.add(id)
+    let best: string[] = []
+    for (const dep of deps(processes, id)) {
+      if (!(dep in processes) || onStack.has(dep)) continue
+      const chain = visit(dep)
+      if (chain.length > best.length) best = chain
+    }
+    onStack.delete(id)
+    const result = [...best, id]
+    memo.set(id, result)
+    return result
+  }
+  let winner: string[] = []
+  for (const id of ids) {
+    const chain = visit(id)
+    if (chain.length > winner.length) winner = chain
+  }
+  return winner
+}
+
+export function affectedSubgraph(
+  processes: Record<string, DependsProcess>,
+  isAffected: (id: string) => boolean,
+): Record<string, DependsProcess> {
+  const selected = new Set(Object.keys(processes).filter(isAffected))
+  const result: Record<string, DependsProcess> = {}
+  for (const [id, proc] of Object.entries(processes)) {
+    if (!selected.has(id)) continue
+    result[id] = {
+      ...proc,
+      depends_on: (proc.depends_on ?? []).filter(dep => selected.has(dep)),
+    }
+  }
+  return result
+}

@@ -257,3 +257,55 @@ def test_import_master_as_study_restores_content_without_authority(workspace):
                 "resolved": True,
             },
         )
+
+
+def test_workspace_auto_layout_and_populate_pipeline(tmp_path):
+    from spec_workbench import cli, design, scaffold
+    from spec_workbench.board_workspace import Workspace
+
+    repo = tmp_path / "study-repo"
+    repo.mkdir()
+    tree = design.Tree(repo)
+    tree.git("init", "-b", "main")
+    tree.git("config", "user.email", "researcher@example.invalid")
+    tree.git("config", "user.name", "Researcher")
+    scaffold.init(tree, "owner", "backup")
+
+    ws = Workspace(tmp_path / "ws.sqlite3", tree)
+    study = ws.boards.create_board("Pipeline Study", "study")
+    populated = ws.populate_pipeline(study["id"], EDITOR)
+    refs = {item["ref"] for item in populated["items"]}
+    assert "artifact:input" in refs
+    assert "artifact:preprocessing" in refs
+    assert "artifact:modeling" in refs
+    assert len(populated["links"]) >= 2
+
+    # Scramble coordinates and verify layout_board restores topological Y ordering
+    for item in populated["items"]:
+        ws.boards.apply(
+            study["id"],
+            EDITOR,
+            {
+                "op_id": f"scramble-{item['id']}",
+                "kind": "item_edit",
+                "item_id": item["id"],
+                "patch": {"x": 5, "y": 5},
+                "expected": {"x": item["versions"]["x"], "y": item["versions"]["y"]},
+            },
+        )
+    tidied = cli.dispatch(
+        cli.parser().parse_args(
+            [
+                "--root",
+                str(tree.root),
+                "--board-db",
+                str(tmp_path / "ws.sqlite3"),
+                "board",
+                "layout",
+                study["id"],
+            ]
+        )
+    )
+    by_ref = {item["ref"]: item for item in tidied["items"]}
+    assert by_ref["artifact:input"]["y"] < by_ref["artifact:preprocessing"]["y"]
+    assert by_ref["artifact:preprocessing"]["y"] < by_ref["artifact:modeling"]["y"]

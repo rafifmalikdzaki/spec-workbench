@@ -11,7 +11,7 @@ import {
   WaterfallRowHeader,
   visibleWaterfallRows,
 } from '@ui-sdk/react/waterfall'
-import { buildWaterfall, type Span } from './trace'
+import { buildWaterfall, summarizeTrace, type Span } from './trace'
 
 const milliseconds = { style: 'unit', unit: 'millisecond', unitDisplay: 'narrow' } as const
 
@@ -27,6 +27,7 @@ export function TraceWaterfall({ spans }: { spans: Span[] }) {
   const [expanded, setExpanded] = useState<string[]>(() => spans.filter(span => span.parent === null).map(span => span.id))
   const [value, setValue] = useState<string | null>(null)
   const items = buildWaterfall(spans)
+  const summary = summarizeTrace(spans)
   const rows = visibleWaterfallRows(items, expanded)
   const byId = new Map(spans.map(span => [span.id, span]))
   const selected = value === null ? undefined : byId.get(value)
@@ -34,7 +35,17 @@ export function TraceWaterfall({ spans }: { spans: Span[] }) {
 
   if (!items.length) return <p>This trace recorded no spans.</p>
 
+  const metricParts = Object.entries(summary.metrics).map(([k, v]) => `${k}: ${v}`)
   return <>
+    <p className="subline trace-summary">
+      {[
+        `${summary.spanCount} ${summary.spanCount === 1 ? 'span' : 'spans'}`,
+        `${summary.totalDurationMs} ms total`,
+        summary.validationTotal > 0 ? `${summary.validationPassed}/${summary.validationTotal} validations passed` : '',
+        summary.errorCount > 0 ? `${summary.errorCount} ${summary.errorCount === 1 ? 'error' : 'errors'}` : '',
+        ...metricParts,
+      ].filter(Boolean).join(' · ')}
+    </p>
     <Waterfall aria-label="Trace spans" items={items} expanded={expanded} onExpandedChange={setExpanded}
       value={value} onValueChange={setValue} format={milliseconds}
       getBarLabel={(item, { start, duration }) => {
@@ -70,6 +81,12 @@ export function TraceWaterfall({ spans }: { spans: Span[] }) {
         <dt>Duration</dt><dd>{selected.duration_ms} ms</dd>
         <dt>Self time</dt><dd>{selfTime(selected, spans)} ms</dd>
         {selected.error_type && <><dt>Error</dt><dd><code>{selected.error_type}</code></dd></>}
+        {Object.entries(selected.metrics ?? {}).map(([k, v]) => <span key={'m:' + k} style={{ display: 'contents' }}>
+          <dt>{k}</dt><dd>{v}</dd>
+        </span>)}
+        {Object.entries(selected.attributes ?? {}).map(([k, v]) => <span key={'a:' + k} style={{ display: 'contents' }}>
+          <dt>{k}</dt><dd><code>{v}</code></dd>
+        </span>)}
       </dl>
       {selected.links.length > 0 && <p className="trace-links">{selected.links.join(' · ')}</p>}
     </section>}

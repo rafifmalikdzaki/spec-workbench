@@ -46,6 +46,36 @@ def _save_cache(tree, cache):
     design.atomic_write(path, design.json_bytes(cache))
 
 
+def _drift_reason(cached_comp, current_comp):
+    if not isinstance(cached_comp, dict):
+        return "fingerprint changed"
+    reasons = []
+    if cached_comp.get("doc") != current_comp.get("doc"):
+        reasons.append("doc changed")
+    if cached_comp.get("diagrams") != current_comp.get("diagrams"):
+        reasons.append("diagrams changed")
+    old_files = cached_comp.get("files") or {}
+    new_files = current_comp.get("files") or {}
+    changed_files = [
+        path
+        for path in sorted(old_files.keys() | new_files.keys())
+        if old_files.get(path) != new_files.get(path)
+    ]
+    if changed_files:
+        preview = ", ".join(changed_files[:2])
+        if len(changed_files) > 2:
+            preview += f" +{len(changed_files) - 2}"
+        reasons.append(f"code changed ({preview})")
+    old_up = cached_comp.get("upstream") or {}
+    new_up = current_comp.get("upstream") or {}
+    changed_up = [
+        dep for dep in sorted(old_up.keys() | new_up.keys()) if old_up.get(dep) != new_up.get(dep)
+    ]
+    if changed_up:
+        reasons.append(f"upstream changed ({', '.join(changed_up)})")
+    return ", ".join(reasons) if reasons else "fingerprint changed"
+
+
 def plan(tree, targets=None, *, force=False, single_item=False, downstream=False):
     obj = design.manifest(tree)
     processes = obj["processes"]
@@ -55,19 +85,20 @@ def plan(tree, targets=None, *, force=False, single_item=False, downstream=False
         downstream=downstream,
         single_item=single_item,
     )
-    fingerprints = pipeline.stage_fingerprints(tree)
+    components = pipeline.stage_components(tree)
     cached = load_cache(tree).get("stages", {})
     plans = []
     for name in order:
         checks = tuple(processes[name].get("checks", []))
-        fp = fingerprints[name]
+        comp = components[name]
+        fp = comp["fingerprint"]
         entry = cached.get(name)
         if force:
             stale, reason = True, "forced"
         elif not isinstance(entry, dict) or not entry.get("passed"):
             stale, reason = True, "no prior pass"
         elif entry.get("fingerprint") != fp:
-            stale, reason = True, "fingerprint changed"
+            stale, reason = True, _drift_reason(entry.get("components"), comp)
         else:
             stale, reason = False, "up to date"
         plans.append(
@@ -80,6 +111,27 @@ def plan(tree, targets=None, *, force=False, single_item=False, downstream=False
             )
         )
     return plans
+
+
+def status_map(tree):
+    cached = load_cache(tree).get("stages", {})
+    result = {}
+    for item in plan(tree):
+        entry = cached.get(item.process) or {}
+        if not item.stale:
+            status = "passed"
+        elif entry.get("passed") is False:
+            status = "failed"
+        else:
+            status = "stale"
+        result[item.process] = {
+            "repro_status": status,
+            "stale": item.stale,
+            "reason": item.reason,
+            "fingerprint": item.fingerprint,
+            "duration_ms": int(entry.get("duration_ms") or 0),
+        }
+    return result
 
 
 def _impact_digest(tree):
@@ -102,6 +154,7 @@ def execute(tree, plans, *, keep_going=False, trace=True, runner=None):
     run_cmd = runner or _default_runner
     cache = load_cache(tree)
     stages_cache = cache.setdefault("stages", {})
+    components = pipeline.stage_components(tree)
     need_trace = trace and any(item.stale and item.checks for item in plans)
     run_trace = evidence.Trace(tree.root, _impact_digest(tree)) if need_trace else None
 
@@ -146,9 +199,17 @@ def execute(tree, plans, *, keep_going=False, trace=True, runner=None):
                 break
 
         stage_ms = round((time.monotonic_ns() - stage_start) / 1_000_000) if stage.checks else 0
+        comp = components.get(stage.process, {})
+        comp_entry = {
+            "doc": comp.get("doc"),
+            "diagrams": comp.get("diagrams"),
+            "files": comp.get("files", {}),
+            "upstream": comp.get("upstream", {}),
+        }
         if stage_ok:
             stages_cache[stage.process] = {
                 "fingerprint": stage.fingerprint,
+                "components": comp_entry,
                 "passed": True,
                 "ran_at": datetime.now(UTC).isoformat(),
                 "duration_ms": stage_ms,

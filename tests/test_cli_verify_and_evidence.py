@@ -242,3 +242,109 @@ def test_evidence_import_list_show_and_diff(tmp_path):
     assert diff["metrics"]["accuracy"]["delta"] == pytest.approx(0.05)
     assert diff["metrics"]["loss"]["delta"] == pytest.approx(-0.10)
     assert diff["parameters"]["lr"] == {"before": 0.01, "after": 0.005}
+
+    exp_table = cli.dispatch(
+        cli.parser().parse_args(["--root", str(tree.root), "exp", "show", "--sort-by", "accuracy"])
+    )
+    assert exp_table["baseline_id"] == "baseline-1"
+    assert [r["id"] for r in exp_table["runs"]] == ["candidate-2", "baseline-1"]
+    assert exp_table["runs"][0]["metric_deltas"]["accuracy"] == pytest.approx(0.05)
+
+
+def test_trace_metrics_attributes_list_show_and_diff(tmp_path):
+    tree, _base = _init_repo(tmp_path)
+    trace_a = {
+        "schema": 1,
+        "id": "trace-alpha-0001",
+        "impact": "imp-1",
+        "spans": [
+            {
+                "id": "root-1",
+                "parent": None,
+                "kind": "handoff",
+                "name": "Export context",
+                "status": "ok",
+                "started_at": "2026-11-22T09:00:00+00:00",
+                "duration_ms": 20,
+                "error_type": None,
+                "links": ["preprocessing"],
+                "metrics": {"tokens_in": 120, "tokens_out": 45},
+                "attributes": {"model": "local-verifier", "stage": "preprocessing"},
+            },
+            {
+                "id": "val-1",
+                "parent": "root-1",
+                "kind": "validation",
+                "name": "repro:preprocessing:check-1",
+                "status": "ok",
+                "started_at": "2026-11-22T09:00:00.005000+00:00",
+                "duration_ms": 12,
+                "error_type": None,
+                "links": [],
+            },
+        ],
+    }
+    trace_b = {
+        "schema": 1,
+        "id": "trace-beta-0002",
+        "impact": "imp-2",
+        "spans": [
+            {
+                "id": "root-1",
+                "parent": None,
+                "kind": "handoff",
+                "name": "Export context",
+                "status": "ok",
+                "started_at": "2026-11-22T09:01:00+00:00",
+                "duration_ms": 35,
+                "error_type": None,
+                "links": ["preprocessing"],
+                "metrics": {"tokens_in": 150, "tokens_out": 60},
+                "attributes": {"model": "local-verifier", "stage": "preprocessing"},
+            },
+            {
+                "id": "val-1",
+                "parent": "root-1",
+                "kind": "validation",
+                "name": "repro:preprocessing:check-1",
+                "status": "error",
+                "started_at": "2026-11-22T09:01:00.005000+00:00",
+                "duration_ms": 25,
+                "error_type": "AssertionError",
+                "links": [],
+            },
+        ],
+    }
+    evidence.save_trace(tree.root, trace_a)
+    evidence.save_trace(tree.root, trace_b)
+
+    listed = cli.dispatch(cli.parser().parse_args(["--root", str(tree.root), "trace", "list"]))
+    assert len(listed["traces"]) == 2
+
+    shown = cli.dispatch(
+        cli.parser().parse_args(["--root", str(tree.root), "trace", "show", "trace-alpha"])
+    )
+    assert shown["summary"]["metrics"] == {"tokens_in": 120, "tokens_out": 45}
+    assert shown["trace"]["spans"][0]["attributes"]["model"] == "local-verifier"
+
+    diff = cli.dispatch(
+        cli.parser().parse_args(
+            ["--root", str(tree.root), "trace", "diff", "trace-alpha", "trace-beta"]
+        )
+    )
+    assert diff["duration_delta_ms"] == 15
+    assert diff["metrics"]["tokens_in"]["delta"] == 30
+    assert any(s["status_changed"] for s in diff["spans"])
+
+    bad_trace = {
+        **trace_a,
+        "id": "bad-trace",
+        "spans": [
+            {
+                **trace_a["spans"][0],
+                "attributes": {"prompt": "raw multi\nline user prompt with $pecial chars!"},
+            }
+        ],
+    }
+    with pytest.raises(design.DesignError, match="Trace labels"):
+        evidence.clean_trace(bad_trace)

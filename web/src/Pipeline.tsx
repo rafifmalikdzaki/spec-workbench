@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { confirm } from '@ui-sdk/react/alert-dialog'
-import { NODE_HEIGHT, ROW_GAP, estimatedWidth, flowchart, layout, place, type DependsProcess } from './pipeline'
+import { NODE_HEIGHT, ROW_GAP, affectedSubgraph, criticalPath, estimatedWidth, flowchart, layout, place, type DependsProcess } from './pipeline'
 import './pipeline.css'
 
 export const EXPORT_PATH = 'docs/design/pipeline.mmd'
@@ -112,11 +112,18 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
 }) {
   const [panel, width] = usePanelWidth<HTMLDivElement>()
   const [status, setStatus] = useState<ExportStatus>({ state: 'idle' })
+  const [onlyAffected, setOnlyAffected] = useState(false)
   // The hash of the export file as this page last read or wrote it, and the
   // `expected` on the next request. Null means the file did not exist.
   const [current, setCurrent] = useState<string | null>(null)
   const ids = Object.keys(processes)
+  const affectedCount = ids.filter(id => affected(id) > 0).length
+  const activeProcesses = useMemo(
+    () => (onlyAffected && affectedCount > 0 ? affectedSubgraph(processes, id => affected(id) > 0) : processes),
+    [processes, onlyAffected, affectedCount],
+  )
   const dependencies = Object.values(processes).reduce((sum, process) => sum + (process.depends_on ?? []).length, 0)
+  const crit = useMemo(() => criticalPath(activeProcesses), [activeProcesses])
 
   // The parent hands the report in as fresh closures each render; the graph only
   // depends on the manifest and on the state of each node, so a status poll that
@@ -125,9 +132,9 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
   const report = useRef({ affected, needsReview })
   report.current = { affected, needsReview }
   const stateKey = ids.map(id => `${id}:${affected(id)}:${needsReview(id) ? 1 : 0}`).join(',')
-  const graph = useMemo(() => layout(processes, id => ({
+  const graph = useMemo(() => layout(activeProcesses, id => ({
     affected: report.current.affected(id), review: report.current.needsReview(id),
-  })), [processes, stateKey])
+  })), [activeProcesses, stateKey])
   const { placed, height } = useMemo(() => place(graph, width, estimatedWidth), [graph, width])
 
   // The export file lives outside the manifest (design.yaml registers documents,
@@ -179,7 +186,15 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
   return <section className="library-section pipeline" aria-labelledby="library-pipeline">
     <div className="pipeline-header">
       <h2 id="library-pipeline">Pipeline</h2>
-      <p className="pipeline-summary">{ids.length} {ids.length === 1 ? 'process' : 'processes'} · {dependencies} {dependencies === 1 ? 'dependency' : 'dependencies'}</p>
+      <p className="pipeline-summary">
+        {ids.length} {ids.length === 1 ? 'process' : 'processes'} · {dependencies} {dependencies === 1 ? 'dependency' : 'dependencies'}
+        {crit.length > 1 ? ` · ${crit.length}-stage critical path` : ''}
+      </p>
+      {affectedCount > 0 && affectedCount < ids.length && (
+        <Button aria-pressed={onlyAffected} onClick={() => setOnlyAffected(v => !v)}>
+          {onlyAffected ? 'Show full DAG' : 'Affected subgraph'}
+        </Button>
+      )}
       <Button className="pipeline-export" disabled={status.state === 'saving'}
         onClick={() => { void exportPipeline() }}>
         {status.state === 'saving' ? 'Exporting…' : 'Export pipeline'}

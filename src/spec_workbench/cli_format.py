@@ -308,6 +308,8 @@ def _format_board(args, result, color):
         "reply",
         "resolve",
         "rename",
+        "layout",
+        "populate-dag",
         "apply",
     }:
         header = (
@@ -459,6 +461,12 @@ def _format_review(args, result, color):
 
 def _format_dag(result, color):
     lines = [result["rendered"].rstrip("\n")]
+    crit = result.get("critical_path") or {}
+    if crit.get("path") and result.get("format") == "ascii":
+        chain = " -> ".join(crit["path"])
+        dur = f" ({crit['total_duration_ms']}ms)" if crit.get("total_duration_ms") else ""
+        lines.append("")
+        lines.append(_paint(f"Critical path ({crit['hops']} stages{dur}): {chain}", "cyan", color))
     if result.get("exported"):
         exp = result["exported"]
         lines.append("")
@@ -540,8 +548,152 @@ def _format_stage(result, color):
     return "\n".join(lines)
 
 
+def _format_exp_table(result, color):
+    runs = result.get("runs", [])
+    if not runs:
+        return "No experiment runs found."
+    m_cols = result.get("metric_columns", [])
+    p_cols = result.get("param_columns", [])
+    headers = ["EXPERIMENT", "CLASS", "PROVIDER", "COMMIT", *m_cols, *p_cols]
+    rows = []
+    for run in runs:
+        label = f"{run['id']} *" if run.get("is_baseline") else run["id"]
+        m_cells = []
+        for col in m_cols:
+            val = run["metrics"].get(col)
+            delta = (run.get("metric_deltas") or {}).get(col)
+            if val is None:
+                m_cells.append("-")
+            elif isinstance(delta, (int, float)):
+                m_cells.append(f"{val} ({delta:+.4g})")
+            else:
+                m_cells.append(str(val))
+        p_cells = [
+            str(run["parameters"].get(col)) if run["parameters"].get(col) is not None else "-"
+            for col in p_cols
+        ]
+        rows.append(
+            [
+                label,
+                run["classification"],
+                run["provider"],
+                (run["commit"] or "-")[:10],
+                *m_cells,
+                *p_cells,
+            ]
+        )
+    base_id = result.get("baseline_id")
+    footer = f"\nBaseline (*): {base_id}" if base_id else ""
+    return (
+        _paint("Experiment comparison matrix:", "bold", color)
+        + "\n"
+        + _table(headers, rows)
+        + footer
+    )
+
+
+def _format_trace(result, color):
+    if isinstance(result, dict) and "traces" in result:
+        items = result["traces"]
+        if not items:
+            return "No traces found."
+        rows = [
+            [
+                t["id"],
+                t["impact"][:12],
+                t["span_count"],
+                f"{t['total_duration_ms']}ms",
+                f"{t['validation_passed']}/{t['validation_total']}",
+                t["status_counts"].get("error", 0),
+                ", ".join(f"{k}={v}" for k, v in sorted((t.get("metrics") or {}).items())) or "-",
+            ]
+            for t in items
+        ]
+        return _table(
+            ["TRACE ID", "IMPACT", "SPANS", "DURATION", "VALIDATIONS", "ERRORS", "METRICS"], rows
+        )
+    if isinstance(result, dict) and "trace" in result and "summary" in result:
+        tr = result["trace"]
+        sm = result["summary"]
+        header = (
+            f"Trace: {tr['id']} · impact={tr['impact']} · "
+            f"spans={sm['span_count']} · total={sm['total_duration_ms']}ms"
+        )
+        lines = [_paint(header, "bold", color)]
+        if sm.get("metrics"):
+            lines.append(
+                "Aggregated metrics: "
+                + ", ".join(f"{k}={v}" for k, v in sorted(sm["metrics"].items()))
+            )
+        rows = []
+        for sp in tr.get("spans", []):
+            meta = []
+            for mk, mv in sorted((sp.get("metrics") or {}).items()):
+                meta.append(f"{mk}={mv}")
+            for ak, av in sorted((sp.get("attributes") or {}).items()):
+                meta.append(f"{ak}:{av}")
+            rows.append(
+                [
+                    sp["id"],
+                    sp["parent"] or "-",
+                    sp["kind"],
+                    sp["status"],
+                    f"{sp['duration_ms']}ms",
+                    sp["name"],
+                    ", ".join(meta) or "-",
+                ]
+            )
+        lines.append("")
+        lines.append(_table(["SPAN", "PARENT", "KIND", "STATUS", "TIME", "NAME", "META"], rows))
+        return "\n".join(lines)
+    if isinstance(result, dict) and "duration_delta_ms" in result and "spans" in result:
+        left, right = result["left"], result["right"]
+        delta = result["duration_delta_ms"]
+        header = (
+            f"Trace diff: {left['id']} ({left['total_duration_ms']}ms)"
+            f" -> {right['id']} ({right['total_duration_ms']}ms, {delta:+d}ms)"
+        )
+        lines = [_paint(header, "bold", color)]
+        if result.get("metrics"):
+            lines.append("")
+            lines.append(
+                _table(
+                    ["METRIC", "BEFORE", "AFTER", "DELTA"],
+                    [
+                        [
+                            k,
+                            v["before"] if v["before"] is not None else "-",
+                            v["after"] if v["after"] is not None else "-",
+                            f"{v['delta']:+g}" if isinstance(v["delta"], (int, float)) else "-",
+                        ]
+                        for k, v in result["metrics"].items()
+                    ],
+                )
+            )
+        rows = [
+            [
+                s["change"],
+                s["kind"],
+                s["name"],
+                f"{s['before_ms']}ms" if s["before_ms"] is not None else "-",
+                f"{s['after_ms']}ms" if s["after_ms"] is not None else "-",
+                f"{s['delta_ms']:+d}ms" if isinstance(s["delta_ms"], int) else "-",
+                f"{s['before_status'] or '-'} -> {s['after_status'] or '-'}"
+                if s["status_changed"]
+                else (s["after_status"] or "-"),
+            ]
+            for s in result["spans"]
+        ]
+        lines.append("")
+        lines.append(_table(["CHANGE", "KIND", "SPAN", "BEFORE", "AFTER", "DELTA", "STATUS"], rows))
+        return "\n".join(lines)
+    return design.json_bytes(result).decode().rstrip()
+
+
 def _format_evidence(args, result, color):
-    subcmd = getattr(args, "evidence_command", None)
+    subcmd = getattr(args, "evidence_command", None) or getattr(args, "exp_command", None)
+    if subcmd in {"table", "show", "list"} and isinstance(result, dict) and "runs" in result:
+        return _format_exp_table(result, color)
     if subcmd == "list":
         if not result:
             return "No evidence snapshots found."
@@ -659,8 +811,10 @@ def render(args, result, *, color=False):
         return _format_verify(result, color)
     if command == "stage":
         return _format_stage(result, color)
-    if command == "evidence":
+    if command in {"evidence", "exp"}:
         return _format_evidence(args, result, color)
+    if command == "trace":
+        return _format_trace(result, color)
     if command == "board":
         return _format_board(args, result, color)
     if command == "review":

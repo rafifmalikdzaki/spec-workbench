@@ -164,3 +164,57 @@ test('checkpoint confirm stays disabled for a malformed or already-taken version
   expect(confirmButton().hasAttribute('disabled')).toBe(true)
   expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('spec/v0.1.0 already pins this commit')
 })
+
+test('evidence tab renders multi-run experiment comparison matrix and traces tab renders trace summary and diff', async () => {
+  window.history.replaceState(null, '', '/?view=design&id=protocol')
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/session') return { ok: true, json: async () => ({
+      token: 'session-token', head: 'commit', revisions: [],
+      manifest: { processes: { preprocessing: { owner: 'researcher', checks: [] } }, diagrams: {} },
+    }) }
+    if (url.startsWith('/api/status')) return { ok: true, json: async () => ({
+      digest: 'imp-2', processes: {}, checks: {}, diagrams: {}, paths: [], unmapped: [],
+      proposals: [], dispositions: {}, stack: {},
+    }) }
+    if (url === '/api/evidence') return { ok: true, json: async () => ([
+      {
+        id: 'candidate-2', provider: 'json', classification: 'measured', status: 'finished', source: null,
+        fetched_at: '2026-11-22T10:00:00Z', metrics: { c_index: 0.84 }, parameters: { l2: 0.1 }, provenance: {}, environment: {},
+      },
+      {
+        id: 'baseline-1', provider: 'json', classification: 'synthetic', status: 'finished', source: null,
+        fetched_at: '2026-11-22T09:00:00Z', metrics: { c_index: 0.78 }, parameters: { l2: 0.5 }, provenance: {}, environment: {},
+      },
+    ]) }
+    if (url === '/api/traces') return { ok: true, json: async () => ([
+      {
+        id: 'trace-beta-2222', impact: 'imp-2',
+        spans: [{
+          id: 's1', parent: null, name: 'Export context', kind: 'handoff', status: 'ok',
+          started_at: '2026-11-22T10:00:00Z', duration_ms: 40, error_type: null, links: ['preprocessing'],
+          metrics: { tokens_in: 120 }, attributes: { model: 'verifier' },
+        }],
+      },
+      {
+        id: 'trace-alpha-1111', impact: 'imp-1',
+        spans: [{
+          id: 's1', parent: null, name: 'Export context', kind: 'handoff', status: 'ok',
+          started_at: '2026-11-22T09:00:00Z', duration_ms: 25, error_type: null, links: ['preprocessing'],
+        }],
+      },
+    ]) }
+    return { ok: true, json: async () => ({ path: 'docs/protocol.md', kind: 'protocol', source: '# Protocol', hash: 'h' }) }
+  }))
+  render(<App />)
+  await screen.findByRole('heading', { level: 2, name: 'Protocol' })
+  fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }))
+  const matrix = await screen.findByRole('region', { name: 'Experiment comparison' })
+  expect(matrix.textContent).toContain('Experiment comparison (2 runs)')
+  expect(matrix.textContent).toContain('0.84 (+0.06)')
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Traces' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Open trace trace-be' }))
+  expect(document.querySelector('.trace-summary')?.textContent).toContain('1 span · 40 ms total · tokens_in: 120')
+  const comp = await screen.findByRole('region', { name: 'Trace comparison' })
+  expect(comp.textContent).toContain('+15 ms')
+})

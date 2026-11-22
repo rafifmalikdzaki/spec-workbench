@@ -274,3 +274,17 @@ test('a stale expected hash is shown as a conflict and is not retried', async ()
   // Exactly one attempt: a conflict is a stop, not a reason to try again.
   expect(exportPost(request)).toHaveLength(1)
 })
+
+test('affected subgraph toggle slices the pipeline to affected processes and shows critical path depth', async () => {
+  window.history.replaceState(null, '', '/?view=design')
+  mockRequests()
+  render(<App />)
+  await pipeline()
+  expect(document.querySelector('.pipeline-summary')?.textContent).toContain('5-stage critical path')
+  const toggle = await screen.findByRole('button', { name: 'Affected subgraph' })
+  fireEvent.click(toggle)
+  await waitFor(() => expect(nodes()).toHaveLength(1))
+  expect(nodes()[0].dataset.pipelineNode).toBe('preprocessing')
+  fireEvent.click(screen.getByRole('button', { name: 'Show full DAG' }))
+  await waitFor(() => expect(nodes()).toHaveLength(7))
+})

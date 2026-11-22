@@ -157,6 +157,8 @@ def add_arguments(cli, sub, common=None):
         "reply",
         "resolve",
         "rename",
+        "layout",
+        "populate-dag",
         "push",
         "pull",
     ):
@@ -217,6 +219,8 @@ def add_arguments(cli, sub, common=None):
             command.add_argument("--op-id", type=identity)
         if name == "rename":
             command.add_argument("title")
+            command.add_argument("--op-id", type=identity)
+        if name in {"layout", "populate-dag"}:
             command.add_argument("--op-id", type=identity)
 
     version = actions.add_parser("import", parents=parents)
@@ -435,6 +439,10 @@ def run(args):
         return client.request(f"{path}/export")
 
     op_id = getattr(args, "op_id", None) or uuid4().hex
+    if command == "layout":
+        return client.request(f"{path}/layout", payload={"op_id": op_id})
+    if command == "populate-dag":
+        return client.request(f"{path}/populate-pipeline", payload={"op_id": op_id})
     if command == "apply":
         operation = json_file(args.file)
     elif command == "add":
