@@ -1,0 +1,101 @@
+{
+  "board": {
+    "id": "ca40c6a58e824596828bd22546249828",
+    "items": [
+      {
+        "height": 160,
+        "id": "chunker",
+        "kind": "card",
+        "ref": null,
+        "text": "Cluster-disjoint IDF and sliding chunks.",
+        "title": "Deterministic chunker",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 260,
+        "x": 80,
+        "y": 100
+      },
+      {
+        "height": 160,
+        "id": "fusion",
+        "kind": "card",
+        "ref": null,
+        "text": "Fuse BM25 lexical and dense cosine rankings.",
+        "title": "RRF merger (k=60)",
+        "versions": {
+          "height": 2,
+          "kind": 2,
+          "ref": 2,
+          "text": 2,
+          "title": 2,
+          "width": 2,
+          "x": 2,
+          "y": 2
+        },
+        "width": 260,
+        "x": 400,
+        "y": 100
+      },
+      {
+        "height": 160,
+        "id": "flow",
+        "kind": "mermaid",
+        "ref": null,
+        "text": "flowchart LR\n  lexical[BM25] --> rrf[RRF k=60]\n  dense[Cosine] --> rrf",
+        "title": "Retrieval pipeline",
+        "versions": {
+          "height": 3,
+          "kind": 3,
+          "ref": 3,
+          "text": 3,
+          "title": 3,
+          "width": 3,
+          "x": 3,
+          "y": 3
+        },
+        "width": 260,
+        "x": 220,
+        "y": 300
+      }
+    ],
+    "kind": "study",
+    "links": [
+      {
+        "from": "chunker",
+        "id": "l-fuse",
+        "label": "feeds",
+        "to": "fusion"
+      }
+    ],
+    "revision": 6,
+    "threads": [
+      {
+        "comments": [
+          {
+            "actor": {
+              "id": "morgan-peer",
+              "role": "member",
+              "verified": true
+            },
+            "body": "Document p95 latency delta alongside nDCG@5 gain.",
+            "created_at": "2026-11-22T04:20:18.543476+00:00",
+            "id": "thr-latency"
+          }
+        ],
+        "id": "thr-latency",
+        "item_id": "fusion",
+        "resolved": true
+      }
+    ],
+    "title": "Hybrid RAG Retrieval Architecture"
+  },
+  "schema": 1
+}

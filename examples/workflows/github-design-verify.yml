@@ -1,0 +1,49 @@
+name: Design lock and impact check
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  design-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install workbench CLI
+        run: uv sync --locked
+
+      - name: Doctor and baseline status
+        run: |
+          uv run spec doctor
+          uv run spec status --from "origin/${{ github.base_ref }}" --lock --exit-code || true
+          uv run spec diff --stat --from "origin/${{ github.base_ref }}"
+
+      - name: Render pipeline impact DAG
+        run: |
+          {
+            echo "## Design pipeline DAG"
+            echo '```mermaid'
+            uv run spec dag --format mermaid --from "origin/${{ github.base_ref }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce lock, headings, dispositions, checks, and evidence
+        run: |
+          uv run spec verify \
+            --from "origin/${{ github.base_ref }}" \
+            --run-checks

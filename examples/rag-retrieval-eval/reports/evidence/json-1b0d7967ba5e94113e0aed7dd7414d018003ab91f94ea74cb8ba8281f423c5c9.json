@@ -1,0 +1,32 @@
+{
+  "digest": "1b0d7967ba5e94113e0aed7dd7414d018003ab91f94ea74cb8ba8281f423c5c9",
+  "run": {
+    "classification": "synthetic",
+    "environment": {
+      "python": "3.12"
+    },
+    "fetched_at": "2026-11-22T04:20:18.538126+00:00",
+    "id": "bm25-lexical-baseline",
+    "metrics": {
+      "held_out_queries": 8,
+      "ndcg_at_5": 0.625,
+      "p95_latency_ms": 4.2,
+      "recall_at_10": 0.625
+    },
+    "parameters": {
+      "chunk_count": 18,
+      "mode": "bm25",
+      "rrf_k": null
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "1236bb1f9b5a6f9ac6c7554c1baeaee9ae09d55f",
+      "config": "lexical-bm25-k1_1.5",
+      "data": "synthetic-handbook-clusters-v1"
+    },
+    "provider": "json",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

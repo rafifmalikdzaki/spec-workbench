@@ -1,0 +1,69 @@
+{
+  "id": "cohort-trace-20261122",
+  "impact": "preprocessing-fit-isolation",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 18,
+      "error_type": null,
+      "id": "handoff-1",
+      "kind": "handoff",
+      "links": [
+        "preprocessing"
+      ],
+      "name": "Export cohort design context",
+      "parent": null,
+      "started_at": "2026-11-22T09:00:00+00:00",
+      "status": "ok"
+    },
+    {
+      "duration_ms": 42,
+      "error_type": null,
+      "id": "model-1",
+      "kind": "model",
+      "links": [
+        "src/pipeline.py"
+      ],
+      "name": "Inspect scaler fit partition",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T09:00:00.020000+00:00",
+      "status": "ok"
+    },
+    {
+      "duration_ms": 15,
+      "error_type": null,
+      "id": "tool-1",
+      "kind": "tool",
+      "links": [],
+      "name": "Edit candidate L2 regularization weights",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T09:00:00.070000+00:00",
+      "status": "ok"
+    },
+    {
+      "duration_ms": 29,
+      "error_type": null,
+      "id": "check-1",
+      "kind": "validation",
+      "links": [
+        "preprocessing",
+        "metrics"
+      ],
+      "name": "repro:preprocessing:check-1",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T09:00:00.090000+00:00",
+      "status": "ok"
+    },
+    {
+      "duration_ms": 11,
+      "error_type": null,
+      "id": "result-1",
+      "kind": "result",
+      "links": [],
+      "name": "Record synthetic risk evaluation",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T09:00:00.125000+00:00",
+      "status": "ok"
+    }
+  ]
+}

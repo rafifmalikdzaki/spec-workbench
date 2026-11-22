@@ -1,0 +1,12 @@
+flowchart LR
+  subgraph Index
+    split[Cluster split] --> chunk[Tokenize chunks]
+  end
+  subgraph Retrieval
+    bm25[Lexical BM25] --> rrf[RRF k=60 fusion]
+    dense[Semantic cosine] --> rrf
+    rrf --> score[Compute nDCG@5 & Recall@10]
+  end
+  chunk --> bm25
+  chunk --> dense
+  split --> score

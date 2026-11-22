@@ -1,0 +1,9 @@
+flowchart LR
+  subgraph Cohort
+    split[Split by clinic ID] --> fit[Fit scaler on train clinics]
+  end
+  subgraph RiskModel
+    train[Fit regularized weights] --> score[Score held-out clinics]
+  end
+  fit --> train
+  split --> score

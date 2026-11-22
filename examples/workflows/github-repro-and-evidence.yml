@@ -1,0 +1,51 @@
+name: Incremental repro and evidence summary
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repro-and-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Restore stage fingerprint cache
+        uses: actions/cache@v4
+        with:
+          path: .spec-workbench/repro.json
+          key: spec-repro-${{ runner.os }}-${{ hashFiles('design.lock.json') }}
+          restore-keys: |
+            spec-repro-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run incremental stage checks
+        run: |
+          uv run spec repro --dry-run
+          uv run spec repro
+
+      - name: Import synthetic evaluation summary and summarize evidence
+        if: always()
+        run: |
+          if [ -f outputs/run-summary.json ]; then
+            uv run spec evidence json outputs/run-summary.json --class synthetic
+          fi
+          {
+            echo "## Recorded evidence snapshots"
+            echo '```text'
+            uv run spec evidence list --human
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

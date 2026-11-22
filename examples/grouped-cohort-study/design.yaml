@@ -1,0 +1,84 @@
+schema: 1
+design_lead: alex-lead
+design_backup: sam-backup
+protocol: docs/protocol.md
+watch: [src/**]
+stack: [pyproject.toml]
+processes:
+  input:
+    path: docs/design/input.md
+    owner: alex-lead
+    backup: sam-backup
+    decisions: [input-patient-cohort]
+    code: [src/pipeline.py]
+    checks: [python3 src/pipeline.py --check input]
+    diagrams: [study-activity, leakage-scenario]
+  preprocessing:
+    path: docs/design/preprocessing.md
+    owner: alex-lead
+    backup: sam-backup
+    decisions: [preprocessing-train-only-scaler]
+    depends_on: [input]
+    code: [src/pipeline.py]
+    checks: [python3 src/pipeline.py --check preprocessing]
+    diagrams: [study-activity, leakage-scenario]
+  modeling:
+    path: docs/design/modeling.md
+    owner: alex-lead
+    backup: sam-backup
+    decisions: [modeling-regularized-risk]
+    depends_on: [preprocessing, loss, architecture]
+    code: [src/pipeline.py]
+    checks: [python3 src/pipeline.py --check modeling]
+    diagrams: [study-activity]
+  loss:
+    path: docs/design/loss.md
+    owner: alex-lead
+    backup: sam-backup
+    decisions: [loss-pairwise-concordance]
+    code: [src/pipeline.py]
+    checks: [python3 src/pipeline.py --check loss]
+    diagrams: [study-activity]
+  architecture:
+    path: docs/design/architecture.md
+    owner: alex-lead
+    backup: sam-backup
+    decisions: [architecture-reproducible-pipeline]
+    code: [src/pipeline.py, pyproject.toml]
+    checks: [python3 src/pipeline.py --check architecture]
+    diagrams: [review-use-cases, review-sequence]
+  metrics:
+    path: docs/design/metrics.md
+    owner: alex-lead
+    backup: sam-backup
+    decisions: [metrics-clinic-concordance]
+    depends_on: [modeling]
+    code: [src/pipeline.py]
+    checks: [python3 src/pipeline.py --check metrics]
+    required_evidence: [reports/evidence/json-97d35a1e6860fc667da21332e25e8aed716a9688b3d2c0a9c93ba82134bc731f.json]
+    diagrams: [study-activity]
+  analysis:
+    path: docs/design/analysis.md
+    owner: alex-lead
+    backup: sam-backup
+    decisions: [analysis-subgroup-calibration]
+    depends_on: [metrics]
+    code: [src/pipeline.py]
+    checks: [python3 src/pipeline.py --check analysis]
+    diagrams: [review-sequence, leakage-scenario]
+diagrams:
+  review-use-cases:
+    kind: use-case
+    path: docs/design/review-use-cases.mmd
+    nodes: [design, inspect, signoff]
+  review-sequence:
+    kind: sequence
+    path: docs/design/review-sequence.mmd
+  leakage-scenario:
+    kind: scenario
+    path: docs/design/leakage-scenario.mmd
+    nodes: [fit, leakage, review]
+  study-activity:
+    kind: activity
+    path: docs/design/study-activity.mmd
+    nodes: [split, fit, train, score]

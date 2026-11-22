@@ -1,0 +1,18 @@
+{
+  "checklist": [
+    "Ranker design and IDF fit stay isolated from test queries"
+  ],
+  "item_ids": [
+    "chunker",
+    "fusion"
+  ],
+  "objective": "Verify cluster-isolated IDF and RRF k=60 fusion before baseline sign-off.",
+  "owner": "alex-author",
+  "results": "Confirm nDCG@5 >= 0.80 with p95 latency delta recorded.",
+  "review_kind": "design",
+  "reviewers": [
+    "riley-reviewer",
+    "morgan-peer"
+  ],
+  "title": "Hybrid BM25 + dense RRF evaluation"
+}

@@ -1,0 +1,84 @@
+schema: 1
+design_lead: alex-author
+design_backup: riley-reviewer
+protocol: docs/protocol.md
+watch: [src/**]
+stack: [pyproject.toml]
+processes:
+  input:
+    path: docs/design/input.md
+    owner: riley-reviewer
+    backup: alex-author
+    decisions: [input-corpus-and-queries]
+    code: [src/eval_retrieval.py]
+    checks: [python3 src/eval_retrieval.py --check input]
+    diagrams: [study-activity, leakage-scenario]
+  preprocessing:
+    path: docs/design/preprocessing.md
+    owner: riley-reviewer
+    backup: alex-author
+    decisions: [preprocessing-deterministic-chunking]
+    depends_on: [input]
+    code: [src/eval_retrieval.py]
+    checks: [python3 src/eval_retrieval.py --check preprocessing]
+    diagrams: [study-activity, leakage-scenario]
+  modeling:
+    path: docs/design/modeling.md
+    owner: alex-author
+    backup: riley-reviewer
+    decisions: [modeling-hybrid-rrf-retriever]
+    depends_on: [preprocessing, loss, architecture]
+    code: [src/eval_retrieval.py]
+    checks: [python3 src/eval_retrieval.py --check modeling]
+    diagrams: [study-activity]
+  loss:
+    path: docs/design/loss.md
+    owner: alex-author
+    backup: riley-reviewer
+    decisions: [loss-contrastive-margin]
+    code: [src/eval_retrieval.py]
+    checks: [python3 src/eval_retrieval.py --check loss]
+    diagrams: [study-activity]
+  architecture:
+    path: docs/design/architecture.md
+    owner: alex-author
+    backup: riley-reviewer
+    decisions: [architecture-two-stage-index]
+    code: [src/eval_retrieval.py, pyproject.toml]
+    checks: [python3 src/eval_retrieval.py --check architecture]
+    diagrams: [review-use-cases, review-sequence]
+  metrics:
+    path: docs/design/metrics.md
+    owner: riley-reviewer
+    backup: alex-author
+    decisions: [metrics-ndcg-and-recall]
+    depends_on: [modeling]
+    code: [src/eval_retrieval.py]
+    checks: [python3 src/eval_retrieval.py --check metrics]
+    required_evidence: [reports/evidence/wandb-b1cf85c3308877e77bfd0d1e8d01cd00568dcf775390bdd3c15329fc57266de4.json]
+    diagrams: [study-activity]
+  analysis:
+    path: docs/design/analysis.md
+    owner: riley-reviewer
+    backup: alex-author
+    decisions: [analysis-lexical-vs-hybrid]
+    depends_on: [metrics]
+    code: [src/eval_retrieval.py]
+    checks: [python3 src/eval_retrieval.py --check analysis]
+    diagrams: [review-sequence, leakage-scenario]
+diagrams:
+  review-use-cases:
+    kind: use-case
+    path: docs/design/review-use-cases.mmd
+    nodes: [board, pin, export]
+  review-sequence:
+    kind: sequence
+    path: docs/design/review-sequence.mmd
+  leakage-scenario:
+    kind: scenario
+    path: docs/design/leakage-scenario.mmd
+    nodes: [inspect, check, gate]
+  study-activity:
+    kind: activity
+    path: docs/design/study-activity.mmd
+    nodes: [chunk, bm25, rrf, score]

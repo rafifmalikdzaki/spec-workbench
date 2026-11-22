@@ -1,0 +1,5 @@
+flowchart TD
+  edit[Change chunker or fusion parameter] --> inspect[Compare against v0.1.0 lock]
+  inspect --> check{Does IDF or split read test clusters?}
+  check -->|Yes| gate[Require retrieval owner sign-off and evidence refresh]
+  check -->|No| pass[Run spec repro and update disposition]

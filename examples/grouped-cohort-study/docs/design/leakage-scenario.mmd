@@ -1,0 +1,5 @@
+flowchart TD
+  change[Developer modifies scaler or split] --> fit[Compare against design lock]
+  fit --> leakage{Does normalization read held-out clinics?}
+  leakage -->|Yes| review[Trigger preprocessing, modeling, metrics review]
+  leakage -->|No| record[Record disposition and evidence]

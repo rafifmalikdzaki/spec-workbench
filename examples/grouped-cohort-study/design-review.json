@@ -1,0 +1,7 @@
+{
+  "dispositions": {
+    "preprocessing": "Synthetic example disposition: median biomarker imputation and mean/std scaling remain strictly scoped to training clinics 0..7."
+  },
+  "impact": "example-baseline-digest",
+  "schema": 1
+}
