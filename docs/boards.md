@@ -26,6 +26,8 @@ uv run spec board connect BOARD_ID cohort protocol --label grounds
 uv run spec board comment BOARD_ID cohort "Record why each group is held out."
 uv run spec board reply BOARD_ID THREAD_ID "Split by subject ID."
 uv run spec board resolve BOARD_ID THREAD_ID
+uv run spec board populate-dag BOARD_ID
+uv run spec board layout BOARD_ID
 uv run spec board context BOARD_ID --item cohort
 uv run spec board history BOARD_ID
 uv run spec --server https://boards.example.org board push BOARD_ID
@@ -41,6 +43,21 @@ board with `spec board export BOARD_ID` and create a study copy with
 `spec board import FILE`, or transfer between local and configured remote boards
 with `spec board push` and `spec board pull`. A transfer has a new board ID.
 Existing local boards and their review approvals stay at their original home.
+
+### Auto-layout (`Tidy`), DAG import, frame fit, and live artifact badges
+
+- **Import pipeline (`spec board populate-dag BOARD_ID`):** On an empty study
+  board in the browser (or via the CLI on any study board), **Import pipeline**
+  materializes every process declared in `design.yaml` as an `artifact:<id>`
+  card and connects them with directed dependency wires matching `depends_on`.
+- **Topological auto-layout (`spec board layout BOARD_ID` / `Tidy`):** Arranges
+  connected cards top-to-bottom by longest incoming dependency rank and packs
+  standalone notes into a 3-column grid below the connected graph.
+- **Fit to frame:** Selecting a `frame` item opens **Fit to frame** in the
+  inspector, zooming and centering the canvas camera on that frame's bounding box.
+- **Live artifact status badges:** Cards linked to `artifact:<process_id>`
+  automatically display their repository state (`Review needed`, `Affected`, or
+  `Verified`) when not covered by an active pinned review badge.
 
 ## Pin and review a design
 

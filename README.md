@@ -17,6 +17,35 @@ store semantics and report schemas.
 
 ---
 
+## Why Spec Workbench? (Four-Tool Convergence)
+
+Research engineering teams typically split design diagrams, pipeline orchestration,
+experiment tracking, and agent observability across four disconnected tools.
+Spec Workbench unifies those four roles into one local-first, Git- and SQLite-backed
+workspace with zero external cloud dependencies:
+
+```mermaid
+flowchart TB
+    subgraph Roles["Four Roles in One Local-First Workbench"]
+        LC["Lucidchart Role<br/>Spatial Boards, Auto-Layout ('Tidy'),<br/>DAG-to-Board Import & Live Artifact Badges"]
+        DG["DAG Engine Role<br/>Topological Process Graph, Critical Path,<br/>Subgraph Slicing (--upstream / --downstream)"]
+        DV["DVC Role<br/>design.yaml + design.lock.json,<br/>Granular Repro Cache & spec exp Matrix"]
+        LS["LangSmith Role<br/>Metadata-Safe Span Waterfalls,<br/>Span Metrics/Attributes & Trace Diffing"]
+    end
+    LC <-->|"artifact:&lt;id&gt; links &<br/>pinned review snapshots"| DG
+    DG <-->|"SHA-256 stage fingerprints &<br/>component drift reasons"| DV
+    DV <-->|"validation spans &<br/>impact digest binding"| LS
+```
+
+| Capability Pillar | Inspired By | What Spec Workbench Provides |
+| --- | --- | --- |
+| **Collaborative Spatial Canvas & Review** | **Lucidchart** | Masterboard + Study canvases (`note`, `card`, `mermaid`, `frame`, `link`), per-field optimistic CAS (TLA+ verified), one-click topological auto-layout (`spec board layout` / **Tidy**), one-click **Import pipeline** (`spec board populate-dag`), frame camera fit, live `artifact:<id>` health badges, and multi-reviewer pinned design reviews |
+| **Dependency Graph & Impact Propagation** | **DAG Engines** | Top-to-bottom layered DAG (`spec dag` in ASCII, Mermaid, DOT, and interactive SVG), critical-path calculation (by hop count or `repro.json` stage duration), subgraph slicing (`--upstream`, `--downstream`, `--only-affected` / **Affected subgraph** toggle), and cycle-safe back-edge rendering |
+| **Reproducible Pipelines & Experiment Matrix** | **DVC** | `design.yaml` manifest + `design.lock.json` SHA-256 lockfile, content-addressed incremental stage runner (`spec repro`) with component-level drift explanations (`doc changed`, `diagrams changed`, `code changed`, `upstream changed`), and multi-run experiment comparison matrices (`spec exp show` / `spec evidence table` + web **Experiment comparison** matrix) |
+| **Privacy-Preserving Agent & Run Observability** | **LangSmith** | Hierarchical span waterfall (`handoff`, `model`, `tool`, `validation`, `retry`, `result`), metadata-safe numeric span `metrics` and label-validated `attributes` (strictly blocking raw prompts/PII), trace rollup summaries, and side-by-side latency & status diffing (`spec trace list|show|diff` + web **Trace comparison**) |
+
+---
+
 ## Visual tour
 
 The workbench separates **Library**, **Pipeline**, and **Board** so repository
@@ -176,7 +205,7 @@ spec blame ARTIFACT [--at REF]     # grouped Git blame attribution
 spec show ARTIFACT [--at REF] [--open]
 spec edit ARTIFACT [--stdin]       # hash-checked source edits
 spec open TARGET [--export] [--wait]
-spec dag [--from REF] [--format ascii|mermaid|dot] [--export] [--open]
+spec dag [PROCESS ...] [--from REF] [--format ascii|mermaid|dot] [--upstream] [--downstream] [--only-affected] [--export] [--open]
 spec repro [PROCESS ...] [--dry-run] [--force] [--single-item] [--downstream] [--keep-going]
 spec verify [--from REF] [--to REF] [--run-checks] [--all-evidence]
 spec stage PROCESS [--add-code ...] [--add-check ...] [--add-dep ...] [--add-evidence ...] [--lock]
@@ -185,8 +214,11 @@ spec checkpoint list | approve vX.Y.Z [--commit SHA]
 spec stack [--from REF]            # resolved pyproject/uv.lock/package.json/bun.lock inventory
 spec context [--from REF]          # scoped JSON context bundle
 spec handoff --from vA.B.C --to vX.Y.Z
-spec evidence json|mlflow|wandb|list|show|diff ...
-spec agent-start | propose FILE | trace [FILE]
+spec evidence json|mlflow|wandb|list|table|show|diff ...
+spec exp show|table|list|diff [--class ...] [--provider ...] [--metric ...] [--param ...] [--sort-by ...] [--baseline ...]
+spec agent-start | propose FILE | trace [FILE | list | show ID | diff LEFT RIGHT]
+spec board list|new|show|add|edit|connect|disconnect|rm|layout|populate-dag|comment|reply|resolve|history|export|import|push|pull ...
+spec review open|list|show|judge|block|respond|resolve|comment|approve|export|apply ...
 spec config list|get|set|unset [--global]
 spec doctor                        # verify git, manifest, lock, board DB, display, editor
 spec completion bash|zsh|fish      # shell completion scripts
@@ -220,9 +252,12 @@ and supports ASCII, Mermaid, DOT, file export (`docs/design/pipeline.mmd`), and
 interactive previewing:
 
 ```sh
-uv run spec dag --format ascii              # status-annotated rows (impact / review needed)
-uv run spec dag --format mermaid --open     # render preview & auto-open in Mermaid editor
-uv run spec open study-activity             # open any Markdown/Mermaid artifact or `pipeline`
+uv run spec dag --format ascii                          # status-annotated rows + critical path
+uv run spec dag modeling --upstream                     # slice DAG to upstream ancestors of modeling
+uv run spec dag preprocessing --downstream              # slice DAG to downstream dependents
+uv run spec dag --only-affected                         # slice DAG to affected processes only
+uv run spec dag --format mermaid --open                 # render preview & auto-open in Mermaid editor
+uv run spec open study-activity                         # open any Markdown/Mermaid artifact or `pipeline`
 ```
 
 When `--open` is requested (on `spec dag --open`, `spec open`, or `spec show --open`)
@@ -253,8 +288,11 @@ uv run spec repro input --downstream        # run input and downstream dependent
 uv run spec verify --run-checks             # enforce fresh lock + headings + dispositions + evidence + repro
 ```
 
-Passed runs cache results in `.spec-workbench/repro.json` and emit an execution
-trace in `.spec-workbench/traces/`.
+Passed runs cache results and component hashes (`doc`, `diagrams`, `files`,
+`upstream`) in `.spec-workbench/repro.json` and emit an execution trace in
+`.spec-workbench/traces/`. When a stage becomes stale, `spec repro` reports the
+exact component that drifted (`doc changed`, `diagrams changed`,
+`code changed (src/prep.py)`, or `upstream changed (preprocessing)`).
 
 ### Layered config & shell completions
 
@@ -283,6 +321,8 @@ uv run spec board add "$BOARD" "Clinic split" --kind card --item-id split --ref 
 uv run spec board add "$BOARD" "Train scaler" --kind card --item-id scaler --x 360 --y 120
 uv run spec board edit "$BOARD" scaler --text "Fit mean and std exclusively on training clinics."
 uv run spec board connect "$BOARD" split scaler --label "train clinics"
+uv run spec board layout "$BOARD"                 # deterministic topological auto-layout ("Tidy")
+uv run spec board populate-dag "$BOARD"           # materialize design.yaml stages & edges onto the board
 uv run spec board comment "$BOARD" scaler "Confirm zero-variance fallback handling."
 uv run spec board history "$BOARD"
 
@@ -330,6 +370,8 @@ uv run --extra mlflow spec evidence mlflow RUN_ID --class measured --metric accu
 uv run --extra wandb spec evidence wandb ENTITY/PROJECT/RUN --class measured --metric f1
 uv run spec evidence list
 uv run spec evidence diff baseline-id candidate-id
+uv run spec exp show --sort-by accuracy           # multi-run experiment comparison matrix with baseline deltas
+uv run spec exp diff baseline-id candidate-id
 ```
 
 During PR verification (`spec verify` or `spec-github`), `validate_evidence`
@@ -340,10 +382,17 @@ Autonomous agents can participate cleanly without exposing raw prompts or chain
 of thought:
 1. Run `spec agent-start --from v0.1.0 --json` to receive scoped diffs, checks,
    and a fresh `trace_id`.
-2. Record custom tool/validation spans with `spec_workbench.evidence.Trace` or
-   import traces via `spec trace trace.json`.
-3. Submit line-cited findings with `spec propose proposal.json`.
-4. Read [Agent handoff workflow](examples/workflows/agent-handoff-workflow.md) and
+2. Record custom tool/validation spans with `spec_workbench.evidence.Trace`
+   (including finite numeric `metrics` and label-safe `attributes`) or import
+   traces via `spec trace trace.json`.
+3. Inspect and compare traces from the CLI or web `Traces` tab:
+   ```sh
+   uv run spec trace list
+   uv run spec trace show TRACE_ID
+   uv run spec trace diff BASELINE_TRACE_ID CANDIDATE_TRACE_ID
+   ```
+4. Submit line-cited findings with `spec propose proposal.json`.
+5. Read [Agent handoff workflow](examples/workflows/agent-handoff-workflow.md) and
    the [research-design skill](skills/research-design/SKILL.md).
 
 ---
@@ -449,6 +498,27 @@ tests/                pytest suites, state-machine property tests, Chromium walk
                       and container smoke test
 workbench             Docker Compose wrapper for the local stack
 ```
+
+## Open-source & contributing guidelines
+
+Spec Workbench is designed for open-source and public research repositories:
+
+1. **Data & credential hygiene:** Keep raw datasets (`data/`), unreviewed run
+   artifacts (`outputs/`), local SQLite state (`.spec-workbench/`), and secrets
+   out of Git. Only commit digest-verified `schema: 1` evidence summaries under
+   `reports/evidence/` with an explicit `classification` (`synthetic`,
+   `diagnostic`, or `measured`).
+2. **Design impact first:** Before making a material code or modeling change,
+   check `uv run spec status` and `uv run spec dag --only-affected`. Update the
+   corresponding process specification in `docs/design/`, record dispositions for
+   affected stages, and refresh `design.lock.json` with `uv run spec lock`.
+3. **Local hooks & fast CI:** Run `hk install` (requires `hk` 2.13+) once per
+   clone to enable automatic Ruff formatting/linting on `pre-commit` and the full
+   fast test suite (`just lint`, `pytest`, Vitest, and OpenTUI tests/typecheck) on
+   `pre-push`.
+4. **UI design system:** The web workbench follows [web/DESIGN.md](web/DESIGN.md),
+   using `@ui-sdk/react` primitives, a single green-black chrome + cream paper
+   palette, and a single 160ms state-transition curve.
 
 ## Further reading
 
