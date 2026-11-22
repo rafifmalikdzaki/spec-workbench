@@ -1,0 +1,137 @@
+schema: 1
+design_lead: dana-forecast-lead
+design_backup: eli-sensor-peer
+protocol: docs/protocol.md
+processes:
+  input:
+    owner: dana-forecast-lead
+    backup: eli-sensor-peer
+    path: docs/design/input.md
+    decisions:
+      - rolling-origin-horizon-split
+    diagrams:
+      - study-activity
+      - leakage-scenario
+    code:
+      - src/forecast_eval.py
+    checks:
+      - python3 src/forecast_eval.py --check input
+  preprocessing:
+    owner: dana-forecast-lead
+    backup: eli-sensor-peer
+    path: docs/design/preprocessing.md
+    depends_on:
+      - input
+    decisions:
+      - causal-prefix-normalization
+    diagrams:
+      - study-activity
+      - leakage-scenario
+    code:
+      - src/forecast_eval.py
+    checks:
+      - python3 src/forecast_eval.py --check preprocessing
+  loss:
+    owner: eli-sensor-peer
+    backup: dana-forecast-lead
+    path: docs/design/loss.md
+    decisions:
+      - huber-residual-penalty
+    diagrams:
+      - study-activity
+    code:
+      - src/forecast_eval.py
+    checks:
+      - python3 src/forecast_eval.py --check loss
+  architecture:
+    owner: eli-sensor-peer
+    backup: dana-forecast-lead
+    path: docs/design/architecture.md
+    decisions:
+      - causal-state-estimator
+    diagrams:
+      - study-activity
+      - review-use-cases
+    code:
+      - src/forecast_eval.py
+    checks:
+      - python3 src/forecast_eval.py --check architecture
+  modeling:
+    owner: dana-forecast-lead
+    backup: eli-sensor-peer
+    path: docs/design/modeling.md
+    depends_on:
+      - preprocessing
+      - loss
+      - architecture
+    decisions:
+      - kalman-drift-gain
+    diagrams:
+      - study-activity
+      - review-sequence
+    code:
+      - src/forecast_eval.py
+    checks:
+      - python3 src/forecast_eval.py --check modeling
+  metrics:
+    owner: eli-sensor-peer
+    backup: dana-forecast-lead
+    path: docs/design/metrics.md
+    depends_on:
+      - modeling
+    decisions:
+      - event-f1-and-mase-gate
+    diagrams:
+      - review-sequence
+    code:
+      - src/forecast_eval.py
+    required_evidence:
+      - reports/evidence/*.json
+    checks:
+      - python3 src/forecast_eval.py --check metrics
+  analysis:
+    owner: dana-forecast-lead
+    backup: eli-sensor-peer
+    path: docs/design/analysis.md
+    depends_on:
+      - metrics
+    decisions:
+      - false-alarm-burst-bound
+    diagrams:
+      - review-use-cases
+      - review-sequence
+    code:
+      - src/forecast_eval.py
+    checks:
+      - python3 src/forecast_eval.py --check analysis
+diagrams:
+  study-activity:
+    kind: activity
+    path: docs/design/study-activity.mmd
+    nodes:
+      - stream
+      - prefix
+      - filter
+      - score
+      - gate
+  leakage-scenario:
+    kind: scenario
+    path: docs/design/leakage-scenario.mmd
+    nodes:
+      - lookahead
+      - causal
+      - horizon
+  review-use-cases:
+    kind: use-case
+    path: docs/design/review-use-cases.mmd
+    nodes:
+      - lead
+      - peer
+      - gate
+  review-sequence:
+    kind: sequence
+    path: docs/design/review-sequence.mmd
+    nodes:
+      - researcher
+      - cli
+      - evidence

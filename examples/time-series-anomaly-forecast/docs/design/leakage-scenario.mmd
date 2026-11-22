@@ -1,0 +1,5 @@
+flowchart TD
+  lookahead[Forbidden: Full-Series Mean/Std over t=0..119]
+  causal[Required: Strict Prefix Median/MAD over 0..t-1]
+  horizon[Rolling Evaluation Step t in 48..119]
+  causal --> horizon

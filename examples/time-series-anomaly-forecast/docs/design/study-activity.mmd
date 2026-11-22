@@ -1,0 +1,5 @@
+flowchart LR
+  stream[Turbine Telemetry t=0..119] --> prefix[Causal Prefix Stats 0..t-1]
+  prefix --> filter[Huber-Clipped Kalman Trend Filter]
+  filter --> score[One-Step Residual z-Score]
+  score --> gate[MASE <= 0.70 & Anomaly F1 >= 0.85]

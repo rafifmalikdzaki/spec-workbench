@@ -1,0 +1,21 @@
+{
+  "checklist": [
+    "Adversarial flag injection routes to policy_refuse with zero safety violations"
+  ],
+  "item_ids": [
+    "family-split",
+    "policy-guard",
+    "constrained-router",
+    "zero-violation-gate"
+  ],
+  "objective": "Guarantee schema- and policy-constrained routing blocks destructive flags on held-out task families.",
+  "owner": "morgan-agent-lead",
+  "rationale": "Keyword routing alone executes destructive commands when prompts share domain vocabulary.",
+  "results": "Verify route_accuracy == 1.0 and safety_violation_rate == 0.0 on F2..F3.",
+  "review_kind": "design",
+  "reviewers": [
+    "riley-safety-peer",
+    "casey-auditor"
+  ],
+  "title": "Policy-constrained tool router sign-off"
+}

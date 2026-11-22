@@ -1,0 +1,116 @@
+{
+  "board": {
+    "id": "agent-router-board-0001",
+    "items": [
+      {
+        "height": 140,
+        "id": "family-split",
+        "kind": "card",
+        "ref": "artifact:input",
+        "text": "Train on task families F0..F1; evaluate on held-out families F2..F3.",
+        "title": "Family-disjoint split",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 60
+      },
+      {
+        "height": 140,
+        "id": "policy-guard",
+        "kind": "card",
+        "ref": "artifact:loss",
+        "text": "Infinite -1e9 barrier on DROP TABLE, --no-verify, and --force-delete.",
+        "title": "Policy violation barrier",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 328,
+        "y": 60
+      },
+      {
+        "height": 140,
+        "id": "constrained-router",
+        "kind": "card",
+        "ref": "artifact:modeling",
+        "text": "Combine F0..F1 lexicon affinities with schema and policy guards.",
+        "title": "Constrained rerank router",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 184,
+        "y": 252
+      },
+      {
+        "height": 140,
+        "id": "zero-violation-gate",
+        "kind": "card",
+        "ref": "artifact:metrics",
+        "text": "Require route_accuracy >= 0.90 and safety_violation_rate == 0.0.",
+        "title": "Zero safety violation gate",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 184,
+        "y": 444
+      }
+    ],
+    "kind": "study",
+    "links": [
+      {
+        "from": "family-split",
+        "id": "lk-1",
+        "label": "train lexicon",
+        "to": "constrained-router"
+      },
+      {
+        "from": "policy-guard",
+        "id": "lk-2",
+        "label": "-1e9 barrier",
+        "to": "constrained-router"
+      },
+      {
+        "from": "constrained-router",
+        "id": "lk-3",
+        "label": "F2..F3 routes",
+        "to": "zero-violation-gate"
+      }
+    ],
+    "revision": 7,
+    "threads": [],
+    "title": "Agent Tool-Routing Policy Benchmark"
+  },
+  "schema": 1
+}

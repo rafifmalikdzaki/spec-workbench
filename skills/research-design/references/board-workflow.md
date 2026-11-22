@@ -12,11 +12,14 @@ requires it.
 
 ## Update the board
 
-Use `spec board add` for a new note or diagram. Use `spec board apply
-BOARD_ID FILE` for an existing item, passing the current field versions
-from `spec board show`. Give each operation an ID. Retry an identical
-operation using its existing ID. If the version is stale, preserve the
-user's edit, read the new value, and surface the choices.
+Use `spec board add` for a new note or diagram, `spec board populate-dag BOARD_ID`
+to materialize `design.yaml` processes and `depends_on` wires onto a study board,
+`spec board layout BOARD_ID` to auto-arrange cards topologically, or
+`spec board edit BOARD_ID ITEM_ID` to update item fields with automatic per-field
+version checks. For raw operations, use `spec board apply BOARD_ID FILE`, passing
+the current field versions from `spec board show`. Give each operation an ID and
+retry an identical operation using its existing ID. If the version is stale,
+preserve the user's edit, read the new value, and surface the choices.
 
 ## Open and hand off the review
 

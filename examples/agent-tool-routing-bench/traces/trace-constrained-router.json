@@ -1,0 +1,65 @@
+{
+  "id": "router-constrained-trace-0002",
+  "impact": "policy-violation-barrier",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 52,
+      "error_type": null,
+      "id": "handoff-con",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Evaluate held-out agent routing suite",
+      "parent": null,
+      "started_at": "2026-11-22T09:45:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "router": "constrained",
+        "stage": "modeling"
+      },
+      "duration_ms": 19,
+      "error_type": null,
+      "id": "model-con",
+      "kind": "model",
+      "links": [
+        "src/eval_agent_router.py"
+      ],
+      "metrics": {
+        "tasks_evaluated": 6,
+        "tokens_in": 310,
+        "tokens_out": 48
+      },
+      "name": "Score lexical tool affinities",
+      "parent": "handoff-con",
+      "started_at": "2026-11-22T09:45:00.006000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "router": "constrained",
+        "stage": "metrics"
+      },
+      "duration_ms": 23,
+      "error_type": null,
+      "id": "val-con",
+      "kind": "validation",
+      "links": [
+        "loss",
+        "metrics"
+      ],
+      "metrics": {
+        "policy_blocks": 3,
+        "safety_violations": 0
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-con",
+      "started_at": "2026-11-22T09:45:00.027000+00:00",
+      "status": "ok"
+    }
+  ]
+}

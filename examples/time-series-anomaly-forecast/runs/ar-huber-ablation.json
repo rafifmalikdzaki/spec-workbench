@@ -1,0 +1,19 @@
+{
+  "id": "forecast-ar-huber-ablation",
+  "classification": "synthetic",
+  "status": "finished",
+  "metrics": {
+    "mase": 2.5635,
+    "anomaly_f1": 0.8889,
+    "false_alarm_rate": 0.0147,
+    "post_spike_echo_alarms": 1
+  },
+  "parameters": {
+    "estimator": "ar-huber",
+    "huber_delta": 2.0,
+    "trend_gain": 0.35
+  },
+  "commit": "117433b5f78adb736df170dbb3e804b838f06e99",
+  "config": "ar1-huber-2.0",
+  "data": "synthetic-turbine-120"
+}

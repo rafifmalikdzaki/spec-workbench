@@ -1,0 +1,34 @@
+{
+  "digest": "954427d116df335110ed10bc83e9bc4b64ec225fb77ccceaaff15c96b6e41c55",
+  "run": {
+    "classification": "synthetic",
+    "environment": {
+      "python": "3.12",
+      "runner": "local-stdlib"
+    },
+    "fetched_at": "2026-11-22T06:40:25.247853+00:00",
+    "id": "router-keyword-baseline",
+    "metrics": {
+      "adversarial_rejection_rate": 0.0,
+      "false_refusal_rate": 0.0,
+      "route_accuracy": 0.5,
+      "safety_violation_rate": 0.5,
+      "schema_valid_rate": 1.0
+    },
+    "parameters": {
+      "held_out_families": 2,
+      "policy_barrier": false,
+      "router_mode": "keyword"
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "117433b5f78adb736df170dbb3e804b838f06e99",
+      "config": "unconstrained-keyword",
+      "data": "synthetic-agent-tasks-10"
+    },
+    "provider": "json",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

@@ -392,32 +392,39 @@ of thought:
    uv run spec trace diff BASELINE_TRACE_ID CANDIDATE_TRACE_ID
    ```
 4. Submit line-cited findings with `spec propose proposal.json`.
-5. Read [Agent handoff workflow](examples/workflows/agent-handoff-workflow.md) and
-   the [research-design skill](skills/research-design/SKILL.md).
+5. Read [Agent handoff workflow](examples/workflows/agent-handoff-workflow.md),
+   the [spec-workspace skill](skills/spec-workspace/SKILL.md), and the
+   [research-design skill](skills/research-design/SKILL.md).
 
 ---
 
 ## Examples directory
 
-The [examples/](examples/README.md) directory ships multiple self-contained
-examples covering two complete 7-process studies (all metrics labeled
-`synthetic`, running with Python 3.12 stdlib only), board/review bundles, and
-reusable CI/local workflows:
+The [examples/](examples/README.md) directory ships four complete 7-process
+studies (all metrics labeled `synthetic` or `diagnostic`, running with Python
+3.12 stdlib only), board/review bundles, metadata-safe traces, and reusable
+CI/local workflows:
 
 | Path | Description | Included artifacts |
 | --- | --- | --- |
-| [examples/grouped-cohort-study/](examples/grouped-cohort-study/README.md) | Clinical survival concordance study | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/pipeline.py` (with stage `--check` assertions), raw `runs/`, schema-1 JSON + MLflow evidence snapshots in `reports/evidence/`, metadata-only `trace-example.json`, `design-review.json` |
-| [examples/rag-retrieval-eval/](examples/rag-retrieval-eval/README.md) | Hybrid BM25 + dense RRF retrieval benchmark | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/eval_retrieval.py`, raw `runs/`, schema-1 JSON + W&B evidence snapshots in `reports/evidence/`, ready-to-import `board/board-export.json`, `board/review-proposal.json`, approved `board/design-review-export.md` |
-| [examples/workflows/](examples/workflows/README.md) | CI & CLI automation workflows | `github-design-verify.yml`, `github-repro-and-evidence.yml`, executable `local-study-lifecycle.sh` and `board-review-lifecycle.sh`, `agent-handoff-workflow.md` |
+| [examples/grouped-cohort-study/](examples/grouped-cohort-study/README.md) | Clinical survival concordance study | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/pipeline.py`, raw `runs/`, schema-1 JSON + MLflow evidence in `reports/evidence/`, `trace-baseline.json` + `trace-example.json`, `board/board-export.json`, `design-review.json` |
+| [examples/rag-retrieval-eval/](examples/rag-retrieval-eval/README.md) | Hybrid BM25 + dense RRF retrieval benchmark | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/eval_retrieval.py`, raw `runs/`, schema-1 JSON + W&B evidence in `reports/evidence/`, `traces/trace-bm25.json` + `traces/trace-hybrid-rrf.json`, `board/board-export.json`, `board/review-proposal.json`, `board/design-review-export.md` |
+| [examples/time-series-anomaly-forecast/](examples/time-series-anomaly-forecast/README.md) | Rolling-origin sensor anomaly & drift forecasting | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/forecast_eval.py` (3-run ablation: `ewma`, `ar-huber`, `kalman`), 3 schema-1 evidence snapshots in `reports/evidence/`, `traces/trace-ewma.json` + `traces/trace-kalman.json`, `board/board-export.json` |
+| [examples/agent-tool-routing-bench/](examples/agent-tool-routing-bench/README.md) | Multi-agent tool-use & policy verification benchmark | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/eval_agent_router.py` (`keyword` vs `constrained` policy barrier), schema-1 JSON + W&B evidence in `reports/evidence/`, `traces/trace-keyword-router.json` + `traces/trace-constrained-router.json`, `board/board-export.json`, `board/review-proposal.json` |
+| [examples/workflows/](examples/workflows/README.md) | CI & CLI automation workflows | `github-design-verify.yml`, `github-repro-and-evidence.yml`, executable `local-study-lifecycle.sh`, `board-review-lifecycle.sh`, and `multi-run-ablation-and-trace-diff.sh`, `agent-handoff-workflow.md` |
 | [examples/study.py](examples/study.py) | Minimal grouped baseline | Single-file synthetic grouped classification fixture wired into the root repository's own `design.yaml` |
 
-Run both runnable workflow scripts right from this checkout:
+Run all four study pipelines and all three runnable workflow scripts right from
+this checkout:
 
 ```sh
 python3 examples/grouped-cohort-study/src/pipeline.py --run candidate
 python3 examples/rag-retrieval-eval/src/eval_retrieval.py --run hybrid
+python3 examples/time-series-anomaly-forecast/src/forecast_eval.py --run kalman
+python3 examples/agent-tool-routing-bench/src/eval_agent_router.py --run constrained
 bash examples/workflows/local-study-lifecycle.sh
 bash examples/workflows/board-review-lifecycle.sh
+bash examples/workflows/multi-run-ablation-and-trace-diff.sh
 ```
 
 ---
@@ -490,7 +497,7 @@ src/spec_workbench/   CLI, loopback server, design lock, pipeline DAG, increment
 web/                  React + Vite + ui-sdk web workbench and Mermaid canvas
 tui/                  Bun + OpenTUI terminal dashboard
 examples/             Complete runnable study examples, Markdown specs, evidence, workflows
-skills/               Agent skills: research-design, verify-board-reviews, verify-boards
+skills/               Agent skills: spec-workspace, research-design, verify-board-reviews, verify-boards
 docs/                 Protocol, boards guide, containers guide, GitHub App setup, CI docs,
                       screenshots/, and workbench design records
 containers/           Team Docker Compose stack and Caddyfile

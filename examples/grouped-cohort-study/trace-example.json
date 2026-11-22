@@ -17,6 +17,10 @@
       "status": "ok"
     },
     {
+      "attributes": {
+        "model": "verifier-v2",
+        "stage": "preprocessing"
+      },
       "duration_ms": 42,
       "error_type": null,
       "id": "model-1",
@@ -24,12 +28,19 @@
       "links": [
         "src/pipeline.py"
       ],
+      "metrics": {
+        "tokens_in": 420,
+        "tokens_out": 115
+      },
       "name": "Inspect scaler fit partition",
       "parent": "handoff-1",
       "started_at": "2026-11-22T09:00:00.020000+00:00",
       "status": "ok"
     },
     {
+      "attributes": {
+        "stage": "modeling"
+      },
       "duration_ms": 15,
       "error_type": null,
       "id": "tool-1",
@@ -41,6 +52,10 @@
       "status": "ok"
     },
     {
+      "attributes": {
+        "partition": "train-0..7",
+        "stage": "preprocessing"
+      },
       "duration_ms": 29,
       "error_type": null,
       "id": "check-1",
@@ -49,6 +64,9 @@
         "preprocessing",
         "metrics"
       ],
+      "metrics": {
+        "checks_passed": 2
+      },
       "name": "repro:preprocessing:check-1",
       "parent": "handoff-1",
       "started_at": "2026-11-22T09:00:00.090000+00:00",

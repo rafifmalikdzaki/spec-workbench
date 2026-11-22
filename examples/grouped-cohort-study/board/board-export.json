@@ -1,0 +1,89 @@
+{
+  "board": {
+    "id": "cohort-survival-board-0001",
+    "items": [
+      {
+        "height": 140,
+        "id": "cohort-split",
+        "kind": "card",
+        "ref": "artifact:input",
+        "text": "Clinics 0..7 train, clinics 8..11 held out.",
+        "title": "Clinic-disjoint split",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 60
+      },
+      {
+        "height": 140,
+        "id": "train-scaler",
+        "kind": "card",
+        "ref": "artifact:preprocessing",
+        "text": "Fit median & z-score stats exclusively on training clinics.",
+        "title": "Train-only scaler",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 252
+      },
+      {
+        "height": 140,
+        "id": "c-index-card",
+        "kind": "card",
+        "ref": "artifact:metrics",
+        "text": "Verify Harrell c-index >= 0.75 on held-out clinics.",
+        "title": "Held-out c-index check",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 444
+      }
+    ],
+    "kind": "study",
+    "links": [
+      {
+        "from": "cohort-split",
+        "id": "l-1",
+        "label": "train clinics",
+        "to": "train-scaler"
+      },
+      {
+        "from": "train-scaler",
+        "id": "l-2",
+        "label": "frozen stats",
+        "to": "c-index-card"
+      }
+    ],
+    "revision": 5,
+    "threads": [],
+    "title": "Cohort Survival Architecture"
+  },
+  "schema": 1
+}

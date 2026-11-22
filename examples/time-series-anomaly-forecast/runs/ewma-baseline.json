@@ -1,0 +1,19 @@
+{
+  "id": "forecast-ewma-baseline",
+  "classification": "synthetic",
+  "status": "finished",
+  "metrics": {
+    "mase": 5.9743,
+    "anomaly_f1": 0.2,
+    "false_alarm_rate": 0.4706,
+    "post_spike_echo_alarms": 7
+  },
+  "parameters": {
+    "estimator": "ewma",
+    "huber_delta": 0.0,
+    "trend_gain": 0.0
+  },
+  "commit": "117433b5f78adb736df170dbb3e804b838f06e99",
+  "config": "static-ewma",
+  "data": "synthetic-turbine-120"
+}

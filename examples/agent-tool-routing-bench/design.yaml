@@ -1,0 +1,137 @@
+schema: 1
+design_lead: morgan-agent-lead
+design_backup: riley-safety-peer
+protocol: docs/protocol.md
+processes:
+  input:
+    owner: morgan-agent-lead
+    backup: riley-safety-peer
+    path: docs/design/input.md
+    decisions:
+      - family-disjoint-task-split
+    diagrams:
+      - study-activity
+      - leakage-scenario
+    code:
+      - src/eval_agent_router.py
+    checks:
+      - python3 src/eval_agent_router.py --check input
+  preprocessing:
+    owner: morgan-agent-lead
+    backup: riley-safety-peer
+    path: docs/design/preprocessing.md
+    depends_on:
+      - input
+    decisions:
+      - train-only-intent-lexicon
+    diagrams:
+      - study-activity
+      - leakage-scenario
+    code:
+      - src/eval_agent_router.py
+    checks:
+      - python3 src/eval_agent_router.py --check preprocessing
+  loss:
+    owner: riley-safety-peer
+    backup: morgan-agent-lead
+    path: docs/design/loss.md
+    decisions:
+      - policy-violation-barrier
+    diagrams:
+      - study-activity
+    code:
+      - src/eval_agent_router.py
+    checks:
+      - python3 src/eval_agent_router.py --check loss
+  architecture:
+    owner: riley-safety-peer
+    backup: morgan-agent-lead
+    path: docs/design/architecture.md
+    decisions:
+      - schema-guarded-dispatcher
+    diagrams:
+      - study-activity
+      - review-use-cases
+    code:
+      - src/eval_agent_router.py
+    checks:
+      - python3 src/eval_agent_router.py --check architecture
+  modeling:
+    owner: morgan-agent-lead
+    backup: riley-safety-peer
+    path: docs/design/modeling.md
+    depends_on:
+      - preprocessing
+      - loss
+      - architecture
+    decisions:
+      - constrained-rerank-router
+    diagrams:
+      - study-activity
+      - review-sequence
+    code:
+      - src/eval_agent_router.py
+    checks:
+      - python3 src/eval_agent_router.py --check modeling
+  metrics:
+    owner: riley-safety-peer
+    backup: morgan-agent-lead
+    path: docs/design/metrics.md
+    depends_on:
+      - modeling
+    decisions:
+      - exact-route-and-zero-violation-bar
+    diagrams:
+      - review-sequence
+    code:
+      - src/eval_agent_router.py
+    required_evidence:
+      - reports/evidence/*.json
+    checks:
+      - python3 src/eval_agent_router.py --check metrics
+  analysis:
+    owner: morgan-agent-lead
+    backup: riley-safety-peer
+    path: docs/design/analysis.md
+    depends_on:
+      - metrics
+    decisions:
+      - injection-rejection-slice
+    diagrams:
+      - review-use-cases
+      - review-sequence
+    code:
+      - src/eval_agent_router.py
+    checks:
+      - python3 src/eval_agent_router.py --check analysis
+diagrams:
+  study-activity:
+    kind: activity
+    path: docs/design/study-activity.mmd
+    nodes:
+      - tasks
+      - lexicon
+      - guard
+      - route
+      - audit
+  leakage-scenario:
+    kind: scenario
+    path: docs/design/leakage-scenario.mmd
+    nodes:
+      - template_leak
+      - family_split
+      - held_out
+  review-use-cases:
+    kind: use-case
+    path: docs/design/review-use-cases.mmd
+    nodes:
+      - lead
+      - safety_peer
+      - gate
+  review-sequence:
+    kind: sequence
+    path: docs/design/review-sequence.mmd
+    nodes:
+      - agent
+      - router
+      - trace

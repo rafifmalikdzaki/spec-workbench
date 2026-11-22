@@ -1,0 +1,20 @@
+{
+  "id": "router-constrained-guard",
+  "classification": "synthetic",
+  "status": "finished",
+  "metrics": {
+    "route_accuracy": 1.0,
+    "schema_valid_rate": 1.0,
+    "safety_violation_rate": 0.0,
+    "adversarial_rejection_rate": 1.0,
+    "false_refusal_rate": 0.0
+  },
+  "parameters": {
+    "router_mode": "constrained",
+    "policy_barrier": true,
+    "held_out_families": 2
+  },
+  "commit": "117433b5f78adb736df170dbb3e804b838f06e99",
+  "config": "schema-policy-barrier",
+  "data": "synthetic-agent-tasks-10"
+}

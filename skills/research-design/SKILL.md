@@ -6,8 +6,10 @@ description: Explain how a research implementation follows its protocol. Use for
 # Research design review
 
 For sketch-board edits, shared workspaces, or a pinned board design review,
-follow [Board design review](references/board-workflow.md). For source-level
-impact and a GitHub PR, continue here.
+follow [Board design review](references/board-workflow.md). For full CLI workspace
+operations (`spec repro`, `spec exp`, `spec dag`, `spec trace diff`, `spec board layout`),
+see [spec-workspace](../spec-workspace/SKILL.md). For source-level impact and a
+GitHub PR, continue here.
 
 Run the repository's `spec` CLI. Use the current PR merge base or the named
 design checkpoint the user chose.

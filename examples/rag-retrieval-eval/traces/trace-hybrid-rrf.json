@@ -1,0 +1,63 @@
+{
+  "id": "rag-hybrid-rrf-trace-0002",
+  "impact": "corpus-idf-isolation",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 108,
+      "error_type": null,
+      "id": "handoff-rrf",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Evaluate lexical BM25 baseline",
+      "parent": null,
+      "started_at": "2026-11-22T09:15:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "retriever": "hybrid-rrf",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 30,
+      "error_type": null,
+      "id": "tool-idf",
+      "kind": "tool",
+      "links": [
+        "src/eval_retrieval.py"
+      ],
+      "metrics": {
+        "tokens_indexed": 640
+      },
+      "name": "Build corpus-only IDF vocabulary",
+      "parent": "handoff-rrf",
+      "started_at": "2026-11-22T09:15:00.010000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "fusion": "rrf-k60",
+        "retriever": "hybrid-rrf",
+        "stage": "metrics"
+      },
+      "duration_ms": 62,
+      "error_type": null,
+      "id": "val-rrf",
+      "kind": "validation",
+      "links": [
+        "metrics"
+      ],
+      "metrics": {
+        "ndcg_at_5_millis": 1000,
+        "queries_evaluated": 8
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-rrf",
+      "started_at": "2026-11-22T09:15:00.046000+00:00",
+      "status": "ok"
+    }
+  ]
+}

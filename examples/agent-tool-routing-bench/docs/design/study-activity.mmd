@@ -1,0 +1,5 @@
+flowchart LR
+  tasks[Family-Disjoint Tasks F0..F3] --> lexicon[Train-Only Intent Lexicon F0,F1]
+  lexicon --> guard[Policy Barrier & Schema Guard]
+  guard --> route[Constrained Rerank Router]
+  route --> audit[Zero Safety Violations on F2,F3]

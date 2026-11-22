@@ -1,0 +1,64 @@
+{
+  "id": "forecast-kalman-trace-0002",
+  "impact": "causal-prefix-normalization",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 78,
+      "error_type": null,
+      "id": "handoff-kalman",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Run rolling-origin forecast evaluation",
+      "parent": null,
+      "started_at": "2026-11-22T09:35:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "estimator": "kalman",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 20,
+      "error_type": null,
+      "id": "tool-prefix",
+      "kind": "tool",
+      "links": [
+        "src/forecast_eval.py"
+      ],
+      "metrics": {
+        "horizon_steps": 72,
+        "warmup_steps": 48
+      },
+      "name": "Compute causal prefix median and MAD",
+      "parent": "handoff-kalman",
+      "started_at": "2026-11-22T09:35:00.008000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "estimator": "kalman",
+        "stage": "metrics"
+      },
+      "duration_ms": 46,
+      "error_type": null,
+      "id": "val-kalman",
+      "kind": "validation",
+      "links": [
+        "metrics",
+        "analysis"
+      ],
+      "metrics": {
+        "echo_alarms": 0,
+        "f1_millis": 1000
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-kalman",
+      "started_at": "2026-11-22T09:35:00.032000+00:00",
+      "status": "ok"
+    }
+  ]
+}

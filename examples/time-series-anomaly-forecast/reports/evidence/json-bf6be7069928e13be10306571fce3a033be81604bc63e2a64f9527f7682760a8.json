@@ -1,0 +1,33 @@
+{
+  "digest": "bf6be7069928e13be10306571fce3a033be81604bc63e2a64f9527f7682760a8",
+  "run": {
+    "classification": "synthetic",
+    "environment": {
+      "python": "3.12",
+      "runner": "local-stdlib"
+    },
+    "fetched_at": "2026-11-22T06:37:14.844981+00:00",
+    "id": "forecast-ewma-baseline",
+    "metrics": {
+      "anomaly_f1": 0.2,
+      "false_alarm_rate": 0.4706,
+      "mase": 5.9743,
+      "post_spike_echo_alarms": 7
+    },
+    "parameters": {
+      "estimator": "ewma",
+      "huber_delta": 0.0,
+      "trend_gain": 0.0
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "117433b5f78adb736df170dbb3e804b838f06e99",
+      "config": "static-ewma",
+      "data": "synthetic-turbine-120"
+    },
+    "provider": "json",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

@@ -1,0 +1,7 @@
+sequenceDiagram
+  participant researcher as Forecast Lead
+  participant cli as spec CLI
+  participant evidence as reports/evidence/
+  researcher->>cli: spec repro (runs 7 causal stage checks)
+  cli->>evidence: spec evidence json (ewma, ar-huber, kalman)
+  researcher->>cli: spec exp show --sort-by anomaly_f1

@@ -55,8 +55,9 @@ git -C "$WORK" commit -m "Initial study design baseline" -q
 "${SPEC[@]}" --root "$WORK" checkpoint approve v0.1.0 >/dev/null
 
 echo
-echo "2) Inspecting DAG and running initial incremental repro"
+echo "2) Inspecting DAG, upstream subgraph, and running initial incremental repro"
 "${SPEC[@]}" --root "$WORK" dag --format ascii
+"${SPEC[@]}" --root "$WORK" dag modeling --upstream
 "${SPEC[@]}" --root "$WORK" repro
 
 echo
@@ -125,6 +126,8 @@ git -C "$WORK" add design.yaml design.lock.json design-review.json reports/
 git -C "$WORK" commit -m "Lock design and attach synthetic candidate evidence" -q
 
 echo
-echo "5) Running final verification gate against v0.1.0"
+echo "5) Inspecting experiment matrix, trace summary, and running final verification gate"
+"${SPEC[@]}" --root "$WORK" exp show --sort-by accuracy
+"${SPEC[@]}" --root "$WORK" trace list
 "${SPEC[@]}" --root "$WORK" verify --from v0.1.0 --run-checks
 echo "Local study lifecycle completed successfully."

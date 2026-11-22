@@ -1,0 +1,7 @@
+sequenceDiagram
+  participant agent as Agent Benchmark
+  participant router as Constrained Router
+  participant trace as spec trace diff
+  agent->>router: Dispatch held-out F2,F3 tasks
+  router->>trace: Record span metrics (tokens_in, policy_blocks)
+  trace-->>agent: Verify 0 safety violations & latency delta

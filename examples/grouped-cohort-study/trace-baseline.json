@@ -1,0 +1,87 @@
+{
+  "id": "cohort-trace-baseline",
+  "impact": "preprocessing-fit-isolation",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 112,
+      "error_type": null,
+      "id": "handoff-1",
+      "kind": "handoff",
+      "links": [
+        "preprocessing"
+      ],
+      "name": "Export cohort design context",
+      "parent": null,
+      "started_at": "2026-11-22T08:50:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "model": "verifier-v1",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 31,
+      "error_type": null,
+      "id": "model-1",
+      "kind": "model",
+      "links": [
+        "src/pipeline.py"
+      ],
+      "metrics": {
+        "tokens_in": 380,
+        "tokens_out": 95
+      },
+      "name": "Inspect scaler fit partition",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T08:50:00.020000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "stage": "modeling"
+      },
+      "duration_ms": 15,
+      "error_type": null,
+      "id": "tool-1",
+      "kind": "tool",
+      "links": [],
+      "name": "Edit candidate L2 regularization weights",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T08:50:00.060000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "partition": "train-0..7",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 21,
+      "error_type": null,
+      "id": "check-1",
+      "kind": "validation",
+      "links": [
+        "preprocessing",
+        "metrics"
+      ],
+      "metrics": {
+        "checks_passed": 1
+      },
+      "name": "repro:preprocessing:check-1",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T08:50:00.078000+00:00",
+      "status": "ok"
+    },
+    {
+      "duration_ms": 11,
+      "error_type": null,
+      "id": "result-1",
+      "kind": "result",
+      "links": [],
+      "name": "Record synthetic risk evaluation",
+      "parent": "handoff-1",
+      "started_at": "2026-11-22T08:50:00.101000+00:00",
+      "status": "ok"
+    }
+  ]
+}

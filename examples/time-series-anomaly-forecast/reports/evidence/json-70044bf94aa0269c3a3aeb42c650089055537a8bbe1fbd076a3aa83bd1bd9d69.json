@@ -1,0 +1,33 @@
+{
+  "digest": "70044bf94aa0269c3a3aeb42c650089055537a8bbe1fbd076a3aa83bd1bd9d69",
+  "run": {
+    "classification": "diagnostic",
+    "environment": {
+      "python": "3.12",
+      "runner": "local-stdlib"
+    },
+    "fetched_at": "2026-11-22T06:37:14.883866+00:00",
+    "id": "forecast-ar-huber-ablation",
+    "metrics": {
+      "anomaly_f1": 0.8889,
+      "false_alarm_rate": 0.0147,
+      "mase": 2.5635,
+      "post_spike_echo_alarms": 1
+    },
+    "parameters": {
+      "estimator": "ar-huber",
+      "huber_delta": 2.0,
+      "trend_gain": 0.35
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "117433b5f78adb736df170dbb3e804b838f06e99",
+      "config": "ar1-huber-2.0",
+      "data": "synthetic-turbine-120"
+    },
+    "provider": "json",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

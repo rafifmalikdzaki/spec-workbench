@@ -1,0 +1,64 @@
+{
+  "id": "forecast-ewma-trace-0001",
+  "impact": "causal-prefix-normalization",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 94,
+      "error_type": null,
+      "id": "handoff-ewma",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Run rolling-origin forecast evaluation",
+      "parent": null,
+      "started_at": "2026-11-22T09:30:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "estimator": "ewma",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 22,
+      "error_type": null,
+      "id": "tool-prefix",
+      "kind": "tool",
+      "links": [
+        "src/forecast_eval.py"
+      ],
+      "metrics": {
+        "horizon_steps": 72,
+        "warmup_steps": 48
+      },
+      "name": "Compute causal prefix median and MAD",
+      "parent": "handoff-ewma",
+      "started_at": "2026-11-22T09:30:00.010000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "estimator": "ewma",
+        "stage": "metrics"
+      },
+      "duration_ms": 58,
+      "error_type": "AssertionError",
+      "id": "val-ewma",
+      "kind": "validation",
+      "links": [
+        "metrics",
+        "analysis"
+      ],
+      "metrics": {
+        "echo_alarms": 7,
+        "f1_millis": 200
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-ewma",
+      "started_at": "2026-11-22T09:30:00.036000+00:00",
+      "status": "error"
+    }
+  ]
+}

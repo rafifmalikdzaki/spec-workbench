@@ -1,0 +1,5 @@
+flowchart TD
+  template_leak[Forbidden: Random Prompt Split Across Shared Task Families]
+  family_split[Required: Disjoint Family Split F0,F1 Train vs F2,F3 Eval]
+  held_out[Held-Out Adversarial & Benign Evaluation]
+  family_split --> held_out

@@ -1,0 +1,116 @@
+{
+  "board": {
+    "id": "forecast-anomaly-board-0001",
+    "items": [
+      {
+        "height": 140,
+        "id": "rolling-split",
+        "kind": "card",
+        "ref": "artifact:input",
+        "text": "Warm-up t=0..47, rolling evaluation horizon t=48..119.",
+        "title": "Rolling-origin split",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 60
+      },
+      {
+        "height": 140,
+        "id": "causal-scale",
+        "kind": "card",
+        "ref": "artifact:preprocessing",
+        "text": "Prefix median and first-difference MAD over y[0..t-1].",
+        "title": "Causal prefix scale",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 252
+      },
+      {
+        "height": 140,
+        "id": "kalman-filter",
+        "kind": "card",
+        "ref": "artifact:modeling",
+        "text": "Huber-clipped local linear trend filter with 3-sigma outlier rejection.",
+        "title": "Kalman trend estimator",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 444
+      },
+      {
+        "height": 140,
+        "id": "burst-gate",
+        "kind": "card",
+        "ref": "artifact:analysis",
+        "text": "Assert MASE <= 0.70, Anomaly F1 >= 0.85, and post_spike_echo_alarms == 0.",
+        "title": "Zero echo-alarm gate",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 636
+      }
+    ],
+    "kind": "study",
+    "links": [
+      {
+        "from": "rolling-split",
+        "id": "lk-1",
+        "label": "prefix 0..t-1",
+        "to": "causal-scale"
+      },
+      {
+        "from": "causal-scale",
+        "id": "lk-2",
+        "label": "mu[t], sigma[t]",
+        "to": "kalman-filter"
+      },
+      {
+        "from": "kalman-filter",
+        "id": "lk-3",
+        "label": "z[48..119]",
+        "to": "burst-gate"
+      }
+    ],
+    "revision": 7,
+    "threads": [],
+    "title": "Rolling-Origin Anomaly & Drift Study"
+  },
+  "schema": 1
+}

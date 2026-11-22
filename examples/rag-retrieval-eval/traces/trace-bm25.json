@@ -1,0 +1,63 @@
+{
+  "id": "rag-bm25-trace-0001",
+  "impact": "corpus-idf-isolation",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 84,
+      "error_type": null,
+      "id": "handoff-bm25",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Evaluate lexical BM25 baseline",
+      "parent": null,
+      "started_at": "2026-11-22T09:10:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "retriever": "bm25",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 28,
+      "error_type": null,
+      "id": "tool-idf",
+      "kind": "tool",
+      "links": [
+        "src/eval_retrieval.py"
+      ],
+      "metrics": {
+        "tokens_indexed": 640
+      },
+      "name": "Build corpus-only IDF vocabulary",
+      "parent": "handoff-bm25",
+      "started_at": "2026-11-22T09:10:00.010000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "fusion": "none",
+        "retriever": "bm25",
+        "stage": "metrics"
+      },
+      "duration_ms": 42,
+      "error_type": null,
+      "id": "val-bm25",
+      "kind": "validation",
+      "links": [
+        "metrics"
+      ],
+      "metrics": {
+        "ndcg_at_5_millis": 954,
+        "queries_evaluated": 8
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-bm25",
+      "started_at": "2026-11-22T09:10:00.042000+00:00",
+      "status": "ok"
+    }
+  ]
+}

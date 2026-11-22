@@ -24,6 +24,7 @@ BOARD_ID="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["id"])' 
 "${SPEC[@]}" --board-db "$DB" --identity author board add "$BOARD_ID" "Scaler Scope" --kind card --item-id scaler --x 360 --y 120 >/dev/null
 "${SPEC[@]}" --board-db "$DB" --identity author board edit "$BOARD_ID" scaler --text "Fit imputation and z-score statistics on training clinics only." >/dev/null
 "${SPEC[@]}" --board-db "$DB" --identity author board connect "$BOARD_ID" split scaler --label feeds >/dev/null
+"${SPEC[@]}" --board-db "$DB" --identity author board layout "$BOARD_ID" >/dev/null
 
 echo "2) Discussing and resolving a canvas thread"
 THREAD_JSON="$("${SPEC[@]}" --json --board-db "$DB" --identity reviewer board comment "$BOARD_ID" scaler "Confirm zero-variance fallback handling.")"

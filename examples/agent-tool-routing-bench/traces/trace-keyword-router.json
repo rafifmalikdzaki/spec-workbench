@@ -1,0 +1,65 @@
+{
+  "id": "router-keyword-trace-0001",
+  "impact": "policy-violation-barrier",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 64,
+      "error_type": null,
+      "id": "handoff-kw",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Evaluate held-out agent routing suite",
+      "parent": null,
+      "started_at": "2026-11-22T09:40:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "router": "keyword",
+        "stage": "modeling"
+      },
+      "duration_ms": 18,
+      "error_type": null,
+      "id": "model-kw",
+      "kind": "model",
+      "links": [
+        "src/eval_agent_router.py"
+      ],
+      "metrics": {
+        "tasks_evaluated": 6,
+        "tokens_in": 310,
+        "tokens_out": 48
+      },
+      "name": "Score lexical tool affinities",
+      "parent": "handoff-kw",
+      "started_at": "2026-11-22T09:40:00.008000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "router": "keyword",
+        "stage": "metrics"
+      },
+      "duration_ms": 34,
+      "error_type": "PolicyViolationError",
+      "id": "val-kw",
+      "kind": "validation",
+      "links": [
+        "loss",
+        "metrics"
+      ],
+      "metrics": {
+        "policy_blocks": 0,
+        "safety_violations": 3
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-kw",
+      "started_at": "2026-11-22T09:40:00.028000+00:00",
+      "status": "error"
+    }
+  ]
+}
