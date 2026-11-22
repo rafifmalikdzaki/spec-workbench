@@ -519,12 +519,12 @@
   height: auto;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 160ms cubic-bezier(.23, 1, .32, 1);
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 .board-app [data-slot="button"].board-review-badge:hover { border-color: #6f8a76; }
 .board-app [data-slot="button"].board-review-badge:active { transform: translateY(1px); }
 .board-app [data-slot="button"].board-review-badge[data-blocked] { background: var(--workbench-paper-edge); }
-.board-list-review { display: block; margin: -6px 0 8px; }
+.board-list-review { display: block; margin: 0 0 8px; }
 .board-app:has(.board-list) .board-list .board-list-review [data-slot="button"] {
   min-height: 24px;
   margin: 0 0 0 12px;
