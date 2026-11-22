@@ -1,0 +1,140 @@
+schema: 1
+design_lead: lin-fraud-lead
+design_backup: devon-graph-peer
+protocol: docs/protocol.md
+processes:
+  input:
+    owner: lin-fraud-lead
+    backup: devon-graph-peer
+    path: docs/design/input.md
+    decisions:
+    - merchant-cluster-temporal-split
+    diagrams:
+    - study-activity
+    - leakage-scenario
+    code:
+    - src/fraud_graph/graph_builder.py
+    checks:
+    - PYTHONPATH=src python3 -m fraud_graph.evaluate --check input
+  preprocessing:
+    owner: lin-fraud-lead
+    backup: devon-graph-peer
+    path: docs/design/preprocessing.md
+    depends_on:
+    - input
+    decisions:
+    - causal-degree-damped-features
+    diagrams:
+    - study-activity
+    - leakage-scenario
+    code:
+    - src/fraud_graph/features.py
+    checks:
+    - PYTHONPATH=src python3 -m fraud_graph.evaluate --check preprocessing
+  loss:
+    owner: devon-graph-peer
+    backup: lin-fraud-lead
+    path: docs/design/loss.md
+    decisions:
+    - focal-asymmetric-cost-margin
+    diagrams:
+    - study-activity
+    code:
+    - src/fraud_graph/propagation.py
+    checks:
+    - PYTHONPATH=src python3 -m fraud_graph.evaluate --check loss
+  architecture:
+    owner: devon-graph-peer
+    backup: lin-fraud-lead
+    path: docs/design/architecture.md
+    decisions:
+    - bipartite-motif-message-passing
+    diagrams:
+    - study-activity
+    - review-use-cases
+    code:
+    - src/fraud_graph/propagation.py
+    checks:
+    - PYTHONPATH=src python3 -m fraud_graph.evaluate --check architecture
+  modeling:
+    owner: lin-fraud-lead
+    backup: devon-graph-peer
+    path: docs/design/modeling.md
+    depends_on:
+    - preprocessing
+    - loss
+    - architecture
+    decisions:
+    - degree-damped-ring-scorer
+    diagrams:
+    - study-activity
+    - review-sequence
+    code:
+    - src/fraud_graph/features.py
+    - src/fraud_graph/propagation.py
+    checks:
+    - PYTHONPATH=src python3 -m fraud_graph.evaluate --check modeling
+  metrics:
+    owner: devon-graph-peer
+    backup: lin-fraud-lead
+    path: docs/design/metrics.md
+    depends_on:
+    - modeling
+    decisions:
+    - topk-precision-and-low-fpr-recall
+    diagrams:
+    - review-sequence
+    code:
+    - src/fraud_graph/evaluate.py
+    checks:
+    - PYTHONPATH=src python3 -m fraud_graph.evaluate --check metrics
+    required_evidence:
+    - reports/evidence/local-ac5625f256b6f79df9124710fc900402b674d150c6ab006463796440ac43e8d0.json
+    - reports/evidence/local-97404457bbea96f92ec2e50bd7b2e8b5defcdc42d81794c6ff417c41cde7cb23.json
+    - reports/evidence/local-1777fe51e94d31a6b81bf457b027318ba96a9baaae2ba66ccf1586b64263cf94.json
+  analysis:
+    owner: lin-fraud-lead
+    backup: devon-graph-peer
+    path: docs/design/analysis.md
+    depends_on:
+    - metrics
+    decisions:
+    - high-degree-hub-fp-bound
+    diagrams:
+    - review-use-cases
+    - review-sequence
+    code:
+    - src/fraud_graph/evaluate.py
+    checks:
+    - PYTHONPATH=src python3 -m fraud_graph.evaluate --check analysis
+diagrams:
+  study-activity:
+    kind: activity
+    path: docs/design/study-activity.mmd
+    nodes:
+    - tx_stream
+    - causal_adj
+    - motif_feats
+    - damped_gnn
+    - alert_queue
+  leakage-scenario:
+    kind: scenario
+    path: docs/design/leakage-scenario.mmd
+    nodes:
+    - shared_mule_leak
+    - future_edge_leak
+    - cluster_causal_split
+  review-use-cases:
+    kind: use-case
+    path: docs/design/review-use-cases.mmd
+    nodes:
+    - fraud_lead
+    - graph_peer
+    - risk_gate
+  review-sequence:
+    kind: sequence
+    path: docs/design/review-sequence.mmd
+    nodes:
+    - engineer
+    - spec_cli
+    - board_review

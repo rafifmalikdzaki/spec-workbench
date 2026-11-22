@@ -1,0 +1,22 @@
+{
+  "checklist": [
+    "EWOC 0.33 barrier and single-step escalation cap keep overdose_rate == 0.0 across all 16 cohorts"
+  ],
+  "expected_revision": 7,
+  "item_ids": [
+    "cohort-schedule",
+    "pav-posterior",
+    "ewoc-controller",
+    "safety-window-gate"
+  ],
+  "objective": "Identify the true Maximum Tolerated Dose (D4 = 80mg) while preventing toxic D5-D6 patient exposure.",
+  "owner": "maya-biostat-lead",
+  "rationale": "Unconstrained greedy utility jumps directly to D6 (160mg) on cohort 2, causing 33 DLTs (93.75% overdose exposure).",
+  "results": "Verify mtd_correct == 1.0, overdose_rate == 0.0, and target_band_rate == 0.875 >= 0.70.",
+  "review_kind": "design",
+  "reviewers": [
+    "kenji-clinical-peer",
+    "elena-dsmb-chair"
+  ],
+  "title": "EWOC isotonic dose-escalation safety review"
+}

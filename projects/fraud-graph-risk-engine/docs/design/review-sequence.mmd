@@ -1,0 +1,7 @@
+sequenceDiagram
+  participant engineer as Fraud Lead
+  participant spec_cli as spec CLI
+  participant board_review as Pinned Board Review
+  engineer->>spec_cli: spec repro (validates 4 Python modules & 7 stages)
+  spec_cli->>spec_cli: spec exp show --sort-by precision_at_12
+  engineer->>board_review: spec review open & multi-reviewer sign-off

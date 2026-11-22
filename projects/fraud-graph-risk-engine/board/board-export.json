@@ -1,0 +1,116 @@
+{
+  "board": {
+    "id": "fraud-graph-board-0001",
+    "items": [
+      {
+        "height": 140,
+        "id": "cluster-split",
+        "kind": "card",
+        "ref": "artifact:input",
+        "text": "Disjoint merchant clusters C0..C3 train vs C4..C7 eval + causal edge mask t_edge <= t.",
+        "title": "Cluster & causal split",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 60
+      },
+      {
+        "height": 140,
+        "id": "motif-features",
+        "kind": "card",
+        "ref": "artifact:preprocessing",
+        "text": "1/sqrt(1+deg) velocity damping and shared-device Motif-3 cycle count.",
+        "title": "Degree-damped Motif-3",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 252
+      },
+      {
+        "height": 140,
+        "id": "damped-gnn",
+        "kind": "card",
+        "ref": "artifact:modeling",
+        "text": "2-hop bipartite message passing with asymmetric hub-FPR focal penalty.",
+        "title": "Motif-GNN ring scorer",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 444
+      },
+      {
+        "height": 140,
+        "id": "hub-fp-gate",
+        "kind": "card",
+        "ref": "artifact:analysis",
+        "text": "Require precision_at_12 >= 0.90 and high-degree retail hub_fp_ratio <= 0.05.",
+        "title": "Retail hub FPR gate",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 636
+      }
+    ],
+    "kind": "study",
+    "links": [
+      {
+        "from": "cluster-split",
+        "id": "lk-1",
+        "label": "causal subgraph",
+        "to": "motif-features"
+      },
+      {
+        "from": "motif-features",
+        "id": "lk-2",
+        "label": "damped messages",
+        "to": "damped-gnn"
+      },
+      {
+        "from": "damped-gnn",
+        "id": "lk-3",
+        "label": "top-12 alerts",
+        "to": "hub-fp-gate"
+      }
+    ],
+    "revision": 7,
+    "threads": [],
+    "title": "Temporal Graph Fraud-Ring Architecture"
+  },
+  "schema": 1
+}

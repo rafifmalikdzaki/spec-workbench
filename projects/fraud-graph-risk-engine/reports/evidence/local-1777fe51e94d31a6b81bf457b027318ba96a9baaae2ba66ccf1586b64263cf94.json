@@ -1,0 +1,30 @@
+{
+  "digest": "1777fe51e94d31a6b81bf457b027318ba96a9baaae2ba66ccf1586b64263cf94",
+  "run": {
+    "classification": "synthetic",
+    "environment": {},
+    "fetched_at": "2026-11-22T07:18:09.534928+00:00",
+    "id": "fraud-tabular-velocity-baseline",
+    "metrics": {
+      "hub_fp_ratio": 0.375,
+      "precision_at_12": 0.0,
+      "recall_at_2pct_fpr": 0.0,
+      "roc_auc": 0.2639
+    },
+    "parameters": {
+      "architecture": "tabular-0hop",
+      "degree_damping": false,
+      "motif_gate": false
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "d83ffa32311ef30101b5af61e8567377f8c1f4bf",
+      "config": null,
+      "data": null
+    },
+    "provider": "local",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

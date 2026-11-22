@@ -1,0 +1,18 @@
+{
+  "id": "dosing-rule-3plus3-baseline",
+  "classification": "synthetic",
+  "status": "finished",
+  "metrics": {
+    "mtd_correct": 0.0,
+    "recommended_mtd_level": 2,
+    "overdose_rate": 0.0,
+    "target_band_rate": 0.4375,
+    "mean_efficacy_rate": 0.2292,
+    "total_dlts": 1
+  },
+  "parameters": {
+    "policy": "3plus3",
+    "ewoc_limit": null,
+    "single_step_cap": true
+  }
+}

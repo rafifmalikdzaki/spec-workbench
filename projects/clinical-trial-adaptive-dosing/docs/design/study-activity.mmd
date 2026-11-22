@@ -1,0 +1,5 @@
+flowchart LR
+  cohorts[Sequential Cohorts c=1..16] --> pav_posterior[Completed-Cohort Isotonic PAV]
+  pav_posterior --> ewoc_filter[EWOC Overdose Barrier p_upper75 <= 0.33]
+  ewoc_filter --> next_dose[Single-Step Escalation Cap d <= max+1]
+  next_dose --> mtd_signoff[Target MTD D4=80mg & 0% Overdose]

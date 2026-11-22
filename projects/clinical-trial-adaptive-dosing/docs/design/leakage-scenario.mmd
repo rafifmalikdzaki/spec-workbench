@@ -1,0 +1,5 @@
+flowchart TD
+  future_cohort_leak[Forbidden: Conditioning Dose c on Future Cohorts c..16]
+  unguarded_jump[Forbidden: Skipping Untested Doses or Ignoring EWOC]
+  causal_ewoc[Required: Causal PAV on 1..c-1 + EWOC + Single-Step Cap]
+  causal_ewoc --> safe_trial[Zero Overdose Patient Allocations]

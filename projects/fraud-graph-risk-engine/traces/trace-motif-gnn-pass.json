@@ -1,0 +1,64 @@
+{
+  "id": "fraud-motif-gnn-trace-0002",
+  "impact": "degree-damped-ring-scorer",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 96,
+      "error_type": null,
+      "id": "handoff-gnn",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Evaluate held-out merchant clusters C4..C7",
+      "parent": null,
+      "started_at": "2026-11-22T10:05:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "module": "fraud_graph.features",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 31,
+      "error_type": null,
+      "id": "tool-feats",
+      "kind": "tool",
+      "links": [
+        "src/fraud_graph/features.py"
+      ],
+      "metrics": {
+        "eval_transactions": 60,
+        "train_clusters": 4
+      },
+      "name": "Extract causal subgraph and Motif-3 features",
+      "parent": "handoff-gnn",
+      "started_at": "2026-11-22T10:05:00.010000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "architecture": "motif-gnn-2hop",
+        "stage": "analysis"
+      },
+      "duration_ms": 52,
+      "error_type": null,
+      "id": "val-gnn",
+      "kind": "validation",
+      "links": [
+        "metrics",
+        "analysis"
+      ],
+      "metrics": {
+        "hub_fp_milli": 0,
+        "prec_at_12_milli": 1000
+      },
+      "name": "repro:analysis:check-1",
+      "parent": "handoff-gnn",
+      "started_at": "2026-11-22T10:05:00.042000+00:00",
+      "status": "ok"
+    }
+  ]
+}

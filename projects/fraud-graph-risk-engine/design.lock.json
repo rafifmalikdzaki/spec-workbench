@@ -1,0 +1,63 @@
+{
+  "files": {
+    "reports/evidence/local-1777fe51e94d31a6b81bf457b027318ba96a9baaae2ba66ccf1586b64263cf94.json": "df85baf785a144bd0711bf6f3d7cb3a6293154c1707addbfa0586fb961924461",
+    "reports/evidence/local-97404457bbea96f92ec2e50bd7b2e8b5defcdc42d81794c6ff417c41cde7cb23.json": "4604173e90733a9902849d0b3d2160de3c0745d93ffacc6ea81638a0dcd1d234",
+    "reports/evidence/local-ac5625f256b6f79df9124710fc900402b674d150c6ab006463796440ac43e8d0.json": "e68bf1f7bab3faa935b16ace67642539731b3e9e6ee6c7a07de5560e9955b215",
+    "src/fraud_graph/evaluate.py": "972097899fd42575f288fd29368f80b896f267dcc94a579ea2498af49af3f5f6",
+    "src/fraud_graph/features.py": "4075a9ce809b485d27cc7901bd8d1ea21bdab6be9fbc8edf7abf4a3c37846f28",
+    "src/fraud_graph/graph_builder.py": "be86523f526198382136965ce75e18d85448c500e878da691fcc5b5612ac0a33",
+    "src/fraud_graph/propagation.py": "b1ca4a94807a60ee20c35d6c6620a9fbc6ecf025cde0ea50c5d1f6e63bc58739"
+  },
+  "manifest": "1505f02b42037f86331dd3f8f572ee0576bf9ac8b217901c48b331b1e303aff6",
+  "records": {
+    "analysis": {
+      "hash": "80d5a3a65b03b64165a3ecdc6b011f15813eb1ab66df11e94ad793732c6ed78d",
+      "path": "docs/design/analysis.md"
+    },
+    "architecture": {
+      "hash": "237b34f550fe1847d2b9264d3ebd49309bcef77001d98e258c77bfa38e3e6700",
+      "path": "docs/design/architecture.md"
+    },
+    "input": {
+      "hash": "789bc25719fbd79f96fcdb3a1dcf2215aa936d1cd7cf73ef5122f75f7de4ea83",
+      "path": "docs/design/input.md"
+    },
+    "leakage-scenario": {
+      "hash": "d7942a0b82555418d033e64f2e098e5fe90526aa11affa50db1c9096e11dc03b",
+      "path": "docs/design/leakage-scenario.mmd"
+    },
+    "loss": {
+      "hash": "328bac1ae61ae9adb5987f28c55daf99055b5c5eb97257f87b054bbdbb3f84c2",
+      "path": "docs/design/loss.md"
+    },
+    "metrics": {
+      "hash": "cd7d610e1c1282b5bff4831931fe9fcb2ef3d8f061cbb9551ea332003598e6a2",
+      "path": "docs/design/metrics.md"
+    },
+    "modeling": {
+      "hash": "3170a6ea7d58f12386f7743cd2cee166a079f8f739ede83aa9de5d5f8735afa0",
+      "path": "docs/design/modeling.md"
+    },
+    "preprocessing": {
+      "hash": "92f0e4587bb35243f1f9c0c7e634ca462b9ea4c966c30ff75e2456e9aec55ac5",
+      "path": "docs/design/preprocessing.md"
+    },
+    "protocol": {
+      "hash": "1561c382b7250d146c1d2266c14468541c61a5d8658551c60d91498de43b595f",
+      "path": "docs/protocol.md"
+    },
+    "review-sequence": {
+      "hash": "76640eecdb7d8824aa06092be22dcb0f6a3ee12e986d156b5b7c5438fac43953",
+      "path": "docs/design/review-sequence.mmd"
+    },
+    "review-use-cases": {
+      "hash": "e322bdedef13c79d1377e0ed8baf1747d969adb06327db885812b653ae76e0a4",
+      "path": "docs/design/review-use-cases.mmd"
+    },
+    "study-activity": {
+      "hash": "cd8c387ea6eee6a176f8c373d8511efe1b36a6851ae3df5b09170c7e25d7a1a5",
+      "path": "docs/design/study-activity.mmd"
+    }
+  },
+  "schema": 1
+}

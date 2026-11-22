@@ -1,0 +1,140 @@
+schema: 1
+design_lead: claire-biostat-lead
+design_backup: noah-safety-chair
+protocol: docs/protocol.md
+processes:
+  input:
+    owner: claire-biostat-lead
+    backup: noah-safety-chair
+    path: docs/design/input.md
+    decisions:
+    - sequential-cohort-boundary
+    diagrams:
+    - study-activity
+    - leakage-scenario
+    code:
+    - src/adaptive_dosing/cohorts.py
+    checks:
+    - PYTHONPATH=src python3 -m adaptive_dosing.evaluate --check input
+  preprocessing:
+    owner: claire-biostat-lead
+    backup: noah-safety-chair
+    path: docs/design/preprocessing.md
+    depends_on:
+    - input
+    decisions:
+    - completed-cohort-isotonic-pav
+    diagrams:
+    - study-activity
+    - leakage-scenario
+    code:
+    - src/adaptive_dosing/posterior.py
+    checks:
+    - PYTHONPATH=src python3 -m adaptive_dosing.evaluate --check preprocessing
+  loss:
+    owner: noah-safety-chair
+    backup: claire-biostat-lead
+    path: docs/design/loss.md
+    decisions:
+    - ewoc-overdose-asymmetric-barrier
+    diagrams:
+    - study-activity
+    code:
+    - src/adaptive_dosing/controller.py
+    checks:
+    - PYTHONPATH=src python3 -m adaptive_dosing.evaluate --check loss
+  architecture:
+    owner: noah-safety-chair
+    backup: claire-biostat-lead
+    path: docs/design/architecture.md
+    decisions:
+    - single-step-escalation-cap
+    diagrams:
+    - study-activity
+    - review-use-cases
+    code:
+    - src/adaptive_dosing/controller.py
+    checks:
+    - PYTHONPATH=src python3 -m adaptive_dosing.evaluate --check architecture
+  modeling:
+    owner: claire-biostat-lead
+    backup: noah-safety-chair
+    path: docs/design/modeling.md
+    depends_on:
+    - preprocessing
+    - loss
+    - architecture
+    decisions:
+    - ewoc-isotonic-utility-policy
+    diagrams:
+    - study-activity
+    - review-sequence
+    code:
+    - src/adaptive_dosing/posterior.py
+    - src/adaptive_dosing/controller.py
+    checks:
+    - PYTHONPATH=src python3 -m adaptive_dosing.evaluate --check modeling
+  metrics:
+    owner: noah-safety-chair
+    backup: claire-biostat-lead
+    path: docs/design/metrics.md
+    depends_on:
+    - modeling
+    decisions:
+    - mtd-accuracy-and-zero-overdose-gate
+    diagrams:
+    - review-sequence
+    code:
+    - src/adaptive_dosing/evaluate.py
+    checks:
+    - PYTHONPATH=src python3 -m adaptive_dosing.evaluate --check metrics
+    required_evidence:
+    - reports/evidence/local-ac14b05c179f0d94f6a5a8f98bdc0a1105078271cb814dcf0f6af806e1db781b.json
+    - reports/evidence/local-c4ba3085b8a6182e8d9b912b4c431546680882eac8c328f2de2e9b04ba3ffd21.json
+    - reports/evidence/local-5071cb3b36443e055efe172a7af4b67454d2de80fdedf2de7de67de660542fd9.json
+  analysis:
+    owner: claire-biostat-lead
+    backup: noah-safety-chair
+    path: docs/design/analysis.md
+    depends_on:
+    - metrics
+    decisions:
+    - therapeutic-window-allocation-audit
+    diagrams:
+    - review-use-cases
+    - review-sequence
+    code:
+    - src/adaptive_dosing/evaluate.py
+    checks:
+    - PYTHONPATH=src python3 -m adaptive_dosing.evaluate --check analysis
+diagrams:
+  study-activity:
+    kind: activity
+    path: docs/design/study-activity.mmd
+    nodes:
+    - cohorts
+    - pav_posterior
+    - ewoc_filter
+    - next_dose
+    - mtd_signoff
+  leakage-scenario:
+    kind: scenario
+    path: docs/design/leakage-scenario.mmd
+    nodes:
+    - future_cohort_leak
+    - unguarded_jump
+    - causal_ewoc
+  review-use-cases:
+    kind: use-case
+    path: docs/design/review-use-cases.mmd
+    nodes:
+    - biostat_lead
+    - safety_chair
+    - dsmb_gate
+  review-sequence:
+    kind: sequence
+    path: docs/design/review-sequence.mmd
+    nodes:
+    - trial_loop
+    - ewoc_guard
+    - spec_verify

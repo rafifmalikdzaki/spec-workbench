@@ -1,0 +1,32 @@
+{
+  "digest": "ac14b05c179f0d94f6a5a8f98bdc0a1105078271cb814dcf0f6af806e1db781b",
+  "run": {
+    "classification": "synthetic",
+    "environment": {},
+    "fetched_at": "2026-11-22T07:18:12.728702+00:00",
+    "id": "dosing-ewoc-isotonic-controller",
+    "metrics": {
+      "mean_efficacy_rate": 0.7917,
+      "mtd_correct": 1.0,
+      "overdose_rate": 0.0,
+      "recommended_mtd_level": 4,
+      "target_band_rate": 0.875,
+      "total_dlts": 4
+    },
+    "parameters": {
+      "ewoc_limit": 0.33,
+      "policy": "ewoc-isotonic",
+      "single_step_cap": true
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "cbca919dbdb1756962210d45ab78b6bbab621f85",
+      "config": null,
+      "data": null
+    },
+    "provider": "local",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

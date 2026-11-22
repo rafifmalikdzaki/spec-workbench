@@ -1,0 +1,5 @@
+flowchart LR
+  tx_stream[Payment Stream C0..C7] --> causal_adj[Causal Subgraph t_edge <= t]
+  causal_adj --> motif_feats[Degree-Damped Velocity & Motif-3]
+  motif_feats --> damped_gnn[2-Hop Bipartite Message Passing]
+  damped_gnn --> alert_queue[Top-12 Investigator Alert Queue]

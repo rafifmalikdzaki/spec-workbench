@@ -1,0 +1,7 @@
+sequenceDiagram
+  participant trial_loop as Sequential Trial
+  participant ewoc_guard as EWOC Isotonic Controller
+  participant spec_verify as spec verify --run-checks
+  trial_loop->>ewoc_guard: Update PAV posterior from cohorts 1..c-1
+  ewoc_guard->>trial_loop: Select admissible dose (0% D5/D6 overdose)
+  ewoc_guard->>spec_verify: Record 3-policy ablation evidence & sign off

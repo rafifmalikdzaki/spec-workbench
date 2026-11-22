@@ -1,0 +1,65 @@
+{
+  "id": "dosing-greedy-trace-0001",
+  "impact": "ewoc-isotonic-dosing-controller",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 108,
+      "error_type": null,
+      "id": "handoff-greedy",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Simulate 16 sequential Phase I-II patient cohorts",
+      "parent": null,
+      "started_at": "2026-11-22T11:00:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "module": "adaptive_dosing.posterior",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 28,
+      "error_type": null,
+      "id": "tool-pav",
+      "kind": "tool",
+      "links": [
+        "src/adaptive_dosing/posterior.py"
+      ],
+      "metrics": {
+        "cohorts": 16,
+        "patients": 48
+      },
+      "name": "Fit completed-cohort PAV isotonic posterior",
+      "parent": "handoff-greedy",
+      "started_at": "2026-11-22T11:00:00.010000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "policy": "greedy-utility",
+        "stage": "metrics"
+      },
+      "duration_ms": 62,
+      "error_type": "OverdoseExposureViolation",
+      "id": "val-greedy",
+      "kind": "validation",
+      "links": [
+        "loss",
+        "architecture",
+        "metrics"
+      ],
+      "metrics": {
+        "overdose_milli": 938,
+        "total_dlts": 33
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-greedy",
+      "started_at": "2026-11-22T11:00:00.041000+00:00",
+      "status": "error"
+    }
+  ]
+}

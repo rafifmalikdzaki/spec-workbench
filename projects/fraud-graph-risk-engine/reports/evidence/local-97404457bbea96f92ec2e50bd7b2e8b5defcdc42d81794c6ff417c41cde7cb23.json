@@ -1,0 +1,30 @@
+{
+  "digest": "97404457bbea96f92ec2e50bd7b2e8b5defcdc42d81794c6ff417c41cde7cb23",
+  "run": {
+    "classification": "diagnostic",
+    "environment": {},
+    "fetched_at": "2026-11-22T07:18:09.534555+00:00",
+    "id": "fraud-unclipped-pagerank-ablation",
+    "metrics": {
+      "hub_fp_ratio": 0.375,
+      "precision_at_12": 0.0,
+      "recall_at_2pct_fpr": 0.0,
+      "roc_auc": 0.6389
+    },
+    "parameters": {
+      "architecture": "pagerank-2hop",
+      "degree_damping": false,
+      "motif_gate": false
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "d83ffa32311ef30101b5af61e8567377f8c1f4bf",
+      "config": null,
+      "data": null
+    },
+    "provider": "local",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

@@ -1,0 +1,19 @@
+{
+  "id": "fraud-degree-damped-motif-gnn",
+  "classification": "synthetic",
+  "status": "finished",
+  "metrics": {
+    "precision_at_12": 1.0,
+    "recall_at_2pct_fpr": 1.0,
+    "roc_auc": 1.0,
+    "hub_fp_ratio": 0.0
+  },
+  "parameters": {
+    "architecture": "motif-gnn-2hop",
+    "degree_damping": true,
+    "motif_gate": true
+  },
+  "commit": "a48a3a354a7289cc571cd6caf8272fd63069989c",
+  "config": "motif-gnn-2hop-damped",
+  "data": "synthetic-clusters-C0..C7"
+}

@@ -1,0 +1,63 @@
+{
+  "files": {
+    "reports/evidence/local-5071cb3b36443e055efe172a7af4b67454d2de80fdedf2de7de67de660542fd9.json": "7d92158946434802f7c627c63b1620ec4146065f5907efdcb8aa4a6465b9ac29",
+    "reports/evidence/local-ac14b05c179f0d94f6a5a8f98bdc0a1105078271cb814dcf0f6af806e1db781b.json": "65662ec030c8a9115c714d55a69e545f43cb2fe90d5ca3da7f445471b77ca048",
+    "reports/evidence/local-c4ba3085b8a6182e8d9b912b4c431546680882eac8c328f2de2e9b04ba3ffd21.json": "050b5810ad7bbbe76655ef484251328b3fa067312371f4ec960c45763921429e",
+    "src/adaptive_dosing/cohorts.py": "2b291b2200ccfb0651d4bcaec734bbc39c782f542b55d9af2657cc7687bb2b6a",
+    "src/adaptive_dosing/controller.py": "87dab09439aa1f67f50d1a088b0a848d64d168e372993b17ee81603f2b2b8907",
+    "src/adaptive_dosing/evaluate.py": "72721cf595af65225da67f7da942608fc78c5fcf9454db815d10a01e9d7181b6",
+    "src/adaptive_dosing/posterior.py": "bf82834b13566584b4ee55454dfe689ce448d9da504f4d6b78d233c2d4dc979e"
+  },
+  "manifest": "b90dfeee9fc7169740b236328379e8ce9c75c8159bf1b2263f2156c4aaa4c4da",
+  "records": {
+    "analysis": {
+      "hash": "819961ff87fa82205d473b0c9b8b3f3e37b32a568a25ff8c9874cdce4c419d85",
+      "path": "docs/design/analysis.md"
+    },
+    "architecture": {
+      "hash": "28f38209e449aaf6fff8059fc1c10c7b218dac7dd97777cc623b99848e591052",
+      "path": "docs/design/architecture.md"
+    },
+    "input": {
+      "hash": "2afeb6c23e4423ed6e42959e4ff97bc10cdc798833495181744f0295bd070dd3",
+      "path": "docs/design/input.md"
+    },
+    "leakage-scenario": {
+      "hash": "d922116ed7747c1155e59887416c4bde00a9bf03c7d981f14d1a559cb05d57c8",
+      "path": "docs/design/leakage-scenario.mmd"
+    },
+    "loss": {
+      "hash": "45eca660a757177a8df8cb87fb44d8f6b357d7230d53012f4e7bdd9d0666cfc4",
+      "path": "docs/design/loss.md"
+    },
+    "metrics": {
+      "hash": "21993a0a58b2ac2727df6c348e529b665fdf2d2ef640a99bec383d7a40306ba0",
+      "path": "docs/design/metrics.md"
+    },
+    "modeling": {
+      "hash": "ec97dddc776cac717995b73df59ce9986ae0d5ba0ae3be290d6790543fd8be1c",
+      "path": "docs/design/modeling.md"
+    },
+    "preprocessing": {
+      "hash": "3c8348ebfb6ce000c10fe4e093955d22553b31077422af2d53104fb3fbb11906",
+      "path": "docs/design/preprocessing.md"
+    },
+    "protocol": {
+      "hash": "0cff3aa4c74642feb31395c63f7d3c7921650b3a3f9aa2250d6108380ba39926",
+      "path": "docs/protocol.md"
+    },
+    "review-sequence": {
+      "hash": "b5d08b836367a3d2a8674d5f170bf68580156e921d39c387c4e02f1554a04502",
+      "path": "docs/design/review-sequence.mmd"
+    },
+    "review-use-cases": {
+      "hash": "2511db29eccccf071d54133a5007012ff561d5b261088e963bbdc230588f87f6",
+      "path": "docs/design/review-use-cases.mmd"
+    },
+    "study-activity": {
+      "hash": "8b19562043db28f1ca0af4863bd063639121e4d4dbbcc32d521b1cbb790f8548",
+      "path": "docs/design/study-activity.mmd"
+    }
+  },
+  "schema": 1
+}

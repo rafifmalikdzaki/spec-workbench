@@ -1,0 +1,18 @@
+{
+  "id": "dosing-greedy-utility-ablation",
+  "classification": "diagnostic",
+  "status": "finished",
+  "metrics": {
+    "mtd_correct": 0.0,
+    "recommended_mtd_level": 5,
+    "overdose_rate": 0.9375,
+    "target_band_rate": 0.0,
+    "mean_efficacy_rate": 0.9375,
+    "total_dlts": 33
+  },
+  "parameters": {
+    "policy": "greedy-utility",
+    "ewoc_limit": null,
+    "single_step_cap": false
+  }
+}

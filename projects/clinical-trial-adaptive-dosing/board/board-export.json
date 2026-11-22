@@ -1,0 +1,116 @@
+{
+  "board": {
+    "id": "adaptive-dosing-board-0001",
+    "items": [
+      {
+        "height": 140,
+        "id": "cohort-schedule",
+        "kind": "card",
+        "ref": "artifact:input",
+        "text": "16 sequential 3-patient cohorts across D1 (10mg) .. D6 (160mg) with true MTD at D4 (80mg).",
+        "title": "Six-level dose grid",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 60
+      },
+      {
+        "height": 140,
+        "id": "pav-posterior",
+        "kind": "card",
+        "ref": "artifact:preprocessing",
+        "text": "Completed-cohort (1..c-1) Beta-Binomial update with Pool-Adjacent-Violators monotone projection.",
+        "title": "Causal PAV isotonic posterior",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 252
+      },
+      {
+        "height": 140,
+        "id": "ewoc-controller",
+        "kind": "card",
+        "ref": "artifact:modeling",
+        "text": "EWOC 75th-percentile toxicity limit (<= 0.33) + single-step no-skip escalation cap.",
+        "title": "EWOC isotonic controller",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 444
+      },
+      {
+        "height": 140,
+        "id": "safety-window-gate",
+        "kind": "card",
+        "ref": "artifact:metrics",
+        "text": "Require mtd_correct == 1.0 (D4), overdose_rate == 0.0, and target_band_rate >= 0.70.",
+        "title": "Therapeutic window safety gate",
+        "versions": {
+          "height": 1,
+          "kind": 1,
+          "ref": 1,
+          "text": 1,
+          "title": 1,
+          "width": 1,
+          "x": 1,
+          "y": 1
+        },
+        "width": 240,
+        "x": 40,
+        "y": 636
+      }
+    ],
+    "kind": "study",
+    "links": [
+      {
+        "from": "cohort-schedule",
+        "id": "lk-1",
+        "label": "completed cohorts",
+        "to": "pav-posterior"
+      },
+      {
+        "from": "pav-posterior",
+        "id": "lk-2",
+        "label": "p_hat & p_upper75",
+        "to": "ewoc-controller"
+      },
+      {
+        "from": "ewoc-controller",
+        "id": "lk-3",
+        "label": "recommended MTD",
+        "to": "safety-window-gate"
+      }
+    ],
+    "revision": 7,
+    "threads": [],
+    "title": "Adaptive Phase I-II Dose-Finding Architecture"
+  },
+  "schema": 1
+}

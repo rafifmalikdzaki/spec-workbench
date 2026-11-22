@@ -1,0 +1,18 @@
+{
+  "id": "dosing-ewoc-isotonic-controller",
+  "classification": "synthetic",
+  "status": "finished",
+  "metrics": {
+    "mtd_correct": 1.0,
+    "recommended_mtd_level": 4,
+    "overdose_rate": 0.0,
+    "target_band_rate": 0.875,
+    "mean_efficacy_rate": 0.7917,
+    "total_dlts": 4
+  },
+  "parameters": {
+    "policy": "ewoc-isotonic",
+    "ewoc_limit": 0.33,
+    "single_step_cap": true
+  }
+}

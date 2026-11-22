@@ -1,0 +1,32 @@
+{
+  "digest": "5071cb3b36443e055efe172a7af4b67454d2de80fdedf2de7de67de660542fd9",
+  "run": {
+    "classification": "synthetic",
+    "environment": {},
+    "fetched_at": "2026-11-22T07:18:12.729102+00:00",
+    "id": "dosing-rule-3plus3-baseline",
+    "metrics": {
+      "mean_efficacy_rate": 0.2292,
+      "mtd_correct": 0.0,
+      "overdose_rate": 0.0,
+      "recommended_mtd_level": 2,
+      "target_band_rate": 0.4375,
+      "total_dlts": 1
+    },
+    "parameters": {
+      "ewoc_limit": null,
+      "policy": "3plus3",
+      "single_step_cap": true
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "cbca919dbdb1756962210d45ab78b6bbab621f85",
+      "config": null,
+      "data": null
+    },
+    "provider": "local",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

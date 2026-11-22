@@ -427,6 +427,21 @@ bash examples/workflows/board-review-lifecycle.sh
 bash examples/workflows/multi-run-ablation-and-trace-diff.sh
 ```
 
+### Major Multi-Module Reference Projects ([`projects/`](projects/README.md))
+
+For full multi-module packages where each process node in `design.yaml` maps to its own Python module under `src/<pkg>/*.py` — and where [`projects/bootstrap_repos.py`](projects/bootstrap_repos.py) materializes standalone, multi-commit Git repositories (`spec/v0.1.0` -> `spec/v0.2.0`) with pre-populated `.spec-workbench/` caches, 3-run ablation matrices, error-to-pass trace diffs, and approved Lucidchart-style board reviews — see [`projects/README.md`](projects/README.md):
+
+| Major Project | Multi-Module Package | Domain & Verification Highlights |
+| --- | --- | --- |
+| **[Temporal Graph Fraud-Ring Risk Engine](projects/fraud-graph-risk-engine/README.md)** | `src/fraud_graph/{graph_builder,features,propagation,evaluate}.py` | Connected merchant-cluster isolation (`C0..C3` train vs `C4..C7` eval), causal edge filtering (`t_edge <= t`), `1/sqrt(1+deg)` retail hub damping (`precision_at_12 = 1.0`, `hub_fp_ratio = 0.0`), 3-architecture ablation (`tabular-0hop` vs `pagerank-2hop` vs `motif-gnn-2hop`) |
+| **[Clinical Trial Adaptive Dosing & EWOC Controller](projects/clinical-trial-adaptive-dosing/README.md)** | `src/adaptive_dosing/{cohorts,posterior,controller,evaluate}.py` | Sequential completed-cohort boundary (`1..c-1`), Pool-Adjacent-Violators (`PAV`) isotonic toxicity estimation, EWOC `0.33` upper credible limit + single-step escalation cap (`mtd_correct = 1.0` at `D4=80mg`, `overdose_rate = 0.0`), 3-policy ablation (`3plus3` vs `greedy-utility` vs `ewoc-isotonic`) |
+
+```sh
+PYTHONPATH=src python3 projects/bootstrap_repos.py
+uv run spec --root ../spec-workbench-demos/fraud-graph-risk-engine verify --from v0.1.0 --run-checks
+uv run spec --root ../spec-workbench-demos/clinical-trial-adaptive-dosing verify --from v0.1.0 --run-checks
+```
+
 ---
 
 ## Formal verification, testing & tech stack
@@ -496,7 +511,8 @@ src/spec_workbench/   CLI, loopback server, design lock, pipeline DAG, increment
                       boards, review state machine, evidence trackers, traces, GitHub App
 web/                  React + Vite + ui-sdk web workbench and Mermaid canvas
 tui/                  Bun + OpenTUI terminal dashboard
-examples/             Complete runnable study examples, Markdown specs, evidence, workflows
+examples/             Compact single-script study examples, Markdown specs, evidence, workflows
+projects/             Two major multi-module reference projects + standalone Git repo generator
 skills/               Agent skills: spec-workspace, research-design, verify-board-reviews, verify-boards
 docs/                 Protocol, boards guide, containers guide, GitHub App setup, CI docs,
                       screenshots/, and workbench design records
@@ -529,7 +545,7 @@ Spec Workbench is designed for open-source and public research repositories:
 
 ## Further reading
 
-- [Examples overview](examples/README.md)
+- [Examples overview](examples/README.md) and [Major multi-module reference projects](projects/README.md)
 - [Research protocol](docs/protocol.md) and [workbench design architecture](docs/design/architecture.md)
 - [Boards and design reviews](docs/boards.md)
 - [Container setup](docs/containers.md) (local and team Caddy stacks)

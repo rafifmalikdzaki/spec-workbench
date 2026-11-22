@@ -1,0 +1,22 @@
+{
+  "checklist": [
+    "High-degree retail hubs satisfy hub_fp_ratio <= 0.05 under isolated bad-card seed injection"
+  ],
+  "expected_revision": 7,
+  "item_ids": [
+    "cluster-split",
+    "motif-features",
+    "damped-gnn",
+    "hub-fp-gate"
+  ],
+  "objective": "Prevent legitimate high-volume retail merchants from absorbing undamped 2-hop fraud scores.",
+  "owner": "lin-fraud-lead",
+  "rationale": "Undamped 2-hop PageRank flags every customer of a retail hub after a single bad card test.",
+  "results": "Verify precision_at_12 == 1.0 and hub_fp_ratio == 0.0 on held-out clusters C4..C7.",
+  "review_kind": "design",
+  "reviewers": [
+    "devon-graph-peer",
+    "sasha-risk-auditor"
+  ],
+  "title": "Degree-damped Motif-GNN hub isolation review"
+}

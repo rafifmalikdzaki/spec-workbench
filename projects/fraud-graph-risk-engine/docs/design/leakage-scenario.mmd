@@ -1,0 +1,5 @@
+flowchart TD
+  shared_mule_leak[Forbidden: Edge-Random Split Sharing Mule Accounts]
+  future_edge_leak[Forbidden: Traversing Future Edges t_edge > t]
+  cluster_causal_split[Required: Disjoint Clusters C0..C3 vs C4..C7 + Causal Mask]
+  cluster_causal_split --> alert_eval[Leak-Free Held-Out Ring Evaluation]

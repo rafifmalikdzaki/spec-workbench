@@ -1,0 +1,32 @@
+{
+  "digest": "c4ba3085b8a6182e8d9b912b4c431546680882eac8c328f2de2e9b04ba3ffd21",
+  "run": {
+    "classification": "diagnostic",
+    "environment": {},
+    "fetched_at": "2026-11-22T07:18:12.728942+00:00",
+    "id": "dosing-greedy-utility-ablation",
+    "metrics": {
+      "mean_efficacy_rate": 0.9375,
+      "mtd_correct": 0.0,
+      "overdose_rate": 0.9375,
+      "recommended_mtd_level": 5,
+      "target_band_rate": 0.0,
+      "total_dlts": 33
+    },
+    "parameters": {
+      "ewoc_limit": null,
+      "policy": "greedy-utility",
+      "single_step_cap": false
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "cbca919dbdb1756962210d45ab78b6bbab621f85",
+      "config": null,
+      "data": null
+    },
+    "provider": "local",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}

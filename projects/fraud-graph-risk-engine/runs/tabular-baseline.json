@@ -1,0 +1,19 @@
+{
+  "id": "fraud-tabular-velocity-baseline",
+  "classification": "synthetic",
+  "status": "finished",
+  "metrics": {
+    "precision_at_12": 0.0,
+    "recall_at_2pct_fpr": 0.0,
+    "roc_auc": 0.2639,
+    "hub_fp_ratio": 0.375
+  },
+  "parameters": {
+    "architecture": "tabular-0hop",
+    "degree_damping": false,
+    "motif_gate": false
+  },
+  "commit": "a48a3a354a7289cc571cd6caf8272fd63069989c",
+  "config": "tabular-0hop",
+  "data": "synthetic-clusters-C0..C7"
+}

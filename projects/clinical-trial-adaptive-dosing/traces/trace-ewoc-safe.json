@@ -1,0 +1,65 @@
+{
+  "id": "dosing-ewoc-trace-0002",
+  "impact": "ewoc-isotonic-dosing-controller",
+  "schema": 1,
+  "spans": [
+    {
+      "duration_ms": 88,
+      "error_type": null,
+      "id": "handoff-ewoc",
+      "kind": "handoff",
+      "links": [
+        "preprocessing",
+        "modeling"
+      ],
+      "name": "Simulate 16 sequential Phase I-II patient cohorts",
+      "parent": null,
+      "started_at": "2026-11-22T11:05:00+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "module": "adaptive_dosing.posterior",
+        "stage": "preprocessing"
+      },
+      "duration_ms": 26,
+      "error_type": null,
+      "id": "tool-pav",
+      "kind": "tool",
+      "links": [
+        "src/adaptive_dosing/posterior.py"
+      ],
+      "metrics": {
+        "cohorts": 16,
+        "patients": 48
+      },
+      "name": "Fit completed-cohort PAV isotonic posterior",
+      "parent": "handoff-ewoc",
+      "started_at": "2026-11-22T11:05:00.010000+00:00",
+      "status": "ok"
+    },
+    {
+      "attributes": {
+        "policy": "ewoc-isotonic",
+        "stage": "metrics"
+      },
+      "duration_ms": 47,
+      "error_type": null,
+      "id": "val-ewoc",
+      "kind": "validation",
+      "links": [
+        "loss",
+        "architecture",
+        "metrics"
+      ],
+      "metrics": {
+        "overdose_milli": 0,
+        "total_dlts": 4
+      },
+      "name": "repro:metrics:check-1",
+      "parent": "handoff-ewoc",
+      "started_at": "2026-11-22T11:05:00.039000+00:00",
+      "status": "ok"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "digest": "ac5625f256b6f79df9124710fc900402b674d150c6ab006463796440ac43e8d0",
+  "run": {
+    "classification": "synthetic",
+    "environment": {},
+    "fetched_at": "2026-11-22T07:18:09.534037+00:00",
+    "id": "fraud-degree-damped-motif-gnn",
+    "metrics": {
+      "hub_fp_ratio": 0.0,
+      "precision_at_12": 1.0,
+      "recall_at_2pct_fpr": 1.0,
+      "roc_auc": 1.0
+    },
+    "parameters": {
+      "architecture": "motif-gnn-2hop",
+      "degree_damping": true,
+      "motif_gate": true
+    },
+    "provenance": {
+      "checkpoint": null,
+      "commit": "d83ffa32311ef30101b5af61e8567377f8c1f4bf",
+      "config": null,
+      "data": null
+    },
+    "provider": "local",
+    "source": null,
+    "status": "finished"
+  },
+  "schema": 1
+}
