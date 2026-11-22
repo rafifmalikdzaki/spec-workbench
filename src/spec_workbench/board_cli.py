@@ -10,7 +10,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
-from . import design
+from . import config, design
 from .board_auth import SharedAccess, local_actor
 from .board_workspace import BOARD_ROOT, ID, REVIEW_ROOT, Workspace, WorkspaceError, local_database
 
@@ -24,7 +24,10 @@ class BoardClient:
     """Use the same workspace operations with an optional HTTP transport."""
 
     def __init__(self, args):
-        self.url = args.server
+        root_hint = Path(args.root).resolve(strict=True)
+        with suppress(design.DesignError):
+            root_hint = design.Tree.open(root_hint).root
+        self.url = args.server or config.get_value("server", root=root_hint)
         if self.url:
             if args.identity:
                 raise WorkspaceError("Remote identity comes from the authenticated server")
@@ -53,13 +56,16 @@ class BoardClient:
                 self.authorization = None
             self.opener = build_opener(NoRedirect())
         else:
-            root = Path(args.root).resolve(strict=True)
+            root = root_hint
             tree = None
             with suppress(design.DesignError):
                 tree = design.Tree.open(root)
                 root = tree.root
-            self.workspace = Workspace(args.board_db or local_database(root), tree)
-            self.actor = local_actor(args.identity)
+            raw_db = args.board_db or config.get_value("board_db", root=root)
+            db_path = Path(raw_db) if raw_db is not None else local_database(root)
+            actor_name = args.identity or config.get_value("identity", root=root)
+            self.workspace = Workspace(db_path, tree)
+            self.actor = local_actor(actor_name)
 
     def request(self, path, query=None, payload=None):
         query = query or {}
@@ -120,19 +126,20 @@ def json_file(path):
     return value
 
 
-def add_arguments(cli, sub):
+def add_arguments(cli, sub, common=None):
+    parents = [common] if common is not None else []
     cli.add_argument("--server", help="Shared HTTPS board origin")
     cli.add_argument("--identity", type=identity, help="Local self-attested board identity")
     cli.add_argument("--board-db", type=Path, help="Board workspace SQLite path")
 
-    board = sub.add_parser("board", help="Create and edit sketch boards")
+    board = sub.add_parser("board", help="Create and edit sketch boards", parents=parents)
     actions = board.add_subparsers(dest="board_command", required=True)
-    actions.add_parser("list")
-    new = actions.add_parser("new")
+    actions.add_parser("list", parents=parents)
+    new = actions.add_parser("new", parents=parents)
     new.add_argument("title")
     new.add_argument("--kind", choices=("study", "master"), default="study")
     for name in ("show", "export", "history", "apply", "add", "comment", "context"):
-        command = actions.add_parser(name)
+        command = actions.add_parser(name, parents=parents)
         command.add_argument("board_id", type=identity)
         if name == "history":
             command.add_argument("--since", type=int, default=0)
@@ -155,13 +162,15 @@ def add_arguments(cli, sub):
             command.add_argument("--op-id", type=identity)
         if name == "context":
             command.add_argument("--item", type=identity, action="append", default=[])
-    version = actions.add_parser("import")
+    version = actions.add_parser("import", parents=parents)
     version.add_argument("file", help="Board export JSON file or -")
 
-    review = sub.add_parser("review", help="Open, review, and export pinned board revisions")
+    review = sub.add_parser(
+        "review", help="Open, review, and export pinned board revisions", parents=parents
+    )
     actions = review.add_subparsers(dest="review_command", required=True)
     for name in ("open", "list", "show", "apply", "export"):
-        command = actions.add_parser(name)
+        command = actions.add_parser(name, parents=parents)
         command.add_argument(
             "target", type=identity, help="Board ID for open/list, otherwise review ID"
         )

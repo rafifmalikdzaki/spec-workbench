@@ -1,22 +1,52 @@
-"""CLI for design work and review."""
+"""CLI for design work, incremental checks, and review."""
 
 import argparse
 import json
+import subprocess
 import sys
+from contextlib import suppress
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
-from . import board_cli, design, evidence, review, scaffold
+from . import board_cli, cli_format, config, design, evidence, opener, review, scaffold
+
+_NON_TTY_JSON_COMMANDS = {
+    "board",
+    "review",
+    "inventory",
+    "context",
+    "agent-start",
+    "handoff",
+    "init",
+    "trace",
+    "disposition",
+    "checkpoint",
+}
+
+
+def _common_flags():
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    common.add_argument("--human", action="store_true", default=argparse.SUPPRESS)
+    common.add_argument("--no-color", action="store_true", default=argparse.SUPPRESS)
+    return common
 
 
 def parser():
+    common = _common_flags()
     cli = argparse.ArgumentParser(prog="spec", description=__doc__)
     cli.add_argument("--root", default=".", help="Study repository")
+    cli.add_argument("--json", action="store_true", default=False)
+    cli.add_argument("--human", action="store_true", default=False)
+    cli.add_argument("--no-color", action="store_true", default=False)
     sub = cli.add_subparsers(dest="command", required=True)
-    init = sub.add_parser("init")
+
+    init = sub.add_parser("init", parents=[common])
     init.add_argument("--owner", required=True)
     init.add_argument("--backup", required=True)
-    sub.add_parser("lock")
-    sub.add_parser("inventory")
+    sub.add_parser("lock", parents=[common])
+    sub.add_parser("inventory", parents=[common])
+
     for cmd in (
         "status",
         "diff",
@@ -27,9 +57,12 @@ def parser():
         "disposition",
         "handoff",
     ):
-        action = sub.add_parser(cmd)
-        action.add_argument("--from", dest="base", required=cmd != "stack")
+        action = sub.add_parser(cmd, parents=[common])
+        action.add_argument("--from", dest="base", required=cmd == "handoff")
         action.add_argument("--to", dest="head", required=cmd == "handoff")
+        if cmd == "status":
+            action.add_argument("--lock", action="store_true")
+            action.add_argument("--exit-code", action="store_true")
         if cmd == "propose":
             action.add_argument("file", type=Path)
         if cmd == "disposition":
@@ -37,18 +70,53 @@ def parser():
             action.add_argument("reason")
         if cmd == "diff":
             action.add_argument("--artifact")
-        if cmd in {"status", "diff", "stack"}:
-            action.add_argument("--json", action="store_true")
-    blame = sub.add_parser("blame")
+            action.add_argument("--stat", action="store_true")
+            action.add_argument("--exit-code", action="store_true")
+
+    blame = sub.add_parser("blame", parents=[common])
     blame.add_argument("artifact")
     blame.add_argument("--at", default="HEAD")
-    checkpoint = sub.add_parser("checkpoint")
+
+    show = sub.add_parser("show", parents=[common])
+    show.add_argument("artifact")
+    show.add_argument("--at")
+    show.add_argument("--open", action="store_true")
+
+    open_cmd = sub.add_parser("open", parents=[common])
+    open_cmd.add_argument("target")
+    open_cmd.add_argument("--wait", action="store_true")
+
+    edit = sub.add_parser("edit", parents=[common])
+    edit.add_argument("artifact")
+    edit.add_argument("--stdin", action="store_true")
+
+    log_cmd = sub.add_parser("log", parents=[common])
+    log_cmd.add_argument("--limit", type=int, default=10)
+
+    cfg = sub.add_parser("config", parents=[common])
+    cfg_sub = cfg.add_subparsers(dest="config_command", required=True)
+    cfg_list = cfg_sub.add_parser("list", parents=[common])
+    cfg_list.add_argument("--global", dest="global_scope", action="store_true")
+    cfg_get = cfg_sub.add_parser("get", parents=[common])
+    cfg_get.add_argument("key")
+    cfg_set = cfg_sub.add_parser("set", parents=[common])
+    cfg_set.add_argument("key")
+    cfg_set.add_argument("value")
+    cfg_set.add_argument("--global", dest="global_scope", action="store_true")
+    cfg_unset = cfg_sub.add_parser("unset", parents=[common])
+    cfg_unset.add_argument("key")
+    cfg_unset.add_argument("--global", dest="global_scope", action="store_true")
+
+    sub.add_parser("doctor", parents=[common])
+
+    checkpoint = sub.add_parser("checkpoint", parents=[common])
     actions = checkpoint.add_subparsers(dest="checkpoint_command", required=True)
-    actions.add_parser("list")
-    approval = actions.add_parser("approve")
+    actions.add_parser("list", parents=[common])
+    approval = actions.add_parser("approve", parents=[common])
     approval.add_argument("version")
     approval.add_argument("--commit", required=True)
-    run = sub.add_parser("evidence")
+
+    run = sub.add_parser("evidence", parents=[common])
     run.add_argument("provider", choices=("mlflow", "wandb", "json"))
     run.add_argument("run_id", help="Provider run ID or JSON file")
     run.add_argument(
@@ -60,15 +128,269 @@ def parser():
     run.add_argument("--metric", action="append", default=[])
     run.add_argument("--parameter", action="append", default=[])
     run.add_argument("--tracking-uri")
-    trace = sub.add_parser("trace")
+
+    trace = sub.add_parser("trace", parents=[common])
     trace.add_argument("file", nargs="?", type=Path)
-    serve = sub.add_parser("serve")
+
+    serve = sub.add_parser("serve", parents=[common])
     serve.add_argument("--port", type=int, default=8790)
     serve.add_argument("--bind", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
     serve.add_argument("--shared-members", type=Path)
     serve.add_argument("--origin", help="HTTPS origin for a shared workspace")
-    board_cli.add_arguments(cli, sub)
+
+    board_cli.add_arguments(cli, sub, common)
     return cli
+
+
+def _lock_status(tree):
+    raw = tree.read(design.LOCK)
+    computed = design.snapshot(tree, strict=False)
+    if raw is None:
+        return {
+            "mode": "lock",
+            "fresh": False,
+            "missing": True,
+            "manifest_changed": True,
+            "changed_records": sorted(computed["records"]),
+            "changed_files": sorted(computed["files"]),
+        }
+    stored = json.loads(raw)
+    old_records = stored.get("records", {})
+    new_records = computed["records"]
+    changed_records = [
+        key
+        for key in sorted(old_records.keys() | new_records.keys())
+        if old_records.get(key) != new_records.get(key)
+    ]
+    old_files = stored.get("files", {})
+    new_files = computed["files"]
+    changed_files = [
+        key
+        for key in sorted(old_files.keys() | new_files.keys())
+        if old_files.get(key) != new_files.get(key)
+    ]
+    fresh = raw == design.json_bytes(computed)
+    return {
+        "mode": "lock",
+        "fresh": fresh,
+        "missing": False,
+        "manifest_changed": stored.get("manifest") != computed["manifest"],
+        "changed_records": changed_records,
+        "changed_files": changed_files,
+    }
+
+
+def _repo_root_or_none(root_arg):
+    with suppress(design.DesignError):
+        return design.Tree.open(root_arg).root
+    return None
+
+
+def _run_config(args):
+    root = _repo_root_or_none(args.root)
+    cmd = args.config_command
+    if cmd == "list":
+        return config.list_entries(root=root, global_scope=args.global_scope)
+    if cmd == "get":
+        value, source = config.get_value_with_source(args.key, root=root)
+        return {"key": args.key, "value": value, "source": source}
+    if cmd == "set":
+        return config.set_value(args.key, args.value, root=root, global_scope=args.global_scope)
+    if cmd == "unset":
+        return config.unset_value(args.key, root=root, global_scope=args.global_scope)
+    raise design.DesignError(f"Unknown config command: {cmd}")
+
+
+def _run_doctor(args):
+    checks = []
+    root = None
+    working = None
+    try:
+        working = design.Tree.open(args.root)
+        root = working.root
+        try:
+            head = design.Tree.open(root, "HEAD").ref
+            checks.append({"name": "git", "status": "pass", "detail": f"HEAD {head[:12]}"})
+        except design.DesignError:
+            checks.append({"name": "git", "status": "warn", "detail": "Repository has no commits"})
+    except design.DesignError as exc:
+        checks.append({"name": "git", "status": "fail", "detail": str(exc)})
+
+    if working is not None:
+        try:
+            design.manifest(working)
+            checks.append({"name": "manifest", "status": "pass", "detail": design.MANIFEST})
+            lock = _lock_status(working)
+            if lock["fresh"]:
+                checks.append(
+                    {"name": "lock", "status": "pass", "detail": "design.lock.json fresh"}
+                )
+            else:
+                checks.append(
+                    {
+                        "name": "lock",
+                        "status": "warn",
+                        "detail": "design.lock.json is missing or stale (run: spec lock)",
+                    }
+                )
+        except design.DesignError as exc:
+            checks.append({"name": "manifest", "status": "fail", "detail": str(exc)})
+
+        db_path = root / ".spec-workbench" / "boards.sqlite3"
+        if db_path.exists():
+            checks.append({"name": "board_db", "status": "pass", "detail": str(db_path)})
+        else:
+            checks.append({"name": "board_db", "status": "pass", "detail": "not initialized yet"})
+
+    display = opener.has_display()
+    checks.append(
+        {
+            "name": "display",
+            "status": "pass",
+            "detail": "graphical display available" if display else "headless terminal",
+        }
+    )
+    try:
+        cmd, mode = opener.detect_editor(mermaid=True, root=root)
+        checks.append(
+            {"name": "mermaid_editor", "status": "pass", "detail": f"{' '.join(cmd)} ({mode})"}
+        )
+    except design.DesignError as exc:
+        checks.append({"name": "mermaid_editor", "status": "warn", "detail": str(exc)})
+    return {"ok": all(item["status"] != "fail" for item in checks), "checks": checks}
+
+
+def _run_show(working, args):
+    target_tree = design.Tree.open(working.root, args.at) if args.at else working
+    record = design.artifacts(design.manifest(target_tree)).get(args.artifact)
+    if record is None:
+        raise design.DesignError(f"Unknown artifact: {args.artifact}")
+    raw = target_tree.read(record["path"])
+    if raw is None:
+        raise design.DesignError(f"The registered source is missing: {record['path']}")
+    result = {
+        "id": args.artifact,
+        "path": record["path"],
+        "kind": record["kind"],
+        "ref": target_tree.ref,
+        "hash": design.sha(raw),
+        "source": raw.decode(),
+    }
+    if args.open:
+        if target_tree.ref is None:
+            open_target = working.path(record["path"])
+        else:
+            preview_dir = working.root / ".spec-workbench" / "preview"
+            preview_dir.mkdir(parents=True, exist_ok=True)
+            open_target = preview_dir / Path(record["path"]).name
+            design.atomic_write(open_target, raw)
+        result["opened"] = opener.open_path(open_target, root=working.root)
+    return result
+
+
+def _run_open(working, args):
+    record = design.artifacts(design.manifest(working)).get(args.target)
+    if record is None:
+        raise design.DesignError(f"Unknown open target: {args.target}")
+    target_path = working.path(record["path"])
+    if not target_path.is_file():
+        raise design.DesignError(f"Missing artifact file: {record['path']}")
+    return opener.open_path(target_path, root=working.root, wait=args.wait)
+
+
+def _run_edit(working, args):
+    record = design.artifacts(design.manifest(working)).get(args.artifact)
+    if record is None:
+        raise design.DesignError(f"Unknown artifact: {args.artifact}")
+    before_bytes = working.read(record["path"])
+    if before_bytes is None:
+        raise design.DesignError(f"Missing artifact file: {record['path']}")
+    before_hash = design.sha(before_bytes)
+    if args.stdin:
+        updated_bytes = sys.stdin.buffer.read()
+    else:
+        cmd = opener.detect_text_editor(root=working.root)
+        suffix = Path(record["path"]).suffix or ".txt"
+        with NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+            tmp.write(before_bytes)
+        try:
+            proc = subprocess.run([*cmd, str(tmp_path)], check=False)
+            if proc.returncode:
+                raise design.DesignError(f"Editor exited with status {proc.returncode}")
+            updated_bytes = tmp_path.read_bytes()
+        finally:
+            tmp_path.unlink(missing_ok=True)
+    if updated_bytes == before_bytes:
+        return {"id": args.artifact, "path": record["path"], "changed": False, "hash": before_hash}
+    current = working.read(record["path"])
+    if current is None or design.sha(current) != before_hash:
+        raise design.DesignError("Source changed while editing; reload and retry")
+    design.atomic_write(working.path(record["path"]), updated_bytes)
+    return {
+        "id": args.artifact,
+        "path": record["path"],
+        "changed": True,
+        "before_hash": before_hash,
+        "hash": design.sha(updated_bytes),
+    }
+
+
+def _run_log(working, args):
+    if args.limit < 1:
+        raise design.DesignError("Log limit must be at least 1")
+    checkpoints = []
+    raw_tags = working.git(
+        "for-each-ref",
+        "--sort=-version:refname",
+        "--format=%(refname:short)\t%(objectname:short)\t%(creatordate:iso-strict)\t%(subject)",
+        "refs/tags/spec/v*",
+    ).decode()
+    for line in raw_tags.splitlines():
+        tag, commit, date, subject = (line.split("\t", 3) + ["", "", "", ""])[:4]
+        checkpoints.append({"tag": tag, "commit": commit, "date": date, "subject": subject})
+
+    commits = []
+    paths = [design.MANIFEST, design.LOCK]
+    with suppress(design.DesignError):
+        paths.extend(item["path"] for item in design.artifacts(design.manifest(working)).values())
+    raw_log = ""
+    with suppress(design.DesignError):
+        raw_log = working.git(
+            "log",
+            f"-n{args.limit}",
+            "--format=%H\t%h\t%cI\t%s",
+            "--",
+            *paths,
+        ).decode()
+    if not raw_log.strip():
+        with suppress(design.DesignError):
+            raw_log = working.git("log", f"-n{args.limit}", "--format=%H\t%h\t%cI\t%s").decode()
+    for line in raw_log.splitlines():
+        full_sha, short_sha, date, subject = (line.split("\t", 3) + ["", "", "", ""])[:4]
+        commits.append({"commit": full_sha, "short": short_sha, "date": date, "subject": subject})
+
+    evidence_dir = working.root / "reports" / "evidence"
+    evidence_rows = []
+    if evidence_dir.is_dir():
+        for file in sorted(evidence_dir.glob("*.json")):
+            with suppress(design.DesignError):
+                run = design.evidence_snapshot(file.read_bytes())
+                evidence_rows.append(
+                    {
+                        "id": run["id"],
+                        "provider": run["provider"],
+                        "classification": run["classification"],
+                        "status": run["status"],
+                        "fetched_at": run["fetched_at"],
+                    }
+                )
+        evidence_rows.sort(key=lambda row: row["fetched_at"], reverse=True)
+    return {
+        "checkpoints": checkpoints[: args.limit],
+        "commits": commits[: args.limit],
+        "evidence": evidence_rows[: args.limit],
+    }
 
 
 def dispatch(args):
@@ -78,6 +400,11 @@ def dispatch(args):
     if command == "serve":
         board_cli.serve(args)
         return None
+    if command == "config":
+        return _run_config(args)
+    if command == "doctor":
+        return _run_doctor(args)
+
     working = design.Tree.open(args.root)
     if command == "init":
         return scaffold.init(working, args.owner, args.backup)
@@ -87,6 +414,14 @@ def dispatch(args):
         return f"{design.LOCK} {design.digest(lock)}"
     if command == "inventory":
         return design.manifest(working)
+    if command == "show":
+        return _run_show(working, args)
+    if command == "open":
+        return _run_open(working, args)
+    if command == "edit":
+        return _run_edit(working, args)
+    if command == "log":
+        return _run_log(working, args)
     if command == "checkpoint":
         if args.checkpoint_command == "list":
             return (
@@ -122,34 +457,37 @@ def dispatch(args):
         if not args.file:
             return evidence.traces(working.root)
         return str(evidence.save_trace(working.root, json.loads(args.file.read_bytes())))
-    before = design.Tree.open(working.root, args.base) if args.base else None
+
+    if command == "status" and args.lock:
+        return _lock_status(working)
+
+    base_source = None
+    if command == "stack":
+        base_ref = args.base
+    elif args.base:
+        base_ref, base_source = args.base, "flag"
+    else:
+        base_ref, base_source = config.resolve_base(working)
+
+    before = design.Tree.open(working.root, base_ref) if base_ref else None
     after = design.Tree.open(working.root, args.head) if args.head else working
     if command == "stack":
-        result = review.stack_diff(before, after) if before else review.stack(after)
-        if args.json:
-            return result
-        versions = result if before else result["versions"]
-        return "\n".join(f"{key}  {value}" for key, value in versions.items())
+        return review.stack_diff(before, after) if before else review.stack(after)
     if command == "status":
         result = design.impact(before, after)
         result["stack"] = review.stack_diff(before, after)
-        if args.json:
-            return result
-        stages = "\n".join(
-            f"{key}: {', '.join(value)}" for key, value in result["processes"].items()
-        )
-        files = "\n".join(
-            f"{value['change']:9} {key}"
-            for key, value in result["records"].items()
-            if value["change"] != "unchanged"
-        )
-        unmapped = "\n".join(f"unmapped  {path}" for path in result["unmapped"])
-        return "\n".join(filter(None, [f"Impact {result['digest']}", files, stages, unmapped]))
+        result["dispositions"] = review.dispositions(after, result)
+        result["base_ref"] = base_ref
+        result["base_source"] = base_source
+        result["lock_fresh"] = _lock_status(after)["fresh"]
+        return result
     if command == "diff":
-        result = review.context(before, after)["diffs"]
+        ctx = review.context(before, after)
+        diffs, stats = ctx["diffs"], ctx["stats"]
         if args.artifact:
-            return result.get(args.artifact, "")
-        return result if args.json else "\n".join(result.values())
+            diffs = {args.artifact: diffs[args.artifact]} if args.artifact in diffs else {}
+            stats = {args.artifact: stats[args.artifact]} if args.artifact in stats else {}
+        return {"base": base_ref, "base_source": base_source, "diffs": diffs, "stats": stats}
     if command == "context":
         return review.context(before, after)
     if command == "agent-start":
@@ -182,16 +520,49 @@ def dispatch(args):
     raise design.DesignError(f"Unknown command {command}")
 
 
+def _exit_code(args, result):
+    cmd = getattr(args, "command", None)
+    if cmd == "status" and getattr(args, "exit_code", False):
+        if result.get("mode") == "lock":
+            return 0 if result.get("fresh") else 2
+        changed = any(item["change"] != "unchanged" for item in result.get("records", {}).values())
+        return 2 if (changed or result.get("processes") or result.get("unmapped")) else 0
+    if cmd == "diff" and getattr(args, "exit_code", False):
+        return 2 if any(result.get("diffs", {}).values()) else 0
+    if cmd in {"doctor", "verify", "repro"} and isinstance(result, dict):
+        key = "ok" if cmd == "doctor" else "passed"
+        if key in result and not result[key]:
+            return 2
+    return 0
+
+
 def main():
     try:
-        result = dispatch(parser().parse_args())
+        parsed = parser().parse_args()
+        result = dispatch(parsed)
         if result is not None:
-            print(
-                result if isinstance(result, str) else design.json_bytes(result).decode().rstrip()
-            )
+            if parsed.json:
+                print(design.json_bytes(result).decode().rstrip())
+            elif isinstance(result, str):
+                print(result)
+            elif (
+                parsed.command in _NON_TTY_JSON_COMMANDS
+                and not parsed.human
+                and not sys.stdout.isatty()
+            ):
+                print(design.json_bytes(result).decode().rstrip())
+            else:
+                root_hint = _repo_root_or_none(parsed.root)
+                print(
+                    cli_format.render(
+                        parsed,
+                        result,
+                        color=cli_format.use_color(parsed, root=root_hint),
+                    )
+                )
+        return _exit_code(parsed, result)
     except KeyboardInterrupt:
         return 130
     except Exception as exc:
         print(f"spec: {exc}", file=sys.stderr)
         return 1
-    return 0
