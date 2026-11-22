@@ -19,7 +19,10 @@ export type Session = {
   token: string; actor: Actor; board_mode: 'local' | 'shared'
   manifest: { processes: Record<string, unknown>; diagrams: Record<string, unknown> } | null
 }
-export type Change = { revision: number; actor: Actor; kind: string; created_at: string }
+export type Change = {
+  revision: number; actor: Actor; kind: string; created_at: string
+  target?: string; fields?: string[]
+}
 export type Camera = { x: number; y: number; scale: number }
 export type Tool = 'select' | 'pan' | 'connect'
 export type Inspector = 'item' | 'activity' | 'reviews' | null

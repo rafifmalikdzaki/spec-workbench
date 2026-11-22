@@ -37,6 +37,20 @@ const actions: Record<string, string> = {
   link_add: 'Connected items', link_remove: 'Removed a connection', thread_add: 'Started a thread',
   thread_reply: 'Replied to a thread', thread_resolve: 'Updated a thread', board_rename: 'Renamed the board',
 }
+
+// What changed, not just that something did: the kind, the item it landed on
+// and, for an edit, which fields moved. The item may already be gone from the
+// board, so an unknown target reads as its id rather than disappearing.
+function describeChange(change: Change, board?: Board) {
+  const name = change.target ? board?.items.find(item => item.id === change.target)?.title ?? change.target : ''
+  if (change.kind === 'item_edit') {
+    const fields = (change.fields ?? []).map(field => field === 'ref' ? 'link' : field)
+    const what = fields.length === 1 ? `the ${fields[0]}` : 'an item'
+    return `Edited ${what}${name ? ': ' + name : ''}`
+  }
+  const verb = actions[change.kind] ?? change.kind.replaceAll('_', ' ')
+  return name && change.kind !== 'board_rename' ? `${verb} · ${name}` : verb
+}
 const eventTime = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const draftKeys = ['title', 'text', 'ref', 'width', 'height'] as const
 
@@ -704,7 +718,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
     {inspector === 'activity' && <>
       {workspace.history.length === 0 && <p>No recorded edits yet.</p>}
       <ol className="board-history">{[...workspace.history].reverse().map(change => <li key={change.revision}>
-        <strong>{actions[change.kind] ?? change.kind.replaceAll('_', ' ')}</strong>
+        <strong>{describeChange(change, board)}</strong>
         <span>{change.actor.id} · {eventTime(change.created_at)}</span>
       </li>)}</ol>
     </>}
