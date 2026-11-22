@@ -71,7 +71,8 @@ function EvidenceTable({ title, value }: { title: string; value: object }) {
 
 function ExperimentComparisonMatrix({ runs }: { runs: Evidence[] }) {
   if (runs.length < 2) return null
-  const baseline = runs[runs.length - 1]
+  const baseline = runs.find(r => /baseline/i.test(r.id))
+    ?? [...runs].sort((a, b) => a.fetched_at.localeCompare(b.fetched_at))[0]
   const metricKeys = [...new Set(runs.flatMap(run => Object.keys((run.metrics ?? {}) as Record<string, unknown>)))].sort()
   const paramKeys = [...new Set(runs.flatMap(run => Object.keys((run.parameters ?? {}) as Record<string, unknown>)))].sort()
   return <section className="card" aria-label="Experiment comparison">
