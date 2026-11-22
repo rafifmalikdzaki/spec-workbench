@@ -632,10 +632,10 @@ test('switching boards while a pinned review is open closes the panel (regressio
   fireEvent.click(screen.getByRole('combobox', { name: 'Board' }))
   await waitFor(() => expect(document.querySelector('[data-slot="select-content"][data-open]')).toBeTruthy())
   fireEvent.click(await screen.findByRole('option', { name: 'Validation study' }))
-  await new Promise(resolve => setTimeout(resolve, 400))
-  await new Promise(resolve => setTimeout(resolve, 50))
-  console.log('AFTER SWITCH', document.querySelector('.board-inspector')?.textContent, document.body.textContent?.includes('Review workspace'))
   expect(await screen.findByRole('heading', { name: 'Validation study' })).toBeTruthy()
-  console.log('PANEL?', document.querySelector('.board-inspector')?.textContent, 'BODY', document.body.textContent?.includes('Review workspace'))
-  expect(await screen.findByRole('heading', { name: 'Validation study' })).toBeTruthy()
+  // The review belongs to the board it was opened on, so neither the panel nor
+  // its review may survive the switch once the next board renders.
+  await waitFor(() => expect(screen.queryByText('Review workspace r2')).toBeNull())
+  expect(document.querySelector('.board-inspector')).toBeNull()
+  expect(screen.queryByRole('button', { name: /· open$/ })?.getAttribute('aria-pressed')).not.toBe('true')
 })
