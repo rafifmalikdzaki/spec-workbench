@@ -3,7 +3,6 @@
 import json
 import subprocess
 import time
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -84,11 +83,13 @@ def plan(tree, targets=None, *, force=False, single_item=False, downstream=False
 
 
 def _impact_digest(tree):
-    with suppress(design.DesignError):
-        base_ref, _ = config.resolve_base(tree)
-        base = design.Tree.open(tree.root, base_ref)
-        return design.impact(base, tree)["digest"]
-    return design.digest(design.snapshot(tree, strict=False))
+    try:
+        design.Tree.open(tree.root, "HEAD")
+    except design.DesignError:
+        return design.digest(design.snapshot(tree, strict=False))
+    base_ref, _ = config.resolve_base(tree)
+    base = design.Tree.open(tree.root, base_ref)
+    return design.impact(base, tree)["digest"]
 
 
 def _default_runner(cmd, cwd):
@@ -130,7 +131,7 @@ def execute(tree, plans, *, keep_going=False, trace=True, runner=None):
                     code, output = run_cmd(cmd, tree.root)
             else:
                 code, output = run_cmd(cmd, tree.root)
-            elapsed_ms = max(1, round((time.monotonic_ns() - started) / 1_000_000))
+            elapsed_ms = round((time.monotonic_ns() - started) / 1_000_000)
             tail = output.splitlines()[-1] if output else ""
             check_results.append(
                 {
@@ -144,9 +145,7 @@ def execute(tree, plans, *, keep_going=False, trace=True, runner=None):
                 stage_ok = False
                 break
 
-        stage_ms = (
-            max(1, round((time.monotonic_ns() - stage_start) / 1_000_000)) if stage.checks else 0
-        )
+        stage_ms = round((time.monotonic_ns() - stage_start) / 1_000_000) if stage.checks else 0
         if stage_ok:
             stages_cache[stage.process] = {
                 "fingerprint": stage.fingerprint,

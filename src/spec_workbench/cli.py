@@ -374,7 +374,13 @@ def _run_open(working, args):
 def _run_dag(working, args):
     processes = design.manifest(working)["processes"]
     status_map = {}
-    with suppress(design.DesignError):
+    has_commits = True
+    if args.base is None:
+        try:
+            design.Tree.open(working.root, "HEAD")
+        except design.DesignError:
+            has_commits = False
+    if has_commits or args.base is not None:
         base_ref, _ = config.resolve_base(working, args.base)
         before = design.Tree.open(working.root, base_ref)
         report = design.impact(before, working)
@@ -487,18 +493,22 @@ def _run_log(working, args):
     paths = [design.MANIFEST, design.LOCK]
     with suppress(design.DesignError):
         paths.extend(item["path"] for item in design.artifacts(design.manifest(working)).values())
-    raw_log = ""
-    with suppress(design.DesignError):
-        raw_log = working.git(
+    has_head = True
+    try:
+        design.Tree.open(working.root, "HEAD")
+    except design.DesignError:
+        has_head = False
+    raw_log = (
+        working.git(
             "log",
             f"-n{args.limit}",
             "--format=%H\t%h\t%cI\t%s",
             "--",
             *paths,
         ).decode()
-    if not raw_log.strip():
-        with suppress(design.DesignError):
-            raw_log = working.git("log", f"-n{args.limit}", "--format=%H\t%h\t%cI\t%s").decode()
+        if has_head
+        else ""
+    )
     for line in raw_log.splitlines():
         full_sha, short_sha, date, subject = (line.split("\t", 3) + ["", "", "", ""])[:4]
         commits.append({"commit": full_sha, "short": short_sha, "date": date, "subject": subject})

@@ -177,24 +177,26 @@ def stage_fingerprints(tree):
 
     locals_by_stage = {name: local_payload(name) for name in processes}
     fingerprints = {}
-    try:
-        order = topological_order(processes)
-    except design.DesignError:
-        for name, local in locals_by_stage.items():
-            deps = sorted(processes[name].get("depends_on") or ())
-            fingerprints[name] = design.digest(
-                {"local": local, "upstream": {dep: locals_by_stage.get(dep) for dep in deps}}
-            )
-        return fingerprints
+    on_stack = set()
 
-    for name in order:
-        deps = sorted(processes[name].get("depends_on") or ())
-        fingerprints[name] = design.digest(
-            {
-                "local": locals_by_stage[name],
-                "upstream": {dep: fingerprints.get(dep) for dep in deps},
-            }
-        )
+    def fingerprint_of(name):
+        if name in fingerprints:
+            return fingerprints[name]
+        on_stack.add(name)
+        deps = sorted(processes.get(name, {}).get("depends_on") or ())
+        upstream = {}
+        for dep in deps:
+            if dep in on_stack or dep not in processes:
+                upstream[dep] = locals_by_stage.get(dep)
+            else:
+                upstream[dep] = fingerprint_of(dep)
+        on_stack.remove(name)
+        value = design.digest({"local": locals_by_stage[name], "upstream": upstream})
+        fingerprints[name] = value
+        return value
+
+    for name in processes:
+        fingerprint_of(name)
     return fingerprints
 
 

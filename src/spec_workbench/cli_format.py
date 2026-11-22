@@ -482,7 +482,11 @@ def _format_repro(result, color):
             else "dim"
         )
         badge = _paint(f"[{status.upper():10}]", role, color)
-        duration = f" ({stage['duration_ms']}ms)" if stage.get("duration_ms") else ""
+        duration = (
+            f" ({stage['duration_ms']}ms)"
+            if status in {"passed", "failed"} and "duration_ms" in stage
+            else ""
+        )
         lines.append(f"{badge} {stage['process']}  {stage['reason']}{duration}")
         for chk in stage.get("checks", []):
             code = chk.get("returncode")
