@@ -1,276 +1,460 @@
 # Spec Workbench
 
-Explain how a research workflow works, see which assumptions an implementation
-change touches, and give process owners a concrete review record. On top of
-that core, the workbench ships collaborative sketch boards with pinned design
-reviews, a hosted team mode, a GitHub App PR check, and evidence trackers.
+Explain how a research workflow operates, trace every implementation edit to
+the modeling assumptions and process owners it touches, and produce a
+deterministic review record across the CLI, web workbench, TUI, and GitHub PRs.
 
-Everything runs from one `spec` CLI and one loopback server; the browser app,
-the terminal client, and the CLI share the same operations.
+On top of Git-backed design locks (`design.yaml` + `design.lock.json` +
+`spec/vX.Y.Z` checkpoints), Spec Workbench provides content-addressed incremental
+pipeline checks (`spec repro`), collaborative sketch boards with field-level
+optimistic concurrency, TLA+-verified pinned design reviews, MLflow/W&B/JSON run
+evidence snapshots, metadata-only agent traces, hosted team mode via Caddy, and
+a GitHub App PR gate (`spec-github`).
+
+Everything runs from one `spec` CLI and one loopback server (`spec serve`): the
+browser workbench, the OpenTUI client, and scripted CI workflows share the same
+store semantics and report schemas.
+
+---
+
+## Visual tour
+
+The workbench separates **Library**, **Pipeline**, and **Board** so repository
+files and exploratory sketches never disagree:
+
+| Surface | Owns | Editable | Purpose |
+| --- | --- | --- | --- |
+| **Board** | Freeform cards, Mermaid notes, wires, threads, pinned review snapshots | Yes (SQLite) | Sketch hypotheses, link studies, discuss changes, run formal review sign-off |
+| **Library** | Projection of `design.yaml` + `docs/protocol.md` + thumbnails | No | Search processes & diagrams and inspect review status at a glance |
+| **Pipeline** | Top-to-bottom dependency DAG derived from `depends_on` | Export only | Inspect upstream/downstream impact and export `docs/design/pipeline.mmd` |
+| **Document view** | One registered Markdown or Mermaid record (`Read` / `Edit`) | Save source / disposition / checkpoint | Inspect live diffs, blame, stack versions, evidence tables, and trace waterfalls |
+
+### Collaborative Masterboard and Study Board Reviews
+
+The **Masterboard** coordinates independent study boards and frames architectural
+rules across projects, while each **Study board** combines process cards,
+embedded Mermaid diagrams, dependency wires, threaded discussions, and the
+**Design review** drawer (`Pinned -> Judging -> Blockers -> Sign-off`). Cards
+included in a pinned snapshot carry live `"In review"` / `"Blocked"` status
+badges without locking unpinned notes.
+
+![Masterboard connecting study canvases](docs/screenshots/masterboard.png)
+
+![Study board with embedded Mermaid card and open Design Review drawer](docs/screenshots/study-board-review.png)
+
+### Reading Room: Library, Pipeline DAG, and Document Views
+
+Opening **Design & Git** (`/?view=design`) lands on the **Library**, pairing a
+clickable top-to-bottom **Pipeline** DAG (highlighting affected and review-needed
+stages) with the process card grid and lazy-rendered Mermaid diagram previews.
+
+![Reading room Library and top-to-bottom Pipeline DAG](docs/screenshots/library-pipeline.png)
+
+Selecting any diagram opens side-by-side Mermaid editing and live SVG rendering
+with impacted nodes highlighted automatically. Switching across the six
+document tabs surfaces transitive **Impact** (with recorded vs pending
+dispositions), **History** (unified diff navigation + grouped `git blame`),
+**Evidence** (structured JSON/MLflow/W&B run tables), and **Traces**
+(step-level span waterfalls).
+
+| Diagram editor & impacted nodes | Transitive design impact & dispositions |
+| --- | --- |
+| ![Document diagram preview](docs/screenshots/document-diagram.png) | ![Design impact tab](docs/screenshots/impact-review.png) |
+
+| Unified source diff & Git blame | Evidence snapshots & agent span waterfall |
+| --- | --- |
+| ![History diff and blame tab](docs/screenshots/history-diff.png) | ![Run evidence tab](docs/screenshots/evidence.png) |
+
+![Agent and repro span waterfall in Traces tab](docs/screenshots/traces.png)
+
+---
 
 ## Quick start
 
-With Docker and Docker Compose installed, run from the checkout:
+### Option A: Docker Compose (recommended for local trial)
+
+Requires Docker with the Compose plugin:
 
 ```sh
 ./workbench up
 ```
 
-Open <http://127.0.0.1:8790>. The Masterboard uses the checkout's local
-SQLite workspace. Use `./workbench spec board list` for the CLI,
-`./workbench tui v0.1.0` for the terminal view, and `./workbench down`
-to stop. Set `SPEC_WORKSPACE=/absolute/path/to/study` to use a different
-workspace. Shared hosting, the GitHub App, and tracker commands are described
-in [Container setup](docs/containers.md).
+Open <http://127.0.0.1:8790>. The wrapper mounts your checkout into `/workspace`
+keeping the SQLite database in `.spec-workbench/boards.sqlite3`.
 
-For a native install with uv, Node.js 22, and Bun:
+```sh
+./workbench spec board list     # inspect boards from the CLI
+./workbench tui v0.1.0          # launch the OpenTUI terminal client
+./workbench down                # stop containers (preserves workspace state)
+```
+
+Pass `SPEC_WORKSPACE=/abs/path/to/study` to target another repository, or
+`WORKBENCH_PORT=18790` to bind another port. See [Container setup](docs/containers.md)
+for team HTTPS deployment and the optional tracker / GitHub App profiles.
+
+### Option B: Native toolchain (`uv`, Node.js 22, Bun 1.4+)
 
 ```sh
 uv sync --locked
 npm --prefix web ci
 npm --prefix web run build
 (cd tui && bun install --frozen-lockfile)
-uv run spec serve
+uv run spec doctor
+uv run spec serve --port 8790
 ```
 
-Open <http://127.0.0.1:8790>. Run the terminal view with
-`(cd tui && bun run start v0.1.0)`.
+Open <http://127.0.0.1:8790>, or start the terminal UI against a baseline ref
+with `(cd tui && bun run start v0.1.0)`.
 
-## Tech stack
+---
 
-| Layer | Technology |
-| --- | --- |
-| Language | Python 3.12 |
-| Python packages | uv with `uv.lock`, Hatchling build, PyYAML |
-| Python tests and lint | pytest, Ruff (lint + format), Just task runner |
-| Server | stdlib `ThreadingHTTPServer`, stdlib `sqlite3` |
-| Web app | React 19, TypeScript, Vite 8, Vitest 5, `@ui-sdk/core` + `@ui-sdk/react`, Mermaid 12, react-markdown |
-| Terminal client | Bun 1.4, OpenTUI 0.9 (`@opentui/core`, `@opentui/react`), React 19 |
-| Containers | Docker + Compose, multi-stage `Dockerfile`, Caddy 2.10 for team HTTPS and basic auth |
-| Evidence trackers | `mlflow-skinny` and `wandb` optional extras (`spec evidence`) |
-| GitHub App | `PyJWT[crypto]` optional extra (`spec-github`), HMAC-signed webhooks |
-| Formal verification | TLA+ model in `skills/verify-board-reviews/model`, checked with TLC via the pstack `/statechart` skill |
-
-## Architecture
+## Architecture & data model
 
 ```mermaid
 flowchart LR
     subgraph clients
-        web["Web app<br/>React + Vite + ui-sdk"]
-        tui["TUI<br/>Bun + OpenTUI"]
-        cli["spec CLI"]
+        web["Web app<br/>React 19 + Vite 8 + ui-sdk"]
+        tui["TUI<br/>Bun + OpenTUI 0.9"]
+        cli["spec CLI<br/>Git + DVC workflow"]
     end
-    subgraph local["Local mode"]
-        server["spec serve<br/>loopback ThreadingHTTPServer"]
+    subgraph local["Local mode (127.0.0.1)"]
+        server["spec serve<br/>ThreadingHTTPServer + CSP"]
         boards[("boards.sqlite3<br/>.spec-workbench/")]
-        git[("study Git repo<br/>design.yaml, design.lock.json,<br/>spec/vX.Y.Z tags")]
+        repro[("repro.json + traces/<br/>.spec-workbench/")]
+        git[("Git study repo<br/>design.yaml, design.lock.json,<br/>spec/vX.Y.Z tags, reports/evidence/")]
     end
     subgraph team["Team mode"]
-        caddy["Caddy<br/>TLS + basic auth + roles"]
+        caddy["Caddy 2.10<br/>TLS + Basic Auth + roles"]
         shared[("team.sqlite3<br/>shared board")]
-        gh["spec-github<br/>signed webhooks"]
+        gh["spec-github<br/>HMAC webhooks + check runs"]
     end
     web --> server
     tui --> server
     cli --> server
     cli --> git
+    cli --> repro
     server --> boards
     server --> git
     caddy --> shared
     caddy --> gh
 ```
 
-- **Design history** lives in the study's Git repo: `design.yaml` declares
-  artifacts, dependency links, and acceptance checks; `spec lock` writes
-  `design.lock.json` with SHA-256 hashes of the exact source bytes; a custom
-  version is an annotated `spec/vX.Y.Z` tag; `spec checkpoint approve` verifies
-  the committed lock against the exact commit under review.
-- **Boards** are a SQLite store with atomic per-field edits, versioned
-  patches, and idempotent operation IDs. Local mode keeps the database in
-  `.spec-workbench/`; team mode runs the same server behind Caddy with a
-  members file for roles and a shared proxy key for verified identities.
-- **Design reviews** pin a board snapshot (items, links, thread state,
-  reference hashes, checklist) and run a state machine: reviewers judge the
-  checklist, the owner responds to blockers, a different reviewer resolves
-  them, and only then can a reviewer approve. The lifecycle is model-checked
-  with TLA+ and guarded by invariant tests; see
-  [verify-board-reviews](skills/verify-board-reviews/SKILL.md).
-- **Server** validates repository paths, requires a session token for writes,
-  and serves the compiled web app. Stale saves are rejected by expected hash.
-- **GitHub App** (`spec-github`) verifies webhook signatures and applies the
-  digest-bound sign-off check on PRs; see [GitHub App setup](docs/github-app.md).
+- **Design history (`design.yaml`, `design.lock.json`, `spec/vX.Y.Z`):**
+  `design.yaml` maps processes (`input`, `preprocessing`, `modeling`, `loss`,
+  `architecture`, `metrics`, `analysis`), implementation globs, owners,
+  acceptance checks, Mermaid diagrams, and `depends_on` edges. `spec lock`
+  records exact SHA-256 hashes of every registered document and watched code
+  path. `spec checkpoint approve vX.Y.Z` creates an annotated Git tag only
+  when committed design sources and lock match byte-for-byte.
+- **Boards (`boards.sqlite3`):** Atomic SQLite (`BEGIN IMMEDIATE`) state store
+  supporting five entity kinds (`note`, `card`, `mermaid`, `frame`, `link`),
+  per-field optimistic version checks (so disjoint concurrent edits merge
+  cleanly), non-resurrectable retired IDs, and idempotent `--op-id` receipts.
+- **Pinned design reviews:** Snapshot selected cards, wires, unresolved
+  threads, artifact hashes, and checklists into a content-addressed digest,
+  requiring independent reviewer checklist verification and owner-responded /
+  peer-resolved blockers before sign-off.
+- **Security boundaries:** `ThreadingHTTPServer` validates repository paths
+  against traversal (`..`, `.git`, symlinks), enforces `X-Workbench-Token` +
+  origin checks on writes, serves strict `default-src 'self'` CSP headers, and
+  authenticates team proxies via constant-time `X-Workbench-Proxy-Key`
+  verification.
 
-## CLI reference
+---
+
+## Git- & DVC-inspired CLI guide
+
+Every local study command works either inside the current repository or against
+another study repository with `--root /path/to/study`:
 
 ```sh
-spec init|lock|inventory          # scaffold a study and lock its design
-spec status [--lock] [--exit-code] # compare working tree vs tag, HEAD, or lock
-spec diff [--stat] [--exit-code]  # unified diff or +N/-N line stats
-spec dag [--format ascii|mermaid|dot] [--export] [--open]
-spec repro [PROCESS ...]          # incremental stage checks (alias: check)
-spec verify [--run-checks]        # lock, headings, dispositions, and evidence gate
-spec stage PROCESS ...            # edit code, checks, or depends_on in design.yaml
-spec show|open|edit ARTIFACT      # read at any ref, launch editor, or edit safely
-spec checkpoint approve vX.Y.Z [--commit SHA]
-spec log|blame|stack|context|handoff|propose|disposition
-spec evidence mlflow|wandb|json|list|show|diff ...
-spec config get|set|unset|list    # layered local and global defaults
-spec doctor                       # check repo, lock, database, display, and editor
-spec completion bash|zsh|fish     # shell completions
-spec serve                        # loopback server for web and TUI
-spec board ...                    # new, list, show, add, edit, connect, disconnect,
-                                  # rm, comment, reply, resolve, rename, push, pull,
-                                  # apply, context, history, export, import
-spec review ...                   # open, list, show, judge, block, respond, resolve,
-                                  # comment, approve, apply, export
-spec trace ...                    # import agent traces
-spec agent-start                  # brief for a coding agent session
+spec init|lock|inventory           # scaffold design records, write lock, list processes
+spec status [--lock] [--exit-code] # impact summary or lock freshness check
+spec diff [--stat] [--exit-code]   # unified diff or +N/-N line counts
+spec log [--limit N]               # checkpoint tags, revisions, and lock state
+spec blame ARTIFACT [--at REF]     # grouped Git blame attribution
+spec show ARTIFACT [--at REF] [--open]
+spec edit ARTIFACT [--stdin]       # hash-checked source edits
+spec open TARGET [--export] [--wait]
+spec dag [--from REF] [--format ascii|mermaid|dot] [--export] [--open]
+spec repro [PROCESS ...] [--dry-run] [--force] [--single-item] [--downstream] [--keep-going]
+spec verify [--from REF] [--to REF] [--run-checks] [--all-evidence]
+spec stage PROCESS [--add-code ...] [--add-check ...] [--add-dep ...] [--add-evidence ...] [--lock]
+spec disposition PROCESS REASON [--from REF]
+spec checkpoint list | approve vX.Y.Z [--commit SHA]
+spec stack [--from REF]            # resolved pyproject/uv.lock/package.json/bun.lock inventory
+spec context [--from REF]          # scoped JSON context bundle
+spec handoff --from vA.B.C --to vX.Y.Z
+spec evidence json|mlflow|wandb|list|show|diff ...
+spec agent-start | propose FILE | trace [FILE]
+spec config list|get|set|unset [--global]
+spec doctor                        # verify git, manifest, lock, board DB, display, editor
+spec completion bash|zsh|fish      # shell completion scripts
 ```
 
-Global options: `--root` selects the study repository, `--server` targets a
-shared board origin, `--identity` sets a local self-attested board identity,
-`--board-db` overrides the board database path, `--json` emits JSON everywhere,
-`--human` forces formatted tables on pipes, and `--no-color` disables ANSI color.
+Note that global options (`--root`, `--server`, `--identity`, `--board-db`) go
+before the subcommand, while output flags (`--json`, `--human`, `--no-color`)
+work anywhere.
 
-Exit codes: `0` means clean or passed, `1` means an execution or validation
-error, and `2` means verification failure or drift under `--exit-code`.
+### Automatic baseline resolution and exit codes
 
-When `--from` is omitted, comparison commands use `SPEC_BASE` or configured `base`,
-then the latest `spec/v*` tag, then `HEAD`. When `DISPLAY` or `WAYLAND_DISPLAY` is
-present, `spec open`, `spec dag --open`, and `spec show --open` launch
-`SPEC_MERMAID_EDITOR`, configured `mermaid_editor`, an installed GUI Mermaid
-editor (`code`, `cursor`, `codium`, `antigravity`, `zed`, `typora`, `marktext`,
-`kate`), or `xdg-open`/`open`, falling back to terminal editors in headless shells.
+When `--from` is omitted on comparison commands (`status`, `diff`, `context`,
+`dag`, `disposition`, `verify`, `agent-start`), the CLI resolves the baseline in
+order:
 
-## Adopt it in a study
+1. Explicit `--from REF` flag
+2. `SPEC_BASE` environment variable
+3. Repo or global `spec config` value for `base`
+4. Latest annotated `spec/v*` tag (sorted by version)
+5. `HEAD`
 
-Run `uv run spec --root /path/to/study init --owner OWNER --backup BACKUP` from
-this checkout. The study must already be a Git repository. The scaffold
-preserves an existing research protocol. Fill in the seven process sections,
-link implementation paths and acceptance checks in `design.yaml`, then generate
-the first lock and commit the protocol, design sources and lock together. Run
-the same CLI with `--root /path/to/study` for all study operations.
+Exit codes let scripts and CI treat checks as hard gates:
+- `0`: clean / passed
+- `1`: invalid arguments, missing repository/lock, or execution error
+- `2`: detected design drift (with `--exit-code`) or verification failure (`spec verify` / `spec repro` / `spec doctor`)
+
+### Pipeline DAG and automatic Mermaid display opener
+
+`spec dag` shares the exact dependency depth algorithm as the web **Pipeline**
+and supports ASCII, Mermaid, DOT, file export (`docs/design/pipeline.mmd`), and
+interactive previewing:
 
 ```sh
-uv run spec lock
-uv run spec checkpoint approve v0.1.0 --commit "$(git rev-parse HEAD)"
-uv run spec status --from v0.1.0
-uv run spec diff --from v0.1.0
-uv run spec blame preprocessing --at v0.1.0
-uv run spec stack --json
+uv run spec dag --format ascii              # status-annotated rows (impact / review needed)
+uv run spec dag --format mermaid --open     # render preview & auto-open in Mermaid editor
+uv run spec open study-activity             # open any Markdown/Mermaid artifact or `pipeline`
 ```
 
-`--from` accepts a named checkpoint or an exact Git revision. In a PR use
-`git merge-base origin/main HEAD` as the baseline, or the actual target
-branch if it differs. Process owners explain decisions and verify the checks.
-File paths are exact paths or `directory/**`. Put research code covered by no
-process under a declared watch path so it gets routed to the design lead.
+When `--open` is requested (on `spec dag --open`, `spec open`, or `spec show --open`)
+and `DISPLAY` or `WAYLAND_DISPLAY` is set, Spec Workbench searches for an editor
+that can preview Mermaid diagrams in priority order:
+1. `SPEC_MERMAID_EDITOR` environment variable
+2. `mermaid_editor` configured via `spec config set --global mermaid_editor ...`
+3. Installed Mermaid-capable GUI editors (`code`, `cursor`, `codium`, `antigravity`, `zed`, `typora`, `marktext`, `kate`)
+4. System default opener (`xdg-open` on Linux, `open` on macOS)
+5. Terminal `$VISUAL` / `$EDITOR` fallback in headless shells
 
-The lock hashes source bytes and named implementation inputs. Leave the
-generated lock and disposition file out of mappings. Record dispositions after
-the final content changes. Tag only a reviewed, committed design revision.
-`spec handoff --from v0.1.0 --to v0.2.0` exports the scoped brief for that
-revision pair.
+Run `uv run spec doctor` to see which display and Mermaid editor were detected on
+your machine.
 
-## Boards and design reviews
+### Incremental stage checks (`spec repro`) and verification gate (`spec verify`)
 
-See [Boards and design reviews](docs/boards.md) for the everyday workflow: the
-Masterboard, study boards, the free-roam canvas (notes, cards, Mermaid,
-frames, links), atomic edits with operation IDs, and pinned design reviews
-with role-based sign-off. Quick tour:
+Each process stage receives a transitive SHA-256 fingerprint combining its
+`design.yaml` definition, Markdown design document, linked Mermaid diagrams,
+mapped `code` and `required_evidence` bytes, and all upstream dependencies'
+fingerprints:
 
 ```sh
+uv run spec repro --dry-run                 # preview [WOULD RUN] vs [WOULD SKIP]
+uv run spec repro                           # run only stale stages in topological order
+uv run spec repro modeling                  # run upstream closure through modeling
+uv run spec repro input --single-item       # run only input
+uv run spec repro input --downstream        # run input and downstream dependents
+uv run spec verify --run-checks             # enforce fresh lock + headings + dispositions + evidence + repro
+```
+
+Passed runs cache results in `.spec-workbench/repro.json` and emit an execution
+trace in `.spec-workbench/traces/`.
+
+### Layered config & shell completions
+
+```sh
+uv run spec config set --global mermaid_editor code
+uv run spec config set base v0.1.0
+uv run spec config list
+eval "$(uv run spec completion bash)"
+```
+
+---
+
+## Collaborative boards & pinned design reviews
+
+The local browser canvas and CLI share `.spec-workbench/boards.sqlite3`. Local
+identities default to your OS username (or `--identity NAME` / `SPEC_BOARD_ACTOR`),
+marked `self-attested`; hosted team identities come from your authenticating
+reverse proxy (`X-Workbench-User`) and `members.json` roles (`admin`, `editor`,
+`member`), marked `verified`.
+
+```sh
+# Sketch cards, connect wires, edit fields safely with per-field CAS, discuss
 uv run spec board list
-uv run spec board new "Study A"
-uv run spec board add BOARD_ID "Cohort selection" --kind card --item-id cohort
-uv run spec board comment BOARD_ID cohort "Record why each group is held out."
-uv run spec review open BOARD_ID proposal.json
-uv run spec review export REVIEW_ID --format markdown
+BOARD=$(uv run --json spec board new "Feature Leakage Study" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
+uv run spec board add "$BOARD" "Clinic split" --kind card --item-id split --ref artifact:input --x 80 --y 120
+uv run spec board add "$BOARD" "Train scaler" --kind card --item-id scaler --x 360 --y 120
+uv run spec board edit "$BOARD" scaler --text "Fit mean and std exclusively on training clinics."
+uv run spec board connect "$BOARD" split scaler --label "train clinics"
+uv run spec board comment "$BOARD" scaler "Confirm zero-variance fallback handling."
+uv run spec board history "$BOARD"
+
+# Pin snapshot and drive formal design review lifecycle
+uv run spec review open "$BOARD" \
+  --title "Scaler isolation sign-off" \
+  --objective "Ensure held-out statistics never leak into normalization." \
+  --owner author \
+  --results "Verify invariance test passes under +1000 held-out perturbation." \
+  --reviewer reviewer \
+  --reviewer peer \
+  --item split \
+  --item scaler \
+  --check "Held-out perturbation invariance passes"
+
+uv run spec --identity reviewer review judge REVIEW_ID objective --pass
+uv run spec --identity reviewer review block REVIEW_ID custom-1 "Add null imputation assertion." --blocker-id blk-null
+uv run spec --identity author review respond REVIEW_ID blk-null "Added null assertion in src/pipeline.py."
+uv run spec --identity peer review resolve REVIEW_ID blk-null "Verified in test suite."
+uv run spec --identity reviewer review approve REVIEW_ID
+uv run spec review export REVIEW_ID --format markdown > design-review.md
 ```
 
-For team hosting, run the board behind Caddy over HTTPS with a members file;
-see [Container setup](docs/containers.md).
-
-## Connect an agent and evidence
-
-Copy the [research-design skill](skills/research-design/SKILL.md) into your
-agent's configured skills directory or invoke it from this checkout. The
-agent uses `spec agent-start` and `spec propose`; no model provider is
-configured by the workbench. Instrumented runners can use
-`spec_workbench.evidence.Trace` with nested `span` calls, or import a trace
-using `spec trace path/to/trace.json`. Uninstrumented handoffs show missing
-intermediate steps explicitly.
+Sync boards between local workspaces and hosted team servers with:
 
 ```sh
-uv run --extra mlflow spec evidence mlflow RUN_ID --class measured --metric accuracy
-uv run --extra wandb spec evidence wandb ENTITY/PROJECT/RUN --class measured --metric accuracy
+uv run spec --server https://boards.example.org board push "$BOARD"
+uv run spec --server https://boards.example.org board pull REMOTE_BOARD_ID
+```
+
+See [Boards and design reviews](docs/boards.md) and [Container setup](docs/containers.md)
+for Caddy configuration and backups.
+
+---
+
+## Run evidence & agent handoffs
+
+Every experiment snapshot stored under `reports/evidence/` is wrapped in a
+cryptographically digest-verified `schema: 1` envelope requiring explicit
+provenance labeling (`synthetic`, `diagnostic`, or `measured`):
+
+```sh
 uv run spec evidence json summary.json --class synthetic
+uv run --extra mlflow spec evidence mlflow RUN_ID --class measured --metric accuracy --parameter lr
+uv run --extra wandb spec evidence wandb ENTITY/PROJECT/RUN --class measured --metric f1
+uv run spec evidence list
+uv run spec evidence diff baseline-id candidate-id
 ```
 
-Generic JSON uses `id`, `status`, `metrics`, `parameters`, `commit`, `config`,
-`data`, `checkpoint`, `environment`, and `source`. Only the ID is mandatory.
-For trackers, supply `spec.commit`, `spec.config`, `spec.data`,
-`spec.checkpoint`, and optional JSON `spec.environment` as MLflow tags or W&B
-config keys. Import only shareable metrics and parameters. Commit reviewed
-snapshots under `reports/evidence` and reference them only where a process
-requires evidence. The check compares that run's source commit and the
-process's mapped implementation bytes to the reviewed revision.
+During PR verification (`spec verify` or `spec-github`), `validate_evidence`
+checks that the snapshot's recorded `provenance.commit` is an ancestor of the
+target head and that the mapped process implementation bytes match that commit.
 
-## Testing and verification
+Autonomous agents can participate cleanly without exposing raw prompts or chain
+of thought:
+1. Run `spec agent-start --from v0.1.0 --json` to receive scoped diffs, checks,
+   and a fresh `trace_id`.
+2. Record custom tool/validation spans with `spec_workbench.evidence.Trace` or
+   import traces via `spec trace trace.json`.
+3. Submit line-cited findings with `spec propose proposal.json`.
+4. Read [Agent handoff workflow](examples/workflows/agent-handoff-workflow.md) and
+   the [research-design skill](skills/research-design/SKILL.md).
+
+---
+
+## Examples directory
+
+The [examples/](examples/README.md) directory ships multiple self-contained
+examples covering two complete 7-process studies (all metrics labeled
+`synthetic`, running with Python 3.12 stdlib only), board/review bundles, and
+reusable CI/local workflows:
+
+| Path | Description | Included artifacts |
+| --- | --- | --- |
+| [examples/grouped-cohort-study/](examples/grouped-cohort-study/README.md) | Clinical survival concordance study | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/pipeline.py` (with stage `--check` assertions), raw `runs/`, schema-1 JSON + MLflow evidence snapshots in `reports/evidence/`, metadata-only `trace-example.json`, `design-review.json` |
+| [examples/rag-retrieval-eval/](examples/rag-retrieval-eval/README.md) | Hybrid BM25 + dense RRF retrieval benchmark | `design.yaml`, `docs/protocol.md`, 7 Markdown specs, 4 Mermaid diagrams, `src/eval_retrieval.py`, raw `runs/`, schema-1 JSON + W&B evidence snapshots in `reports/evidence/`, ready-to-import `board/board-export.json`, `board/review-proposal.json`, approved `board/design-review-export.md` |
+| [examples/workflows/](examples/workflows/README.md) | CI & CLI automation workflows | `github-design-verify.yml`, `github-repro-and-evidence.yml`, executable `local-study-lifecycle.sh` and `board-review-lifecycle.sh`, `agent-handoff-workflow.md` |
+| [examples/study.py](examples/study.py) | Minimal grouped baseline | Single-file synthetic grouped classification fixture wired into the root repository's own `design.yaml` |
+
+Run both runnable workflow scripts right from this checkout:
 
 ```sh
-just lint    # ruff check + format
-just test    # pytest, web Vitest, TUI bun test
-just build   # web production build + TUI typecheck
+python3 examples/grouped-cohort-study/src/pipeline.py --run candidate
+python3 examples/rag-retrieval-eval/src/eval_retrieval.py --run hybrid
+bash examples/workflows/local-study-lifecycle.sh
+bash examples/workflows/board-review-lifecycle.sh
 ```
 
-Install the git hooks once per clone with `hk install` (hk 2.13+): pre-commit
-formats and lints staged Python files, pre-push runs the fast suite above.
-CI runs the same checks in parallel jobs; see [CI toolchain](docs/ci/toolchain.md)
-and [failure classification](docs/ci/failure-classification.md). CI timing audits live in [docs/ci](docs/ci/); items needing accounts or plan upgrades are in [docs/ci/escalation.md](docs/ci/escalation.md).
+---
 
-That runs 39 Python tests, the web suite, and the TUI suite; CI
-([workflow](.github/workflows/test.yml)) runs the same on every push and PR.
-End-to-end container checks:
+## Formal verification, testing & tech stack
+
+Two critical SQLite state machines carry formal TLA+ specifications (verified
+with TLC via the pstack `/statechart` skill) paired with always-on invariant,
+seeded-sequence, and multi-threaded contention suites:
+
+| Component | Formal model | Always-on pytest suite | Guarantees |
+| --- | --- | --- | --- |
+| **Design reviews** ([verify-board-reviews](skills/verify-board-reviews/SKILL.md)) | [ReviewLifecycle.tla](skills/verify-board-reviews/model/ReviewLifecycle.tla) (`6,801` distinct states) | [test_review_state_machine.py](tests/test_review_state_machine.py) | Assigned non-author reviewer only, full checklist passed, owner-responded & different-reviewer-resolved blockers, digest pinning, idempotent op receipts |
+| **Collaborative boards** ([verify-boards](skills/verify-boards/SKILL.md)) | [BoardLifecycle.tla](skills/verify-boards/model/BoardLifecycle.tla) (`3,395` distinct states) | [test_board_state_machine.py](tests/test_board_state_machine.py) | Live link endpoints + incident link cascade, non-resurrectable retired IDs, anchored threads, field & board CAS, `(id, verified)` member guards, idempotent receipts, singleton master board |
+
+### Run the full test suite
 
 ```sh
-sh tests/container_smoke.sh   # builds the images, verifies local and team stacks
+uv run pytest -q                          # Python unit, integration, and state-machine suites
+uv run ruff check . && uv run ruff format --check .
+npm --prefix web test                     # React + ui-sdk Vitest suite
+npm --prefix web run build                # Vite production bundle
+(cd tui && bun test && bun run typecheck) # OpenTUI tests and TypeScript check
 ```
 
-The smoke test covers the local UI and asset serving, CLI persistence across
-restarts, the TUI and tracker images, and the team stack: HTTPS through Caddy,
-basic-auth roles, shared-board persistence, and a signed GitHub webhook ping.
+Or via `just`:
 
-The review lifecycle has a TLA+ model and invariant tests; run
-`uv run pytest tests/test_review_state_machine.py -q`, and for deeper order
-exploration read `skills/verify-board-reviews/SKILL.md`.
+```sh
+just lint
+just test
+just build
+```
 
-To rerun the Chromium walkthrough with the Linux Chromium executable installed,
-build the web client and run:
+Install local `hk` 2.13+ git hooks once per clone with `hk install` (`pre-commit`
+runs Ruff formatting/linting on staged files; `pre-push` runs the fast suite).
+See [CI toolchain](docs/ci/toolchain.md) and [CI failure classification](docs/ci/failure-classification.md).
+
+Browser E2E walkthroughs with Playwright and Chromium (`/usr/bin/chromium`):
 
 ```sh
 PYTHONPATH="$PWD/src" uv run --no-project --with playwright --with pyyaml python tests/browser_walkthrough.py
+PYTHONPATH="$PWD/src" uv run --no-project --with playwright --with pyyaml python tests/board_browser_walkthrough.py
 ```
+
+Container smoke checks (local UI, CLI persistence across restarts, TUI/tracker
+images, team HTTPS via Caddy, and signed GitHub App webhook delivery):
+
+```sh
+sh tests/container_smoke.sh
+```
+
+### Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Core & CLI | Python 3.12, stdlib `sqlite3`, `ThreadingHTTPServer`, PyYAML, Hatchling build, `uv` lock |
+| Web frontend | React 19, TypeScript, Vite 8, Vitest 5, `@ui-sdk/core` + `@ui-sdk/react`, Mermaid 12, `react-markdown`, `react-diff-view` |
+| Terminal client | Bun 1.4, OpenTUI 0.9 (`@opentui/core`, `@opentui/react`), React 19 |
+| Trackers & PR gate | Optional extras `mlflow-skinny`, `wandb`, `PyJWT[crypto]` (`spec-github`) |
+| Containers | Docker Compose, multi-stage `Dockerfile`, Caddy 2.10 reverse proxy |
+| Verification | TLA+ (`tla2tools`), TLC via `/statechart`, `pytest`, `ruff`, Playwright |
+
+---
 
 ## Repository layout
 
 ```text
-src/spec_workbench/   CLI, server, design lock, boards, reviews, evidence, GitHub App
-web/                  React web app (Vite, ui-sdk, Mermaid)
-tui/                  OpenTUI terminal client (Bun)
-containers/           team Compose stack, Caddyfile, env example
-skills/               agent skills: research-design, verify-board-reviews
-docs/                 protocol, boards, containers, GitHub App, handover, design/
-tests/                pytest suites, browser walkthrough, container smoke test
-workbench             Docker wrapper script for the local stack
-compose.yaml          local stack: workbench, tui, trackers
-Dockerfile            multi-stage image: web, python, trackers, tui, workbench
+src/spec_workbench/   CLI, loopback server, design lock, pipeline DAG, incremental repro,
+                      boards, review state machine, evidence trackers, traces, GitHub App
+web/                  React + Vite + ui-sdk web workbench and Mermaid canvas
+tui/                  Bun + OpenTUI terminal dashboard
+examples/             Complete runnable study examples, Markdown specs, evidence, workflows
+skills/               Agent skills: research-design, verify-board-reviews, verify-boards
+docs/                 Protocol, boards guide, containers guide, GitHub App setup, CI docs,
+                      screenshots/, and workbench design records
+containers/           Team Docker Compose stack and Caddyfile
+tests/                pytest suites, state-machine property tests, Chromium walkthroughs,
+                      and container smoke test
+workbench             Docker Compose wrapper for the local stack
 ```
 
-## Docs
+## Further reading
 
-- [Research protocol](docs/protocol.md) and [handover](docs/HANDOVER.md)
+- [Examples overview](examples/README.md)
+- [Research protocol](docs/protocol.md) and [workbench design architecture](docs/design/architecture.md)
 - [Boards and design reviews](docs/boards.md)
-- [Container setup](docs/containers.md) (local and team stacks)
+- [Container setup](docs/containers.md) (local and team Caddy stacks)
 - [GitHub App setup](docs/github-app.md)
-- [Design sources and diagrams](docs/design/)
+- [Agent handoff workflow](examples/workflows/agent-handoff-workflow.md)
