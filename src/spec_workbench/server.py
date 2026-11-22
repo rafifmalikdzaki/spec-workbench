@@ -4,6 +4,8 @@ import json
 import mimetypes
 import os
 import secrets
+import sys
+import time
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -229,6 +231,25 @@ def make_server(
     state = _ServerState(tree=tree, access=access, secret=secret)
 
     class Handler(BaseHTTPRequestHandler):
+        def _log_request(self, status):
+            if self._logged:
+                return
+            self._logged = True
+            elapsed_ms = (time.monotonic_ns() - self._started) / 1_000_000
+            path = urlsplit(self.path).path
+            print(f"{self.command} {path} {status} {elapsed_ms:.1f}ms", file=sys.stderr, flush=True)
+
+        def _run_request(self, action):
+            self._started = time.monotonic_ns()
+            self._logged = False
+            try:
+                action()
+            except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+                self.fail(exc)
+            finally:
+                if not self._logged:
+                    self._log_request(500)
+
         def reply(self, value, status=200, mime="application/json"):
             body = design.json_bytes(value) if mime == "application/json" else value
             if isinstance(body, str):
@@ -243,6 +264,7 @@ def make_server(
                 "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data:; frame-ancestors 'none'",
             )
+            self._log_request(status)
             with suppress(ConnectionError):
                 self.end_headers()
                 self.wfile.write(body)
@@ -271,80 +293,78 @@ def make_server(
                 status = getattr(exc, "status", 400)
             self.reply({"error": str(exc)}, status)
 
-        def do_GET(self):
-            try:
-                identity = self.identity()
-                parsed = urlsplit(self.path)
-                params = {key: value[0] for key, value in parse_qs(parsed.query).items()}
-                path = parsed.path
-                route = _lookup(GET_ROUTES, path)
-                if route is not None:
-                    if route.needs_tree and (access or tree is None):
-                        self.reply(
-                            {"error": "Repository views are unavailable for this board"}, 404
-                        )
-                        return
-                    payload, status = route.handler(state, identity, params)
-                    self.reply(payload, status)
-                    return
-                if workspace.handles(path):
-                    response = workspace.handle("GET", path, params, identity)
-                    self.reply(response.value, mime=response.mime)
-                    return
-                if path.startswith("/api/") and (access or tree is None):
+        def _handle_get(self):
+            identity = self.identity()
+            parsed = urlsplit(self.path)
+            params = {key: value[0] for key, value in parse_qs(parsed.query).items()}
+            path = parsed.path
+            route = _lookup(GET_ROUTES, path)
+            if route is not None:
+                if route.needs_tree and (access or tree is None):
                     self.reply({"error": "Repository views are unavailable for this board"}, 404)
                     return
-                relative = path.lstrip("/") or "index.html"
-                file = assets / design.verify_path(relative)
-                if not file.is_file() or not file.resolve().is_relative_to(assets.resolve()):
-                    self.reply({"error": "Not found"}, 404)
-                    return
-                mime = mimetypes.guess_type(file)[0] or "application/octet-stream"
-                self.reply(file.read_bytes(), mime=mime)
-            except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
-                self.fail(exc)
+                payload, status = route.handler(state, identity, params)
+                self.reply(payload, status)
+                return
+            if workspace.handles(path):
+                response = workspace.handle("GET", path, params, identity)
+                self.reply(response.value, mime=response.mime)
+                return
+            if path.startswith("/api/") and (access or tree is None):
+                self.reply({"error": "Repository views are unavailable for this board"}, 404)
+                return
+            relative = path.lstrip("/") or "index.html"
+            file = assets / design.verify_path(relative)
+            if not file.is_file() or not file.resolve().is_relative_to(assets.resolve()):
+                self.reply({"error": "Not found"}, 404)
+                return
+            mime = mimetypes.guess_type(file)[0] or "application/octet-stream"
+            self.reply(file.read_bytes(), mime=mime)
+
+        def _handle_post(self):
+            identity = self.identity()
+            if self.headers.get("Origin") != self.origin() or not secrets.compare_digest(
+                self.headers.get("X-Workbench-Token", "").encode(),
+                session_token(secret, identity).encode(),
+            ):
+                raise PermissionError("Invalid workbench session")
+            if self.headers.get_content_type() != "application/json":
+                raise design.DesignError("Expected JSON")
+            limit = int(self.headers.get("Content-Length", "0"))
+            if not 0 < limit <= 1_000_000:
+                raise design.DesignError("Invalid request length")
+            body = json.loads(self.rfile.read(limit))
+            if workspace.handles(self.path):
+                if access and self.path.endswith("/reviews") and isinstance(body, dict):
+                    reviewers = body.get("reviewers")
+                    owner = body.get("owner")
+                    nominees = [owner, *reviewers] if isinstance(reviewers, list) else []
+                    if not nominees or any(
+                        not isinstance(account, str) or account not in access.members
+                        for account in nominees
+                    ):
+                        raise WorkspaceError("Choose an owner and reviewers from the workspace")
+                response = workspace.handle("POST", self.path, {}, identity, body)
+                self.reply(response.value, mime=response.mime)
+                return
+            route = _lookup(POST_ROUTES, self.path)
+            if (access or tree is None) and (route is None or route.needs_tree):
+                self.reply({"error": "Repository views are unavailable for this board"}, 404)
+                return
+            if route is None:
+                self.reply({"error": "Not found"}, 404)
+                return
+            if not isinstance(body, dict):
+                raise design.DesignError("Expected a JSON object")
+            with write_lock:
+                payload, status = route.handler(state, identity, body)
+                self.reply(payload, status)
+
+        def do_GET(self):
+            self._run_request(self._handle_get)
 
         def do_POST(self):
-            try:
-                identity = self.identity()
-                if self.headers.get("Origin") != self.origin() or not secrets.compare_digest(
-                    self.headers.get("X-Workbench-Token", "").encode(),
-                    session_token(secret, identity).encode(),
-                ):
-                    raise PermissionError("Invalid workbench session")
-                if self.headers.get_content_type() != "application/json":
-                    raise design.DesignError("Expected JSON")
-                limit = int(self.headers.get("Content-Length", "0"))
-                if not 0 < limit <= 1_000_000:
-                    raise design.DesignError("Invalid request length")
-                body = json.loads(self.rfile.read(limit))
-                if workspace.handles(self.path):
-                    if access and self.path.endswith("/reviews") and isinstance(body, dict):
-                        reviewers = body.get("reviewers")
-                        owner = body.get("owner")
-                        nominees = [owner, *reviewers] if isinstance(reviewers, list) else []
-                        if not nominees or any(
-                            not isinstance(account, str) or account not in access.members
-                            for account in nominees
-                        ):
-                            raise WorkspaceError("Choose an owner and reviewers from the workspace")
-                    response = workspace.handle("POST", self.path, {}, identity, body)
-                    self.reply(response.value, mime=response.mime)
-                    return
-                route = _lookup(POST_ROUTES, self.path)
-                if (access or tree is None) and (route is None or route.needs_tree):
-                    self.reply({"error": "Repository views are unavailable for this board"}, 404)
-                    return
-                if route is None:
-                    self.reply({"error": "Not found"}, 404)
-                    return
-                if not isinstance(body, dict):
-                    raise design.DesignError("Expected a JSON object")
-                with write_lock:
-                    payload, status = route.handler(state, identity, body)
-                    self.reply(payload, status)
-            except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
-                self.fail(exc)
+            self._run_request(self._handle_post)
 
         def log_message(self, *_args):
             pass
