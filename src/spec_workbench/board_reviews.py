@@ -340,7 +340,7 @@ def _pin(board, actor, payload):
     }
 
 
-def _summary(state):
+def summary(state):
     snapshot = state["snapshot"]
     return {
         "id": state["id"],
@@ -353,6 +353,16 @@ def _summary(state):
         "revision": state["revision"],
         "digest": state["digest"],
         "created_at": state["created_at"],
+    }
+
+
+def review_items(state):
+    return {
+        "id": state["id"],
+        "title": state["snapshot"]["title"],
+        "status": state["status"],
+        "item_ids": [item["id"] for item in state["snapshot"]["board"]["items"]],
+        "blocked": any(not blocker["resolution"] for blocker in state["blockers"]),
     }
 
 
@@ -406,7 +416,7 @@ def _public_export(state):
     board = snapshot["board"]
     return {
         "schema": 1,
-        **_summary(state),
+        **summary(state),
         "objective": snapshot["objective"],
         "rationale": snapshot["rationale"],
         "results": snapshot["results"],
@@ -649,13 +659,16 @@ class ReviewStore:
         return state
 
     def list_reviews(self, board_id):
+        return [summary(state) for state in self.list_states(board_id)]
+
+    def list_states(self, board_id):
         board_id = _id(board_id, "Board")
         with closing(self._connect()) as db:
             rows = db.execute(
                 "SELECT state FROM board_review WHERE board_id = ? ORDER BY rowid DESC",
                 (board_id,),
             )
-            return [_summary(json.loads(row[0])) for row in rows]
+            return [json.loads(row[0]) for row in rows]
 
     def get_review(self, review_id):
         with closing(self._connect()) as db:
