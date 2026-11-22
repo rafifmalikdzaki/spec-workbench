@@ -4,7 +4,9 @@ import json
 import mimetypes
 import os
 import secrets
+from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -19,6 +21,193 @@ def require_field(mapping, name, source):
     if not isinstance(mapping, dict) or name not in mapping:
         raise design.DesignError(f"Missing required {source} field: {name}")
     return mapping[name]
+
+
+@dataclass(frozen=True)
+class Route:
+    pattern: str
+    handler: Callable
+    needs_tree: bool = True
+
+
+@dataclass(frozen=True)
+class _ServerState:
+    tree: object
+    access: object
+    secret: bytes
+
+
+def _session(state, identity):
+    manifest, revisions, head = None, [], None
+    if not state.access and state.tree is not None and state.tree.read(design.MANIFEST) is not None:
+        manifest = design.manifest(state.tree)
+        revisions = (
+            state.tree.git("tag", "--list", "spec/v*", "--sort=-version:refname")
+            .decode()
+            .splitlines()
+        )
+        with suppress(design.DesignError):
+            head = design.Tree.open(state.tree.root, "HEAD").ref
+    return {
+        "schema": 1,
+        "token": session_token(state.secret, identity),
+        "actor": identity,
+        "board_mode": "shared" if state.access else "local",
+        "manifest": manifest,
+        "revisions": revisions,
+        "head": head,
+    }
+
+
+def _get_session(state, identity, _params):
+    return _session(state, identity), 200
+
+
+def _get_source(state, _identity, params):
+    source_id = require_field(params, "id", "query")
+    at = design.Tree.open(state.tree.root, params.get("at"))
+    record = design.artifacts(design.manifest(at))[source_id]
+    source = at.read(record["path"])
+    if source is None:
+        raise design.DesignError("The registered source is missing")
+    return {"source": source.decode(), "hash": design.sha(source), **record}, 200
+
+
+def _get_status(state, _identity, params):
+    base = design.Tree.open(state.tree.root, require_field(params, "from", "query"))
+    at = design.Tree.open(state.tree.root, params.get("to"))
+    result = design.impact(base, at)
+    return {
+        **result,
+        "stack": review.stack_diff(base, at),
+        "dispositions": review.dispositions(at, result),
+        "proposals": review.proposals(state.tree.root, result["digest"]),
+    }, 200
+
+
+def _get_context(state, _identity, params):
+    base = design.Tree.open(state.tree.root, require_field(params, "from", "query"))
+    at = design.Tree.open(state.tree.root, params.get("to"))
+    return review.context(base, at), 200
+
+
+def _get_blame(state, _identity, params):
+    blame_id = require_field(params, "id", "query")
+    at = design.Tree.open(state.tree.root, params.get("at", "HEAD"))
+    return {"blame": design.blame(at, blame_id)}, 200
+
+
+def _get_stack(state, _identity, params):
+    return review.stack(design.Tree.open(state.tree.root, params.get("at"))), 200
+
+
+def _get_traces(state, _identity, _params):
+    return evidence.traces(state.tree.root), 200
+
+
+def _get_pipeline_export(state, _identity, _params):
+    # Pipeline export lives outside the manifest, so null signals absent before first write.
+    current = state.tree.read(design.PIPELINE)
+    return {"hash": design.sha(current) if current is not None else None}, 200
+
+
+def _get_evidence(state, _identity, _params):
+    directory = state.tree.root / "reports" / "evidence"
+    return [
+        design.evidence_snapshot(file.read_bytes()) for file in sorted(directory.glob("*.json"))
+    ], 200
+
+
+def _post_source(state, _identity, body):
+    source_id = require_field(body, "id", "body")
+    expected = require_field(body, "expected", "body")
+    raw_source = require_field(body, "source", "body")
+    record = design.artifacts(design.manifest(state.tree))[source_id]
+    current = state.tree.read(record["path"])
+    if current is None or design.sha(current) != expected:
+        return {"error": "Source changed. Reload before saving."}, 409
+    source = raw_source.encode()
+    design.atomic_write(state.tree.path(record["path"]), source)
+    return {"hash": design.sha(source)}, 200
+
+
+def _post_pipeline_export(state, _identity, body):
+    # Client sends full Mermaid text; expected hash prevents blind overwrites.
+    text = require_field(body, "mermaid", "body")
+    expected = body.get("expected")
+    if not isinstance(text, str) or not text.strip():
+        raise design.DesignError("The export needs Mermaid text")
+    if not text.startswith("flowchart"):
+        raise design.DesignError("The export must be a Mermaid flowchart")
+    if expected is not None and not isinstance(expected, str):
+        raise design.DesignError("Invalid expected hash")
+    data = text.encode()
+    if len(data) > design.PIPELINE_LIMIT:
+        raise design.DesignError("The export exceeds the size limit")
+    current = state.tree.read(design.PIPELINE)
+    current_hash = design.sha(current) if current is not None else None
+    if current_hash != expected:
+        return {
+            "error": "The pipeline file changed. Reload before exporting.",
+            "current": current_hash,
+        }, 409
+    path = state.tree.path(design.PIPELINE)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    design.atomic_write(path, data)
+    return {"hash": design.sha(data)}, 200
+
+
+def _post_proposal_apply(state, _identity, body):
+    base_ref = require_field(body, "from", "body")
+    proposal_id = require_field(body, "proposal", "body")
+    index = require_field(body, "index", "body")
+    base = design.Tree.open(state.tree.root, base_ref)
+    return review.apply_proposal(base, state.tree, proposal_id, index), 200
+
+
+def _post_checkpoint(state, _identity, body):
+    version = require_field(body, "version", "body")
+    commit = require_field(body, "commit", "body")
+    return design.approve(state.tree, version, commit), 200
+
+
+def _post_disposition(state, _identity, body):
+    base_ref = require_field(body, "from", "body")
+    expected = require_field(body, "expected", "body")
+    process = require_field(body, "process", "body")
+    reason = require_field(body, "reason", "body")
+    base = design.Tree.open(state.tree.root, base_ref)
+    if design.impact(base, state.tree)["digest"] != expected:
+        return {"error": "Impact changed. Refresh before recording."}, 409
+    return review.record_disposition(base, state.tree, process, reason), 200
+
+
+GET_ROUTES = (
+    Route("/api/session", _get_session, needs_tree=False),
+    Route("/api/source", _get_source),
+    Route("/api/status", _get_status),
+    Route("/api/context", _get_context),
+    Route("/api/blame", _get_blame),
+    Route("/api/stack", _get_stack),
+    Route("/api/traces", _get_traces),
+    Route("/api/pipeline/export", _get_pipeline_export),
+    Route("/api/evidence", _get_evidence),
+)
+
+POST_ROUTES = (
+    Route("/api/source", _post_source),
+    Route("/api/pipeline/export", _post_pipeline_export),
+    Route("/api/proposal/apply", _post_proposal_apply),
+    Route("/api/checkpoint", _post_checkpoint),
+    Route("/api/disposition", _post_disposition),
+)
+
+
+def _lookup(routes, path):
+    for route in routes:
+        if route.pattern == path:
+            return route
+    return None
 
 
 def make_server(
@@ -37,6 +226,7 @@ def make_server(
     )
     actor = local_actor(identity)
     secret, write_lock = secrets.token_bytes(32), Lock()
+    state = _ServerState(tree=tree, access=access, secret=secret)
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, value, status=200, mime="application/json"):
@@ -81,93 +271,36 @@ def make_server(
                 status = getattr(exc, "status", 400)
             self.reply({"error": str(exc)}, status)
 
-        def session(self, identity):
-            manifest, revisions, head = None, [], None
-            if not access and tree is not None and tree.read(design.MANIFEST) is not None:
-                manifest = design.manifest(tree)
-                revisions = (
-                    tree.git("tag", "--list", "spec/v*", "--sort=-version:refname")
-                    .decode()
-                    .splitlines()
-                )
-                with suppress(design.DesignError):
-                    head = design.Tree.open(tree.root, "HEAD").ref
-            return {
-                "schema": 1,
-                "token": session_token(secret, identity),
-                "actor": identity,
-                "board_mode": "shared" if access else "local",
-                "manifest": manifest,
-                "revisions": revisions,
-                "head": head,
-            }
-
         def do_GET(self):
             try:
                 identity = self.identity()
                 parsed = urlsplit(self.path)
                 params = {key: value[0] for key, value in parse_qs(parsed.query).items()}
                 path = parsed.path
-                if path == "/api/session":
-                    self.reply(self.session(identity))
-                elif workspace.handles(path):
+                route = _lookup(GET_ROUTES, path)
+                if route is not None:
+                    if route.needs_tree and (access or tree is None):
+                        self.reply(
+                            {"error": "Repository views are unavailable for this board"}, 404
+                        )
+                        return
+                    payload, status = route.handler(state, identity, params)
+                    self.reply(payload, status)
+                    return
+                if workspace.handles(path):
                     response = workspace.handle("GET", path, params, identity)
                     self.reply(response.value, mime=response.mime)
-                elif path.startswith("/api/") and (access or tree is None):
+                    return
+                if path.startswith("/api/") and (access or tree is None):
                     self.reply({"error": "Repository views are unavailable for this board"}, 404)
-                elif path == "/api/source":
-                    source_id = require_field(params, "id", "query")
-                    at = design.Tree.open(tree.root, params.get("at"))
-                    record = design.artifacts(design.manifest(at))[source_id]
-                    source = at.read(record["path"])
-                    if source is None:
-                        raise design.DesignError("The registered source is missing")
-                    self.reply({"source": source.decode(), "hash": design.sha(source), **record})
-                elif path in {"/api/status", "/api/context"}:
-                    base = design.Tree.open(tree.root, require_field(params, "from", "query"))
-                    at = design.Tree.open(tree.root, params.get("to"))
-                    if path == "/api/context":
-                        self.reply(review.context(base, at))
-                    else:
-                        result = design.impact(base, at)
-                        self.reply(
-                            {
-                                **result,
-                                "stack": review.stack_diff(base, at),
-                                "dispositions": review.dispositions(at, result),
-                                "proposals": review.proposals(tree.root, result["digest"]),
-                            }
-                        )
-                elif path == "/api/blame":
-                    blame_id = require_field(params, "id", "query")
-                    at = design.Tree.open(tree.root, params.get("at", "HEAD"))
-                    self.reply({"blame": design.blame(at, blame_id)})
-                elif path == "/api/stack":
-                    self.reply(review.stack(design.Tree.open(tree.root, params.get("at"))))
-                elif path == "/api/traces":
-                    self.reply(evidence.traces(tree.root))
-                elif path == "/api/pipeline/export":
-                    # The export file is not a manifest artifact, so its hash is
-                    # read here rather than from /api/source. Null when absent:
-                    # that is the `expected` the first export carries.
-                    current = tree.read(design.PIPELINE)
-                    self.reply({"hash": design.sha(current) if current is not None else None})
-                elif path == "/api/evidence":
-                    directory = tree.root / "reports" / "evidence"
-                    self.reply(
-                        [
-                            design.evidence_snapshot(file.read_bytes())
-                            for file in sorted(directory.glob("*.json"))
-                        ]
-                    )
-                else:
-                    relative = path.lstrip("/") or "index.html"
-                    file = assets / design.verify_path(relative)
-                    if not file.is_file() or not file.resolve().is_relative_to(assets.resolve()):
-                        self.reply({"error": "Not found"}, 404)
-                        return
-                    mime = mimetypes.guess_type(file)[0] or "application/octet-stream"
-                    self.reply(file.read_bytes(), mime=mime)
+                    return
+                relative = path.lstrip("/") or "index.html"
+                file = assets / design.verify_path(relative)
+                if not file.is_file() or not file.resolve().is_relative_to(assets.resolve()):
+                    self.reply({"error": "Not found"}, 404)
+                    return
+                mime = mimetypes.guess_type(file)[0] or "application/octet-stream"
+                self.reply(file.read_bytes(), mime=mime)
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
                 self.fail(exc)
 
@@ -198,78 +331,18 @@ def make_server(
                     response = workspace.handle("POST", self.path, {}, identity, body)
                     self.reply(response.value, mime=response.mime)
                     return
-                if access or tree is None:
+                route = _lookup(POST_ROUTES, self.path)
+                if (access or tree is None) and (route is None or route.needs_tree):
                     self.reply({"error": "Repository views are unavailable for this board"}, 404)
+                    return
+                if route is None:
+                    self.reply({"error": "Not found"}, 404)
                     return
                 if not isinstance(body, dict):
                     raise design.DesignError("Expected a JSON object")
                 with write_lock:
-                    if self.path == "/api/source":
-                        source_id = require_field(body, "id", "body")
-                        expected = require_field(body, "expected", "body")
-                        raw_source = require_field(body, "source", "body")
-                        record = design.artifacts(design.manifest(tree))[source_id]
-                        current = tree.read(record["path"])
-                        if current is None or design.sha(current) != expected:
-                            self.reply({"error": "Source changed. Reload before saving."}, 409)
-                            return
-                        source = raw_source.encode()
-                        design.atomic_write(tree.path(record["path"]), source)
-                        self.reply({"hash": design.sha(source)})
-                    elif self.path == "/api/pipeline/export":
-                        # The request carries the whole file; the server never
-                        # regenerates it from design state. `expected` is the hash
-                        # the page read, or null when the file did not exist, so
-                        # a file written since then is refused, not overwritten.
-                        text = require_field(body, "mermaid", "body")
-                        expected = body.get("expected")
-                        if not isinstance(text, str) or not text.strip():
-                            raise design.DesignError("The export needs Mermaid text")
-                        if not text.startswith("flowchart"):
-                            raise design.DesignError("The export must be a Mermaid flowchart")
-                        if expected is not None and not isinstance(expected, str):
-                            raise design.DesignError("Invalid expected hash")
-                        data = text.encode()
-                        if len(data) > design.PIPELINE_LIMIT:
-                            raise design.DesignError("The export exceeds the size limit")
-                        current = tree.read(design.PIPELINE)
-                        current_hash = design.sha(current) if current is not None else None
-                        if current_hash != expected:
-                            self.reply(
-                                {
-                                    "error": "The pipeline file changed. Reload before exporting.",
-                                    "current": current_hash,
-                                },
-                                409,
-                            )
-                            return
-                        path = tree.path(design.PIPELINE)
-                        path.parent.mkdir(parents=True, exist_ok=True)
-                        design.atomic_write(path, data)
-                        self.reply({"hash": design.sha(data)})
-                    elif self.path == "/api/proposal/apply":
-                        base_ref = require_field(body, "from", "body")
-                        proposal_id = require_field(body, "proposal", "body")
-                        index = require_field(body, "index", "body")
-                        base = design.Tree.open(tree.root, base_ref)
-                        result = review.apply_proposal(base, tree, proposal_id, index)
-                        self.reply(result)
-                    elif self.path == "/api/checkpoint":
-                        version = require_field(body, "version", "body")
-                        commit = require_field(body, "commit", "body")
-                        self.reply(design.approve(tree, version, commit))
-                    elif self.path == "/api/disposition":
-                        base_ref = require_field(body, "from", "body")
-                        expected = require_field(body, "expected", "body")
-                        process = require_field(body, "process", "body")
-                        reason = require_field(body, "reason", "body")
-                        base = design.Tree.open(tree.root, base_ref)
-                        if design.impact(base, tree)["digest"] != expected:
-                            self.reply({"error": "Impact changed. Refresh before recording."}, 409)
-                            return
-                        self.reply(review.record_disposition(base, tree, process, reason))
-                    else:
-                        self.reply({"error": "Not found"}, 404)
+                    payload, status = route.handler(state, identity, body)
+                    self.reply(payload, status)
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
                 self.fail(exc)
 
