@@ -15,6 +15,12 @@ from .board_auth import local_actor, session_token
 from .board_workspace import Workspace, WorkspaceError, local_database
 
 
+def require_field(mapping, name, source):
+    if not isinstance(mapping, dict) or name not in mapping:
+        raise design.DesignError(f"Missing required {source} field: {name}")
+    return mapping[name]
+
+
 def make_server(
     tree, port, assets, *, root=None, database=None, access=None, identity=None, bind="127.0.0.1"
 ):
@@ -110,14 +116,15 @@ def make_server(
                 elif path.startswith("/api/") and (access or tree is None):
                     self.reply({"error": "Repository views are unavailable for this board"}, 404)
                 elif path == "/api/source":
+                    source_id = require_field(params, "id", "query")
                     at = design.Tree.open(tree.root, params.get("at"))
-                    record = design.artifacts(design.manifest(at))[params["id"]]
+                    record = design.artifacts(design.manifest(at))[source_id]
                     source = at.read(record["path"])
                     if source is None:
                         raise design.DesignError("The registered source is missing")
                     self.reply({"source": source.decode(), "hash": design.sha(source), **record})
                 elif path in {"/api/status", "/api/context"}:
-                    base = design.Tree.open(tree.root, params["from"])
+                    base = design.Tree.open(tree.root, require_field(params, "from", "query"))
                     at = design.Tree.open(tree.root, params.get("to"))
                     if path == "/api/context":
                         self.reply(review.context(base, at))
@@ -132,8 +139,9 @@ def make_server(
                             }
                         )
                 elif path == "/api/blame":
+                    blame_id = require_field(params, "id", "query")
                     at = design.Tree.open(tree.root, params.get("at", "HEAD"))
-                    self.reply({"blame": design.blame(at, params["id"])})
+                    self.reply({"blame": design.blame(at, blame_id)})
                 elif path == "/api/stack":
                     self.reply(review.stack(design.Tree.open(tree.root, params.get("at"))))
                 elif path == "/api/traces":
@@ -193,14 +201,19 @@ def make_server(
                 if access or tree is None:
                     self.reply({"error": "Repository views are unavailable for this board"}, 404)
                     return
+                if not isinstance(body, dict):
+                    raise design.DesignError("Expected a JSON object")
                 with write_lock:
                     if self.path == "/api/source":
-                        record = design.artifacts(design.manifest(tree))[body["id"]]
+                        source_id = require_field(body, "id", "body")
+                        expected = require_field(body, "expected", "body")
+                        raw_source = require_field(body, "source", "body")
+                        record = design.artifacts(design.manifest(tree))[source_id]
                         current = tree.read(record["path"])
-                        if current is None or design.sha(current) != body["expected"]:
+                        if current is None or design.sha(current) != expected:
                             self.reply({"error": "Source changed. Reload before saving."}, 409)
                             return
-                        source = body["source"].encode()
+                        source = raw_source.encode()
                         design.atomic_write(tree.path(record["path"]), source)
                         self.reply({"hash": design.sha(source)})
                     elif self.path == "/api/pipeline/export":
@@ -208,7 +221,7 @@ def make_server(
                         # regenerates it from design state. `expected` is the hash
                         # the page read, or null when the file did not exist, so
                         # a file written since then is refused, not overwritten.
-                        text = body["mermaid"]
+                        text = require_field(body, "mermaid", "body")
                         expected = body.get("expected")
                         if not isinstance(text, str) or not text.strip():
                             raise design.DesignError("The export needs Mermaid text")
@@ -235,19 +248,26 @@ def make_server(
                         design.atomic_write(path, data)
                         self.reply({"hash": design.sha(data)})
                     elif self.path == "/api/proposal/apply":
-                        base = design.Tree.open(tree.root, body["from"])
-                        result = review.apply_proposal(base, tree, body["proposal"], body["index"])
+                        base_ref = require_field(body, "from", "body")
+                        proposal_id = require_field(body, "proposal", "body")
+                        index = require_field(body, "index", "body")
+                        base = design.Tree.open(tree.root, base_ref)
+                        result = review.apply_proposal(base, tree, proposal_id, index)
                         self.reply(result)
                     elif self.path == "/api/checkpoint":
-                        self.reply(design.approve(tree, body["version"], body["commit"]))
+                        version = require_field(body, "version", "body")
+                        commit = require_field(body, "commit", "body")
+                        self.reply(design.approve(tree, version, commit))
                     elif self.path == "/api/disposition":
-                        base = design.Tree.open(tree.root, body["from"])
-                        if design.impact(base, tree)["digest"] != body["expected"]:
+                        base_ref = require_field(body, "from", "body")
+                        expected = require_field(body, "expected", "body")
+                        process = require_field(body, "process", "body")
+                        reason = require_field(body, "reason", "body")
+                        base = design.Tree.open(tree.root, base_ref)
+                        if design.impact(base, tree)["digest"] != expected:
                             self.reply({"error": "Impact changed. Refresh before recording."}, 409)
                             return
-                        self.reply(
-                            review.record_disposition(base, tree, body["process"], body["reason"])
-                        )
+                        self.reply(review.record_disposition(base, tree, process, reason))
                     else:
                         self.reply({"error": "Not found"}, 404)
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
