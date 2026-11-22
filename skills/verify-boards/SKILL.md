@@ -111,7 +111,7 @@ Reverting each scratch break restored all passes.
 Coverage record and sync commit:
 
 - Covered: the files and functions listed above.
-- Sync commit: cd39e67168479e8bf92fe4f9dd38246d4b193791
+- Sync commit: f48b849a54e2f411158460666180c83a78711075
 
 When `src/spec_workbench/boards.py` or any of its models or invariant tests
 changes after the sync commit, check whether the promises still hold. Move the
