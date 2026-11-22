@@ -268,7 +268,7 @@
   background: var(--item-bg);
   border-color: #1f2a2440;
   opacity: 0;
-  transition: opacity 160ms cubic-bezier(.23, 1, .32, 1);
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
 /* Reveal lifts the pointer gate too: an invisible but clickable control turns a
    click meant for the card into a navigation. */
@@ -376,8 +376,8 @@
   height: var(--segmented-control-indicator-height, 0);
   border-radius: 4px;
   transition-property: top, left, width, height;
-  transition-duration: 160ms;
-  transition-timing-function: cubic-bezier(.23, 1, .32, 1);
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out);
 }
 .board-tools [data-slot="segmented-control-indicator"]:not([style]),
 .board-tools [data-slot="segmented-control-indicator"][style=""] { display: none; }

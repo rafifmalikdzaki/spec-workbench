@@ -41,7 +41,7 @@
   border-radius: 6px;
   box-shadow: 0 1px 2px #1f2a2414, 0 6px 16px -10px #1f2a2459;
   cursor: pointer;
-  transition: transform 160ms cubic-bezier(.23, 1, .32, 1), opacity 160ms cubic-bezier(.23, 1, .32, 1);
+  transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
 .library-protocol:hover { transform: translateY(-1px); }
 .library-protocol:active { transform: translateY(0); }
@@ -78,7 +78,7 @@
   border-radius: 6px;
   box-shadow: 0 1px 2px #1f2a2414, 0 6px 16px -10px #1f2a2459;
   cursor: pointer;
-  transition: transform 160ms cubic-bezier(.23, 1, .32, 1), opacity 160ms cubic-bezier(.23, 1, .32, 1);
+  transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
 .library-card:hover { transform: translateY(-1px); }
 .library-card:active { transform: translateY(0); opacity: .9; }

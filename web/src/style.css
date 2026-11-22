@@ -12,6 +12,11 @@
   --paper-review: #8a4a0c;
   --paper-caption: #5f6b62;
   --paper-rule: #8c8571;
+  /* One timing for every state change in the product: fast out, settled by
+     160ms. Motion carries state here, not decoration, so this is the only
+     curve a surface needs. */
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --motion-fast: 160ms;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
