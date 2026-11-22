@@ -5,6 +5,13 @@
   color: #1f2a24;
   background: #f4f1e8;
   font-synthesis: none;
+  /* Paper-surface ink roles, each measured against #fbf8f0 paper and #f4f1e8
+     page: review (dark ochre) 6.45:1, caption (muted green-grey) 5.25:1, and
+     rule (hairline) 3.47:1. Text clears 4.5 and every edge clears 3. Change one
+     only with a fresh probe. */
+  --paper-review: #8a4a0c;
+  --paper-caption: #5f6b62;
+  --paper-rule: #8c8571;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }

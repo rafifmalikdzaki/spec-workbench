@@ -18,6 +18,15 @@ message, and a test count from one run then reflects another agent's uncommitted
 edits. One agent per worktree keeps every commit attributable and every test
 number honest.
 
+## Deslop
+
+The `cursor-team-kit` plugin that ships `/deslop` is not installed here, and no
+configured marketplace provides it. The accepted substitute is the
+`code-simplification` skill plus a no-comments pass over the diff: delete
+comments that restate code, collapse duplicated values to one source, and keep
+only comments that name a quirk or a trade-off. The operator accepted this on
+2026-11-22. Run that, do not re-raise the missing plugin.
+
 ## Local hooks and CI guardrails
 
 Install the git hooks once per clone: `hk install` (hk 2.13+, see hk.pkl).

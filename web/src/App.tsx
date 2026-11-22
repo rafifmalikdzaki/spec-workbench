@@ -127,7 +127,7 @@ export function Diagram({ source, nodes = [] }: { source: string; nodes?: string
           flowchart: { htmlLabels: false } })
         const markup = source.startsWith('flowchart') && highlighted
           ? source + '\nclass ' + highlighted.split(' ').join(',') + ' impacted\n' +
-            'classDef impacted fill:#fdebc5,stroke:#a56c12,stroke-width:2px'
+            'classDef impacted fill:#fdebc5,stroke:#8a4a0c,stroke-width:2px'
           : source
         await mermaid.parse(markup, { suppressErrors: false })
         const rendered = await mermaid.render('draft-' + ++diagramId, markup)

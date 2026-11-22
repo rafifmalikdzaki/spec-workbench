@@ -106,7 +106,7 @@
   background: #f1eee3;
   color: #3d4a42;
 }
-.library-depends em { color: #8a958c; font-size: 12px; font-style: normal; }
+.library-depends em { color: var(--paper-caption); font-size: 12px; font-style: normal; }
 .library-counts { display: block; color: #5f6b62; font-size: 12px; line-height: 1.4; }
 .library-path {
   display: block;
@@ -130,22 +130,22 @@
   gap: 6px 10px;
   margin-top: auto;
 }
-/* Impact on paper is ochre #a56c12, not the rail's amber: the rail is gone. */
+/* Impact on paper is ochre var(--paper-review), not the rail's amber: the rail is gone. */
 .library-affected {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
-  color: #a56c12;
+  color: var(--paper-review);
   font-size: 12px;
   font-weight: 550;
 }
-.library-affected i { width: 7px; height: 7px; border-radius: 50%; background: #a56c12; }
+.library-affected i { width: 7px; height: 7px; border-radius: 50%; background: var(--paper-review); }
 .library-badge {
   font-size: 11px;
   font-weight: 600;
   padding: 0 6px;
-  border: 1px solid #a56c12;
+  border: 1px solid var(--paper-review);
   border-radius: 999px;
   line-height: 1.5;
 }
@@ -213,7 +213,7 @@
 }
 .library-filters [data-slot="input"]::placeholder { color: #7d8b7f; }
 .library-filters [data-slot="input"]:hover,
-.library-filters [data-slot="select-trigger"]:hover { border-color: #bdb7a6; }
+.library-filters [data-slot="select-trigger"]:hover { border-color: var(--paper-rule); }
 .library-filters [data-slot="input"]:focus-visible,
 .library-filters [data-slot="select-trigger"]:focus-visible {
   outline: 2px solid #2c5148;

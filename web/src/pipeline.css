@@ -29,12 +29,12 @@
 .pipeline-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .pipeline-edge {
   fill: none;
-  stroke: #bdb7a6;
+  stroke: var(--paper-rule);
   stroke-width: 1.5;
   stroke-linecap: round;
 }
 /* A cycle is drawn, not hidden: dashed, and the same weight as any other edge. */
-.pipeline-edge[data-cycle] { stroke-dasharray: 4 4; stroke: #8a958c; }
+.pipeline-edge[data-cycle] { stroke-dasharray: 4 4; stroke: var(--paper-caption); }
 .pipeline-node {
   position: absolute;
   z-index: 1;
@@ -54,14 +54,14 @@
   cursor: pointer;
   transition: transform 160ms cubic-bezier(.23, 1, .32, 1), border-color 160ms cubic-bezier(.23, 1, .32, 1);
 }
-.pipeline-node:hover { transform: translateY(-1px); border-color: #bdb7a6; }
+.pipeline-node:hover { transform: translateY(-1px); border-color: var(--paper-rule); }
 .pipeline-node:active { transform: translateY(0); }
 .pipeline-node:focus-visible { outline: 2px solid #2c5148; outline-offset: 2px; }
 /* Affected is ochre, on the edge and the text; review needed adds the badge.
    No other hue enters the diagram. The box takes 32px of padding off the name
    width in pipeline.ts, so it pads 14: the border adds the other 2, leaving 16
    for the label and the badge together, exactly as the width was computed. */
-.pipeline-node[data-affected] { border-color: #a56c12; }
+.pipeline-node[data-affected] { border-color: var(--paper-review); }
 .pipeline-node[data-selected] { border: 2px solid #2c5148; }
 .pipeline-label {
   min-width: 0;
@@ -78,8 +78,8 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1.5;
-  color: #a56c12;
-  border: 1px solid #a56c12;
+  color: var(--paper-review);
+  border: 1px solid var(--paper-review);
   border-radius: 999px;
 }
 .pipeline-badge-short {
@@ -91,8 +91,8 @@
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
-  color: #a56c12;
-  border: 1px solid #a56c12;
+  color: var(--paper-review);
+  border: 1px solid var(--paper-review);
   border-radius: 999px;
 }
 .pipeline-empty { margin: 0; color: #5f6b62; font-size: 13px; }
