@@ -457,6 +457,45 @@ def _format_review(args, result, color):
     return design.json_bytes(result).decode().rstrip()
 
 
+def _format_dag(result, color):
+    lines = [result["rendered"].rstrip("\n")]
+    if result.get("exported"):
+        exp = result["exported"]
+        lines.append("")
+        lines.append(_paint(f"Exported {exp['path']} ({exp['hash'][:12]})", "green", color))
+    if result.get("opened"):
+        lines.append(_format_open(result["opened"], color))
+    return "\n".join(lines)
+
+
+def _format_repro(result, color):
+    lines = []
+    for stage in result.get("stages", []):
+        status = stage["status"]
+        role = (
+            "green"
+            if status == "passed"
+            else "red"
+            if status == "failed"
+            else "cyan"
+            if status == "would run"
+            else "dim"
+        )
+        badge = _paint(f"[{status.upper():10}]", role, color)
+        duration = f" ({stage['duration_ms']}ms)" if stage.get("duration_ms") else ""
+        lines.append(f"{badge} {stage['process']}  {stage['reason']}{duration}")
+        for chk in stage.get("checks", []):
+            code = chk.get("returncode")
+            if code is None:
+                lines.append(f"  check: {chk['cmd']}")
+            elif code != 0:
+                summary = f" -> {chk['summary']}" if chk.get("summary") else ""
+                lines.append(_paint(f"  failed ({code}): {chk['cmd']}{summary}", "red", color))
+    if result.get("trace_id"):
+        lines.append(f"Trace: {result['trace_id']}")
+    return "\n".join(lines) if lines else "No pipeline stages."
+
+
 def render(args, result, *, color=False):
     if isinstance(result, str):
         return result
@@ -481,6 +520,10 @@ def render(args, result, *, color=False):
         return _format_config(result, color)
     if command == "doctor":
         return _format_doctor(result, color)
+    if command == "dag":
+        return _format_dag(result, color)
+    if command in {"repro", "check"}:
+        return _format_repro(result, color)
     if command == "board":
         return _format_board(args, result, color)
     if command == "review":

@@ -8,7 +8,18 @@ from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import board_cli, cli_format, config, design, evidence, opener, review, scaffold
+from . import (
+    board_cli,
+    cli_format,
+    config,
+    design,
+    evidence,
+    opener,
+    pipeline,
+    repro,
+    review,
+    scaffold,
+)
 
 _NON_TTY_JSON_COMMANDS = {
     "board",
@@ -85,6 +96,23 @@ def parser():
     open_cmd = sub.add_parser("open", parents=[common])
     open_cmd.add_argument("target")
     open_cmd.add_argument("--wait", action="store_true")
+    open_cmd.add_argument("--export", action="store_true")
+
+    dag_cmd = sub.add_parser("dag", parents=[common])
+    dag_cmd.add_argument("--from", dest="base")
+    dag_cmd.add_argument("--format", choices=("ascii", "mermaid", "dot"), default="ascii")
+    dag_cmd.add_argument("--export", action="store_true")
+    dag_cmd.add_argument("--open", action="store_true")
+    dag_cmd.add_argument("--force", action="store_true")
+
+    repro_cmd = sub.add_parser("repro", aliases=("check",), parents=[common])
+    repro_cmd.add_argument("processes", nargs="*")
+    repro_cmd.add_argument("--dry-run", action="store_true")
+    repro_cmd.add_argument("--force", action="store_true")
+    repro_cmd.add_argument("--single-item", action="store_true")
+    repro_cmd.add_argument("--downstream", action="store_true")
+    repro_cmd.add_argument("--keep-going", action="store_true")
+    repro_cmd.add_argument("--no-trace", action="store_true")
 
     edit = sub.add_parser("edit", parents=[common])
     edit.add_argument("artifact")
@@ -289,6 +317,13 @@ def _run_show(working, args):
 
 
 def _run_open(working, args):
+    if args.target == "pipeline":
+        if getattr(args, "export", False):
+            exported = pipeline.export_pipeline(working)
+            target_path = working.path(exported["path"])
+        else:
+            target_path = pipeline.write_preview(working)
+        return opener.open_path(target_path, mermaid=True, root=working.root, wait=args.wait)
     record = design.artifacts(design.manifest(working)).get(args.target)
     if record is None:
         raise design.DesignError(f"Unknown open target: {args.target}")
@@ -296,6 +331,66 @@ def _run_open(working, args):
     if not target_path.is_file():
         raise design.DesignError(f"Missing artifact file: {record['path']}")
     return opener.open_path(target_path, root=working.root, wait=args.wait)
+
+
+def _run_dag(working, args):
+    processes = design.manifest(working)["processes"]
+    status_map = {}
+    with suppress(design.DesignError):
+        base_ref, _ = config.resolve_base(working, args.base)
+        before = design.Tree.open(working.root, base_ref)
+        report = design.impact(before, working)
+        disposed = review.dispositions(working, report)
+        for name in report["processes"]:
+            status_map[name] = {"affected": True, "review": name not in disposed}
+
+    if args.format == "mermaid":
+        rendered = pipeline.render_mermaid(processes)
+    elif args.format == "dot":
+        rendered = pipeline.render_dot(processes)
+    else:
+        rendered = pipeline.render_ascii(processes, status_map=status_map)
+
+    export_info = pipeline.export_pipeline(working, force=args.force) if args.export else None
+    open_info = None
+    if args.open:
+        target = working.path(design.PIPELINE) if args.export else pipeline.write_preview(working)
+        open_info = opener.open_path(target, mermaid=True, root=working.root)
+    return {
+        "format": args.format,
+        "graph": pipeline.layout(processes, lambda name: status_map.get(name, {})),
+        "rendered": rendered,
+        "exported": export_info,
+        "opened": open_info,
+    }
+
+
+def _run_repro(working, args):
+    plans = repro.plan(
+        working,
+        targets=args.processes,
+        force=args.force,
+        single_item=args.single_item,
+        downstream=args.downstream,
+    )
+    if args.dry_run:
+        return {
+            "passed": True,
+            "dry_run": True,
+            "trace_id": None,
+            "stages": [
+                {
+                    "process": item.process,
+                    "status": "would run" if item.stale else "would skip",
+                    "reason": item.reason,
+                    "fingerprint": item.fingerprint,
+                    "duration_ms": 0,
+                    "checks": [{"cmd": cmd} for cmd in item.checks],
+                }
+                for item in plans
+            ],
+        }
+    return repro.execute(working, plans, keep_going=args.keep_going, trace=not args.no_trace)
 
 
 def _run_edit(working, args):
@@ -418,6 +513,10 @@ def dispatch(args):
         return _run_show(working, args)
     if command == "open":
         return _run_open(working, args)
+    if command == "dag":
+        return _run_dag(working, args)
+    if command in {"repro", "check"}:
+        return _run_repro(working, args)
     if command == "edit":
         return _run_edit(working, args)
     if command == "log":
@@ -529,7 +628,7 @@ def _exit_code(args, result):
         return 2 if (changed or result.get("processes") or result.get("unmapped")) else 0
     if cmd == "diff" and getattr(args, "exit_code", False):
         return 2 if any(result.get("diffs", {}).values()) else 0
-    if cmd in {"doctor", "verify", "repro"} and isinstance(result, dict):
+    if cmd in {"doctor", "verify", "repro", "check"} and isinstance(result, dict):
         key = "ok" if cmd == "doctor" else "passed"
         if key in result and not result[key]:
             return 2
