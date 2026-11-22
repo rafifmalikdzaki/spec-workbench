@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from .design import DesignError, atomic_write, digest, json_bytes, sha
+from .design import DesignError, atomic_write, digest, evidence_snapshot, json_bytes, sha
 
 COMMIT = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})\Z")
 
@@ -277,3 +277,111 @@ def finish_agent_trace(root, trace_id, *, error=None, proposal=None):
         ]
     )
     return save_trace(root, trace)
+
+
+def _run_entry(root, file):
+    run = evidence_snapshot(file.read_bytes())
+    return {
+        "file": file.name,
+        "path": str(file.relative_to(Path(root))),
+        "digest": digest(run),
+        "id": run["id"],
+        "provider": run["provider"],
+        "classification": run["classification"],
+        "status": run["status"],
+        "commit": run["provenance"]["commit"],
+        "fetched_at": run["fetched_at"],
+        "metrics": run["metrics"],
+        "parameters": run["parameters"],
+        "provenance": run["provenance"],
+        "source": run["source"],
+    }
+
+
+def list_runs(root, *, provider=None, classification=None):
+    directory = Path(root) / "reports" / "evidence"
+    if not directory.is_dir():
+        return []
+    rows = []
+    for file in sorted(directory.glob("*.json")):
+        entry = _run_entry(root, file)
+        if provider and entry["provider"] != provider:
+            continue
+        if classification and entry["classification"] != classification:
+            continue
+        rows.append(entry)
+    rows.sort(key=lambda item: (item["fetched_at"], item["id"]), reverse=True)
+    return rows
+
+
+def load_run(root, selector):
+    rows = list_runs(root)
+    exact = [
+        row
+        for row in rows
+        if selector in {row["file"], Path(row["file"]).stem, row["id"], row["digest"]}
+    ]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        raise DesignError(f"Ambiguous evidence selector: {selector}")
+    if len(selector) >= 6:
+        prefixed = [
+            row
+            for row in rows
+            if row["digest"].startswith(selector) or Path(row["file"]).stem.startswith(selector)
+        ]
+        if len(prefixed) == 1:
+            return prefixed[0]
+        if len(prefixed) > 1:
+            raise DesignError(f"Ambiguous evidence selector: {selector}")
+    raise DesignError(f"Evidence run not found: {selector}")
+
+
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def diff_runs(left, right):
+    metric_diff = {}
+    for key in sorted(left["metrics"].keys() | right["metrics"].keys()):
+        before = left["metrics"].get(key)
+        after = right["metrics"].get(key)
+        if before == after:
+            continue
+        delta = (after - before) if (_is_number(before) and _is_number(after)) else None
+        metric_diff[key] = {"before": before, "after": after, "delta": delta}
+
+    param_diff = {}
+    for key in sorted(left["parameters"].keys() | right["parameters"].keys()):
+        before = left["parameters"].get(key)
+        after = right["parameters"].get(key)
+        if before != after:
+            param_diff[key] = {"before": before, "after": after}
+
+    prov_diff = {}
+    for key in sorted(left["provenance"].keys() | right["provenance"].keys()):
+        before = left["provenance"].get(key)
+        after = right["provenance"].get(key)
+        if before != after:
+            prov_diff[key] = {"before": before, "after": after}
+
+    return {
+        "left": {
+            "id": left["id"],
+            "digest": left["digest"],
+            "classification": left["classification"],
+            "status": left["status"],
+        },
+        "right": {
+            "id": right["id"],
+            "digest": right["digest"],
+            "classification": right["classification"],
+            "status": right["status"],
+        },
+        "classification_changed": left["classification"] != right["classification"],
+        "status_changed": left["status"] != right["status"],
+        "metrics": metric_diff,
+        "parameters": param_diff,
+        "provenance": prov_diff,
+    }

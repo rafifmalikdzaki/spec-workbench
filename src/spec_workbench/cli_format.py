@@ -496,6 +496,133 @@ def _format_repro(result, color):
     return "\n".join(lines) if lines else "No pipeline stages."
 
 
+def _format_verify(result, color):
+    status_line = (
+        _paint("Verification passed", "green", color)
+        if result["passed"]
+        else _paint("Verification failed", "red", color)
+    )
+    base_label = result.get("base_ref") or result.get("base") or "HEAD"
+    if result.get("base_source"):
+        base_label = f"{base_label} ({result['base_source']})"
+    lock_state = "fresh" if result["lock_ok"] else "stale"
+    lines = [
+        status_line,
+        f"Base: {base_label} · Digest: {result['digest'][:12]} · Lock: {lock_state}",
+    ]
+    if result.get("affected"):
+        lines.append(f"Affected: {', '.join(result['affected'])}")
+    if result.get("repro"):
+        lines.append("")
+        lines.append(_format_repro(result["repro"], color))
+    if result.get("errors"):
+        lines.append("")
+        lines.append(_paint("Errors:", "red", color))
+        lines.extend(f"  - {err}" for err in result["errors"])
+    return "\n".join(lines)
+
+
+def _format_stage(result, color):
+    record = result["record"]
+    msg = f"Updated stage {result['process']}"
+    if result.get("locked"):
+        msg += " and refreshed design.lock.json"
+    lines = [
+        _paint(msg, "green", color),
+        f"  owner={record['owner']}  backup={record['backup']}",
+        f"  depends_on={record.get('depends_on', [])}",
+        f"  code={record['code']}  checks={record['checks']}",
+    ]
+    return "\n".join(lines)
+
+
+def _format_evidence(args, result, color):
+    subcmd = getattr(args, "evidence_command", None)
+    if subcmd == "list":
+        if not result:
+            return "No evidence snapshots found."
+        rows = [
+            [
+                r["id"],
+                r["provider"],
+                r["classification"],
+                r["status"],
+                (r["commit"] or "-")[:10],
+                ", ".join(f"{k}={v}" for k, v in sorted(r["metrics"].items())) or "-",
+            ]
+            for r in result
+        ]
+        return _table(["ID", "PROVIDER", "CLASS", "STATUS", "COMMIT", "METRICS"], rows)
+    if subcmd == "show":
+        provider_line = (
+            f"Provider: {result['provider']}"
+            f" · Class: {result['classification']}"
+            f" · Status: {result['status']}"
+        )
+        lines = [
+            _paint(f"Evidence: {result['id']} ({result['digest'][:12]})", "bold", color),
+            provider_line,
+            f"File: {result['path']} · Fetched: {result['fetched_at']}",
+        ]
+        if result["metrics"]:
+            lines.append("")
+            lines.append(_table(["METRIC", "VALUE"], sorted(result["metrics"].items())))
+        if result["parameters"]:
+            lines.append("")
+            lines.append(_table(["PARAM", "VALUE"], sorted(result["parameters"].items())))
+        return "\n".join(lines)
+    if subcmd == "diff":
+        left, right = result["left"], result["right"]
+        diff_header = (
+            f"Evidence diff: {left['id']} ({left['digest'][:8]})"
+            f" -> {right['id']} ({right['digest'][:8]})"
+        )
+        lines = [_paint(diff_header, "bold", color)]
+        if result["classification_changed"]:
+            lines.append(f"Classification: {left['classification']} -> {right['classification']}")
+        if result["status_changed"]:
+            lines.append(f"Status: {left['status']} -> {right['status']}")
+        if result["metrics"]:
+            lines.append("")
+            lines.append(
+                _table(
+                    ["METRIC", "BEFORE", "AFTER", "DELTA"],
+                    [
+                        [
+                            k,
+                            v["before"],
+                            v["after"],
+                            f"{v['delta']:+g}" if isinstance(v["delta"], (int, float)) else "-",
+                        ]
+                        for k, v in result["metrics"].items()
+                    ],
+                )
+            )
+        if result["parameters"]:
+            lines.append("")
+            lines.append(
+                _table(
+                    ["PARAM", "BEFORE", "AFTER"],
+                    [[k, v["before"], v["after"]] for k, v in result["parameters"].items()],
+                )
+            )
+        if result["provenance"]:
+            lines.append("")
+            lines.append(
+                _table(
+                    ["PROVENANCE", "BEFORE", "AFTER"],
+                    [
+                        [k, v["before"] or "-", v["after"] or "-"]
+                        for k, v in result["provenance"].items()
+                    ],
+                )
+            )
+        if len(lines) == 1:
+            lines.append("No differences.")
+        return "\n".join(lines)
+    return design.json_bytes(result).decode().rstrip()
+
+
 def render(args, result, *, color=False):
     if isinstance(result, str):
         return result
@@ -524,6 +651,12 @@ def render(args, result, *, color=False):
         return _format_dag(result, color)
     if command in {"repro", "check"}:
         return _format_repro(result, color)
+    if command == "verify":
+        return _format_verify(result, color)
+    if command == "stage":
+        return _format_stage(result, color)
+    if command == "evidence":
+        return _format_evidence(args, result, color)
     if command == "board":
         return _format_board(args, result, color)
     if command == "review":

@@ -184,7 +184,7 @@ def validate_evidence(tree, process, record):
             if not commit or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", commit):
                 raise DesignError("missing or invalid source commit")
             source = Tree.open(tree.root, commit)
-            tree.git("merge-base", "--is-ancestor", source.ref, tree.ref)
+            tree.git("merge-base", "--is-ancestor", source.ref, tree.ref or "HEAD")
             if run["status"].lower() not in {"finished", "completed", "success"}:
                 raise DesignError("run has no completed result")
             for file in sorted(set(tree.files()) | set(source.files())):
@@ -319,4 +319,55 @@ def handoff(before, after):
         "allowed_paths": sorted(
             {path for name in review["processes"] for path in obj["processes"][name]["code"]}
         ),
+    }
+
+
+def verify_local(before, after, *, run_checks=False, all_evidence=False):
+    errors = []
+    lock_ok = True
+    try:
+        validate_lock(after)
+    except DesignError as exc:
+        lock_ok = False
+        errors.append(str(exc))
+
+    report = impact(before, after)
+    notes = dispositions(after, report)
+    affected = sorted(report["processes"])
+    missing_dispositions = [name for name in affected if name not in notes]
+    if report["unmapped"] and "unmapped" not in notes:
+        missing_dispositions.append("unmapped")
+    for key in missing_dispositions:
+        errors.append(f"{key}: record an impact disposition")
+
+    obj = manifest(after)
+    targets = list(obj["processes"]) if all_evidence else affected
+    evidence_errors = []
+    for name in targets:
+        evidence_errors.extend(validate_evidence(after, name, obj["processes"][name]))
+    errors.extend(evidence_errors)
+
+    repro_result = None
+    if run_checks and affected:
+        from . import repro
+
+        plans = repro.plan(after, targets=affected)
+        repro_result = repro.execute(after, plans)
+        if not repro_result["passed"]:
+            failed = [
+                stage["process"] for stage in repro_result["stages"] if stage["status"] == "failed"
+            ]
+            errors.append(f"Checks failed for: {', '.join(failed)}")
+
+    return {
+        "passed": not errors,
+        "base": before.ref,
+        "head": after.ref,
+        "digest": report["digest"],
+        "lock_ok": lock_ok,
+        "affected": affected,
+        "missing_dispositions": missing_dispositions,
+        "evidence_errors": evidence_errors,
+        "repro": repro_result,
+        "errors": errors,
     }

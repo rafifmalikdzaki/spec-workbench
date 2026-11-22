@@ -14,6 +14,7 @@ from . import (
     config,
     design,
     evidence,
+    manifest_edit,
     opener,
     pipeline,
     repro,
@@ -144,18 +145,52 @@ def parser():
     approval.add_argument("version")
     approval.add_argument("--commit", required=True)
 
-    run = sub.add_parser("evidence", parents=[common])
-    run.add_argument("provider", choices=("mlflow", "wandb", "json"))
-    run.add_argument("run_id", help="Provider run ID or JSON file")
-    run.add_argument(
-        "--class",
-        dest="classification",
-        required=True,
-        choices=("synthetic", "diagnostic", "measured"),
+    verify_cmd = sub.add_parser("verify", parents=[common])
+    verify_cmd.add_argument("--from", dest="base")
+    verify_cmd.add_argument("--to", dest="head")
+    verify_cmd.add_argument("--run-checks", action="store_true")
+    verify_cmd.add_argument("--all-evidence", action="store_true")
+
+    stage_cmd = sub.add_parser("stage", parents=[common])
+    stage_cmd.add_argument("process")
+    stage_cmd.add_argument("--add-code", action="append", default=[])
+    stage_cmd.add_argument("--rm-code", action="append", default=[])
+    stage_cmd.add_argument("--add-check", action="append", default=[])
+    stage_cmd.add_argument("--rm-check", action="append", default=[])
+    stage_cmd.add_argument("--add-dep", action="append", default=[])
+    stage_cmd.add_argument("--rm-dep", action="append", default=[])
+    stage_cmd.add_argument("--add-evidence", action="append", default=[])
+    stage_cmd.add_argument("--rm-evidence", action="append", default=[])
+    stage_cmd.add_argument("--add-decision", action="append", default=[])
+    stage_cmd.add_argument("--rm-decision", action="append", default=[])
+    stage_cmd.add_argument("--owner")
+    stage_cmd.add_argument("--backup")
+    stage_cmd.add_argument("--lock", dest="relock", action="store_true")
+
+    ev_cmd = sub.add_parser("evidence", parents=[common])
+    ev_sub = ev_cmd.add_subparsers(dest="evidence_command", required=True)
+    for provider in ("mlflow", "wandb", "json"):
+        run = ev_sub.add_parser(provider, parents=[common])
+        run.add_argument("run_id", help="Provider run ID or JSON file")
+        run.add_argument(
+            "--class",
+            dest="classification",
+            required=True,
+            choices=("synthetic", "diagnostic", "measured"),
+        )
+        run.add_argument("--metric", action="append", default=[])
+        run.add_argument("--parameter", action="append", default=[])
+        run.add_argument("--tracking-uri")
+    ev_list = ev_sub.add_parser("list", parents=[common])
+    ev_list.add_argument("--provider", choices=("mlflow", "wandb", "json"))
+    ev_list.add_argument(
+        "--class", dest="classification", choices=("synthetic", "diagnostic", "measured")
     )
-    run.add_argument("--metric", action="append", default=[])
-    run.add_argument("--parameter", action="append", default=[])
-    run.add_argument("--tracking-uri")
+    ev_show = ev_sub.add_parser("show", parents=[common])
+    ev_show.add_argument("selector")
+    ev_diff = ev_sub.add_parser("diff", parents=[common])
+    ev_diff.add_argument("left")
+    ev_diff.add_argument("right")
 
     trace = sub.add_parser("trace", parents=[common])
     trace.add_argument("file", nargs="?", type=Path)
@@ -488,6 +523,42 @@ def _run_log(working, args):
     }
 
 
+def _run_evidence(working, args):
+    subcmd = args.evidence_command
+    if subcmd == "list":
+        return evidence.list_runs(
+            working.root, provider=args.provider, classification=args.classification
+        )
+    if subcmd == "show":
+        return evidence.load_run(working.root, args.selector)
+    if subcmd == "diff":
+        left = evidence.load_run(working.root, args.left)
+        right = evidence.load_run(working.root, args.right)
+        return evidence.diff_runs(left, right)
+    if subcmd == "json":
+        run = json.loads(Path(args.run_id).read_bytes())
+        path = evidence.save_run(
+            working.root,
+            "json",
+            run["id"],
+            args.classification,
+            run.get("metrics", {}),
+            run.get("parameters", {}),
+            run,
+        )
+        return str(path.relative_to(working.root))
+    path = evidence.import_run(
+        working.root,
+        subcmd,
+        args.run_id,
+        args.classification,
+        metrics=args.metric,
+        parameters=args.parameter,
+        tracking_uri=args.tracking_uri,
+    )
+    return str(path.relative_to(working.root))
+
+
 def dispatch(args):
     command = args.command
     if command in {"board", "review"}:
@@ -529,29 +600,36 @@ def dispatch(args):
         return design.approve(working, args.version, args.commit)
     if command == "blame":
         return design.blame(design.Tree.open(working.root, args.at), args.artifact)
+    if command == "stage":
+        return manifest_edit.edit_stage(
+            working,
+            args.process,
+            add_code=args.add_code,
+            rm_code=args.rm_code,
+            add_check=args.add_check,
+            rm_check=args.rm_check,
+            add_dep=args.add_dep,
+            rm_dep=args.rm_dep,
+            add_evidence=args.add_evidence,
+            rm_evidence=args.rm_evidence,
+            add_decision=args.add_decision,
+            rm_decision=args.rm_decision,
+            owner=args.owner,
+            backup=args.backup,
+            relock=args.relock,
+        )
+    if command == "verify":
+        base_ref, base_source = config.resolve_base(working, args.base)
+        before = design.Tree.open(working.root, base_ref)
+        after = design.Tree.open(working.root, args.head) if args.head else working
+        result = review.verify_local(
+            before, after, run_checks=args.run_checks, all_evidence=args.all_evidence
+        )
+        result["base_ref"] = base_ref
+        result["base_source"] = base_source
+        return result
     if command == "evidence":
-        if args.provider == "json":
-            run = json.loads(Path(args.run_id).read_bytes())
-            path = evidence.save_run(
-                working.root,
-                "json",
-                run["id"],
-                args.classification,
-                run.get("metrics", {}),
-                run.get("parameters", {}),
-                run,
-            )
-        else:
-            path = evidence.import_run(
-                working.root,
-                args.provider,
-                args.run_id,
-                args.classification,
-                metrics=args.metric,
-                parameters=args.parameter,
-                tracking_uri=args.tracking_uri,
-            )
-        return str(path.relative_to(working.root))
+        return _run_evidence(working, args)
     if command == "trace":
         if not args.file:
             return evidence.traces(working.root)
