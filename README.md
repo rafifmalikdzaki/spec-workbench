@@ -100,7 +100,36 @@ dispositions), **History** (unified diff navigation + grouped `git blame`),
 
 ## Quick start
 
-### Option A: Docker Compose (recommended for local trial)
+### Option A: Install as a CLI & web workbench tool (`uv` or `pipx`)
+
+Install `spec-workbench` into an isolated environment with `uv` or `pipx`
+(exposes `spec`, `spec-workbench`, and `spec-github` globally, including
+bundled web UI assets when built with Node.js / installed from a release wheel):
+
+```sh
+# Install globally with uv (from a local checkout or Git repository)
+uv tool install .
+uv tool install git+https://github.com/rafifmalikdzaki/spec-workbench
+
+# Run ephemeral without global installation
+uvx spec-workbench --version
+uvx --from git+https://github.com/rafifmalikdzaki/spec-workbench spec-workbench doctor
+
+# Or install / run with pipx
+pipx install .
+pipx install "spec-workbench[all] @ git+https://github.com/rafifmalikdzaki/spec-workbench"
+pipx run --spec . spec-workbench --version
+```
+
+Optional extras install tracker and GitHub App dependencies: `[mlflow]`,
+`[wandb]`, `[trackers]` (both MLflow and W&B), `[github]`, or `[all]`. Build a
+standalone sdist and wheel with bundled `web/dist` static assets using:
+
+```sh
+just package    # runs npm --prefix web run build && SPEC_REQUIRE_WEB_ASSETS=1 uv build --clear
+```
+
+### Option B: Docker Compose (containerized trial)
 
 Requires Docker with the Compose plugin:
 
@@ -121,7 +150,7 @@ Pass `SPEC_WORKSPACE=/abs/path/to/study` to target another repository, or
 `WORKBENCH_PORT=18790` to bind another port. See [Container setup](docs/containers.md)
 for team HTTPS deployment and the optional tracker / GitHub App profiles.
 
-### Option B: Native toolchain (`uv`, Node.js 22, Bun 1.4+)
+### Option C: Native development toolchain (`uv`, Node.js 22, Bun 1.4+)
 
 ```sh
 uv sync --locked

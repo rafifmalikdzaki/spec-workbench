@@ -26,6 +26,15 @@ content-addressed `repro` stage checks cached in `.spec-workbench/repro.json`,
 Verify the browser's report against the CLI, including a dependency-only
 change. Check that stale source writes and stale proposals are refused.
 
+The PEP 517 Python package (`pyproject.toml` + `hatch_build.py`) compiles
+`web/dist` when Node.js is available and bundles those static assets into both
+sdist (`web/dist`) and wheels (`spec_workbench/_web_dist`). At runtime,
+`resolve_web_assets()` checks `SPEC_WEB_ASSETS`, then a live development
+checkout (`web/dist`), then the packaged wheel directory (`_web_dist`), so
+`uv tool`, `uvx`, and `pipx` installations serve the complete web workbench
+out of the box through the `spec`, `spec-workbench`, `spec-github`, and
+`python -m spec_workbench` entrypoints.
+
 ## Board workspace
 
 Use the Masterboard to navigate studies and link approved design snapshots.

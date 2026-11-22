@@ -393,6 +393,27 @@ def make_server(
     return ThreadingHTTPServer((bind, port), Handler)
 
 
+def resolve_web_assets(*, env=None, package_dir=None) -> Path:
+    """Locate built static assets across env override, dev checkout, and packaged wheels."""
+    lookup_env = os.environ if env is None else env
+    override = lookup_env.get("SPEC_WEB_ASSETS")
+    if override:
+        override_dir = Path(override)
+        if not (override_dir / "index.html").is_file():
+            raise design.DesignError(f"SPEC_WEB_ASSETS does not contain index.html: {override}")
+        return override_dir
+
+    pkg = Path(__file__).resolve().parent if package_dir is None else Path(package_dir)
+    for candidate in (pkg.parent.parent / "web" / "dist", pkg / "_web_dist"):
+        if (candidate / "index.html").is_file():
+            return candidate
+
+    raise design.DesignError(
+        "Web workbench assets not found. Build with `npm --prefix web run build`, "
+        "set SPEC_WEB_ASSETS, or install a packaged wheel with bundled assets."
+    )
+
+
 def serve(root, port, *, database=None, access=None, identity=None, bind="127.0.0.1"):
     root = Path(root).resolve(strict=True)
     tree = None
@@ -400,9 +421,7 @@ def serve(root, port, *, database=None, access=None, identity=None, bind="127.0.
         with suppress(design.DesignError):
             tree = design.Tree.open(root)
             root = tree.root
-    assets = Path(os.environ.get("SPEC_WEB_ASSETS") or Path(__file__).parents[2] / "web" / "dist")
-    if not (assets / "index.html").exists():
-        raise design.DesignError("Build the web client with npm --prefix web run build")
+    assets = resolve_web_assets()
     with make_server(
         tree,
         port,

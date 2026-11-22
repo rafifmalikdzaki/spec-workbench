@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import (
+    __version__,
     board_cli,
     cli_format,
     config,
@@ -47,6 +48,7 @@ def _common_flags():
 def parser():
     common = _common_flags()
     cli = argparse.ArgumentParser(prog="spec", description=__doc__)
+    cli.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     cli.add_argument("--root", default=".", help="Study repository")
     cli.add_argument("--json", action="store_true", default=False)
     cli.add_argument("--human", action="store_true", default=False)
@@ -352,6 +354,13 @@ def _run_doctor(args):
         )
     except design.DesignError as exc:
         checks.append({"name": "mermaid_editor", "status": "warn", "detail": str(exc)})
+    try:
+        from . import server
+
+        assets_dir = server.resolve_web_assets()
+        checks.append({"name": "web_assets", "status": "pass", "detail": str(assets_dir)})
+    except design.DesignError as exc:
+        checks.append({"name": "web_assets", "status": "warn", "detail": str(exc)})
     return {"ok": all(item["status"] != "fail" for item in checks), "checks": checks}
 
 

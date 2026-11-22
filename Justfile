@@ -11,5 +11,9 @@ build:
     npm --prefix web run build
     cd tui && bun run typecheck
 
+package:
+    npm --prefix web run build
+    SPEC_REQUIRE_WEB_ASSETS=1 uv build --clear
+
 workbench:
     uv run spec serve
