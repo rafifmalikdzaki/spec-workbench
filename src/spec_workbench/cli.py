@@ -138,12 +138,15 @@ def parser():
 
     sub.add_parser("doctor", parents=[common])
 
+    completion = sub.add_parser("completion", parents=[common])
+    completion.add_argument("shell", choices=("bash", "zsh", "fish"))
+
     checkpoint = sub.add_parser("checkpoint", parents=[common])
     actions = checkpoint.add_subparsers(dest="checkpoint_command", required=True)
     actions.add_parser("list", parents=[common])
     approval = actions.add_parser("approve", parents=[common])
     approval.add_argument("version")
-    approval.add_argument("--commit", required=True)
+    approval.add_argument("--commit")
 
     verify_cmd = sub.add_parser("verify", parents=[common])
     verify_cmd.add_argument("--from", dest="base")
@@ -559,6 +562,65 @@ def _run_evidence(working, args):
     return str(path.relative_to(working.root))
 
 
+def _subcommands(node):
+    for action in node._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return {name: _subcommands(sub) for name, sub in action.choices.items()}
+    return {}
+
+
+def _completion_script(shell):
+    tree = _subcommands(parser())
+    top = " ".join(sorted(tree))
+    nested = {cmd: " ".join(sorted(subs)) for cmd, subs in sorted(tree.items()) if subs}
+    if shell == "bash":
+        cases = "\n".join(
+            f'        {cmd}) COMPREPLY=( $(compgen -W "{words}" -- "$cur") ); return ;;'
+            for cmd, words in nested.items()
+        )
+        return (
+            "_spec_complete() {\n"
+            '    local cur="${COMP_WORDS[COMP_CWORD]}"\n'
+            '    if [ "$COMP_CWORD" -eq 1 ]; then\n'
+            f'        COMPREPLY=( $(compgen -W "{top}" -- "$cur") )\n'
+            "        return\n"
+            "    fi\n"
+            '    case "${COMP_WORDS[1]}" in\n'
+            f"{cases}\n"
+            "    esac\n"
+            "}\n"
+            "complete -F _spec_complete spec\n"
+        )
+    if shell == "zsh":
+        cases = "\n".join(
+            f"        {cmd}) _values 'subcommand' {words} ;;" for cmd, words in nested.items()
+        )
+        return (
+            "#compdef spec\n"
+            "_spec() {\n"
+            "    local -a commands\n"
+            f"    commands=({top})\n"
+            "    if (( CURRENT == 2 )); then\n"
+            "        _describe 'command' commands\n"
+            "        return\n"
+            "    fi\n"
+            '    case "$words[2]" in\n'
+            f"{cases}\n"
+            "    esac\n"
+            "}\n"
+            "_spec\n"
+        )
+    sub_lines = "\n".join(
+        f"complete -c spec -n '__fish_seen_subcommand_from {cmd}' -a '{words}'"
+        for cmd, words in nested.items()
+    )
+    return (
+        "complete -c spec -f\n"
+        f"complete -c spec -n '__fish_use_subcommand' -a '{top}'\n"
+        f"{sub_lines}\n"
+    )
+
+
 def dispatch(args):
     command = args.command
     if command in {"board", "review"}:
@@ -570,6 +632,8 @@ def dispatch(args):
         return _run_config(args)
     if command == "doctor":
         return _run_doctor(args)
+    if command == "completion":
+        return _completion_script(args.shell)
 
     working = design.Tree.open(args.root)
     if command == "init":
@@ -597,7 +661,8 @@ def dispatch(args):
             return (
                 working.git("tag", "--list", "spec/v*", "--sort=version:refname").decode().strip()
             )
-        return design.approve(working, args.version, args.commit)
+        commit = args.commit or design.Tree.open(working.root, "HEAD").ref
+        return design.approve(working, args.version, commit)
     if command == "blame":
         return design.blame(design.Tree.open(working.root, args.at), args.artifact)
     if command == "stage":

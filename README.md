@@ -104,22 +104,43 @@ flowchart LR
 
 ```sh
 spec init|lock|inventory          # scaffold a study and lock its design
-spec status|diff|blame --from V   # hash-based change detection vs a checkpoint
-spec checkpoint approve vX.Y.Z --commit SHA
-spec stack|context|handoff        # impact reports and agent handoff briefs
-spec propose|disposition          # agent proposals and process-owner decisions
+spec status [--lock] [--exit-code] # compare working tree vs tag, HEAD, or lock
+spec diff [--stat] [--exit-code]  # unified diff or +N/-N line stats
+spec dag [--format ascii|mermaid|dot] [--export] [--open]
+spec repro [PROCESS ...]          # incremental stage checks (alias: check)
+spec verify [--run-checks]        # lock, headings, dispositions, and evidence gate
+spec stage PROCESS ...            # edit code, checks, or depends_on in design.yaml
+spec show|open|edit ARTIFACT      # read at any ref, launch editor, or edit safely
+spec checkpoint approve vX.Y.Z [--commit SHA]
+spec log|blame|stack|context|handoff|propose|disposition
+spec evidence mlflow|wandb|json|list|show|diff ...
+spec config get|set|unset|list    # layered local and global defaults
+spec doctor                       # check repo, lock, database, display, and editor
+spec completion bash|zsh|fish     # shell completions
 spec serve                        # loopback server for web and TUI
-spec board ...                    # boards: list, new, show, add, apply, comment,
-                                  # context, history, export, import
-spec review ...                   # reviews: open, list, show, apply, export
-spec evidence ...                 # import runs from MLflow, W&B, or JSON
+spec board ...                    # new, list, show, add, edit, connect, disconnect,
+                                  # rm, comment, reply, resolve, rename, push, pull,
+                                  # apply, context, history, export, import
+spec review ...                   # open, list, show, judge, block, respond, resolve,
+                                  # comment, approve, apply, export
 spec trace ...                    # import agent traces
 spec agent-start                  # brief for a coding agent session
 ```
 
 Global options: `--root` selects the study repository, `--server` targets a
 shared board origin, `--identity` sets a local self-attested board identity,
-`--board-db` overrides the board database path.
+`--board-db` overrides the board database path, `--json` emits JSON everywhere,
+`--human` forces formatted tables on pipes, and `--no-color` disables ANSI color.
+
+Exit codes: `0` means clean or passed, `1` means an execution or validation
+error, and `2` means verification failure or drift under `--exit-code`.
+
+When `--from` is omitted, comparison commands use `SPEC_BASE` or configured `base`,
+then the latest `spec/v*` tag, then `HEAD`. When `DISPLAY` or `WAYLAND_DISPLAY` is
+present, `spec open`, `spec dag --open`, and `spec show --open` launch
+`SPEC_MERMAID_EDITOR`, configured `mermaid_editor`, an installed GUI Mermaid
+editor (`code`, `cursor`, `codium`, `antigravity`, `zed`, `typora`, `marktext`,
+`kate`), or `xdg-open`/`open`, falling back to terminal editors in headless shells.
 
 ## Adopt it in a study
 

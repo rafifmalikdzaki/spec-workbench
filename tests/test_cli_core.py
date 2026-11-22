@@ -225,3 +225,22 @@ def test_non_tty_preserves_json_for_board_commands(tmp_path, monkeypatch, capsys
     payload = json.loads(capsys.readouterr().out)
     assert payload["title"] == "CI Board"
     assert "id" in payload
+
+
+def test_completion_scripts_and_default_head_checkpoint(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    for shell, needle in (
+        ("bash", "complete -F _spec_complete spec"),
+        ("zsh", "#compdef spec"),
+        ("fish", "complete -c spec -f"),
+    ):
+        script = cli.dispatch(cli.parser().parse_args(["completion", shell]))
+        assert needle in script
+        assert "repro" in script
+        assert "verify" in script
+
+    tree, base = _init_repo(tmp_path / "repo")
+    approved = cli.dispatch(
+        cli.parser().parse_args(["--root", str(tree.root), "checkpoint", "approve", "v0.2.0"])
+    )
+    assert approved == {"version": "v0.2.0", "commit": base.ref}

@@ -16,6 +16,13 @@ cite the current impact digest. The workbench and terminal read the same
 deterministic report. Evidence and trace payloads have independent storage
 lifecycles.
 
+The CLI provides a Git- and DVC-style workflow over `design.yaml`,
+`design.lock.json`, and `spec/v*` checkpoints: automatic baseline resolution,
+`status`, `diff --stat`, `dag` (sharing the browser pipeline layout and
+launching a Mermaid-capable editor when a graphical display is present),
+content-addressed `repro` stage checks cached in `.spec-workbench/repro.json`,
+`verify` gates, `stage` edits, and `evidence` comparisons.
+
 Verify the browser's report against the CLI, including a dependency-only
 change. Check that stale source writes and stale proposals are refused.
 

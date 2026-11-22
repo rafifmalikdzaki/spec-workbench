@@ -20,57 +20,47 @@ loopback session on a different port against the same database.
 uv run spec board list
 uv run spec board new "Study A"
 uv run spec board add BOARD_ID "Cohort selection" --kind card --item-id cohort
+uv run spec board edit BOARD_ID cohort --title "Grouped cohort selection"
 uv run spec board add BOARD_ID "Protocol" --kind link --ref artifact:protocol --x 320
+uv run spec board connect BOARD_ID cohort protocol --label grounds
 uv run spec board comment BOARD_ID cohort "Record why each group is held out."
+uv run spec board reply BOARD_ID THREAD_ID "Split by subject ID."
+uv run spec board resolve BOARD_ID THREAD_ID
 uv run spec board context BOARD_ID --item cohort
 uv run spec board history BOARD_ID
+uv run spec --server https://boards.example.org board push BOARD_ID
 ```
 
-Use `board apply BOARD_ID FILE` for edits, connections, thread replies, and
-other operations. Use `-` to read JSON from standard input. An edit supplies
-the versions of only the fields it changes. Reuse the same operation ID when
-retrying the same request. If a field has changed, read its latest value before
-choosing whether to resubmit.
+For custom edits, `board apply BOARD_ID FILE` still accepts raw operation JSON
+from a file or `-` on standard input, and `board edit` reads current item field
+versions automatically before sending `item_edit`. Reuse `--op-id` when
+retrying an operation.
 
-```json
-{
-  "op_id": "cohort-title-1",
-  "kind": "item_edit",
-  "item_id": "cohort",
-  "patch": {"title": "Grouped cohort selection"},
-  "expected": {"title": 1}
-}
-```
-
-Read actual field versions with `spec board show BOARD_ID`. Export a board
-with `spec board export BOARD_ID` and create a study copy with
-`spec board import FILE`. A transfer has a new board ID. Existing local
-boards and their review approvals stay at their original home.
+Read actual field versions with `spec board show BOARD_ID --json`. Export a
+board with `spec board export BOARD_ID` and create a study copy with
+`spec board import FILE`, or transfer between local and configured remote boards
+with `spec board push` and `spec board pull`. A transfer has a new board ID.
+Existing local boards and their review approvals stay at their original home.
 
 ## Pin and review a design
 
-Open the board's **Design review** panel or run
-`spec review open BOARD_ID proposal.json`. An example design brief follows.
+Open the board's **Design review** panel, run `spec review open BOARD_ID` with
+flags, or supply a JSON brief with `spec review open BOARD_ID proposal.json`.
 
-```json
-{
-  "title": "Group isolation",
-  "objective": "Prevent related observations crossing the train and test boundary.",
-  "rationale": "The data contains repeated observations from each group.",
-  "owner": "author",
-  "review_kind": "design",
-  "results": "Verify that the train and test group identifiers are disjoint.",
-  "reviewers": ["reviewer"],
-  "item_ids": ["cohort"],
-  "checklist": ["Name the grouping key"],
-  "evidence": [],
-  "expected_revision": 3,
-  "op_id": "group-isolation-review-1"
-}
+```sh
+uv run spec review open BOARD_ID \
+  --title "Group isolation" \
+  --objective "Prevent related observations crossing the train and test boundary." \
+  --owner author \
+  --results "Verify that the train and test group identifiers are disjoint." \
+  --reviewer reviewer \
+  --item cohort \
+  --check "Name the grouping key"
 ```
 
-Use the current board revision when you open the review. A results review uses
-`"review_kind": "results"` and includes evidence references. A local artifact
+Use the current board revision when you open the review, or omit
+`--expected-revision` to read the board's current revision automatically. A
+results review uses `--kind results` and `--evidence` references. A local artifact
 or run file referenced at review creation is pinned by content hash. Hosted
 boards hold their own content. Repository sources can be included as board
 content or referenced by a portable evidence link.
@@ -84,16 +74,17 @@ local identities as self-attested.
 ```sh
 uv run spec review list BOARD_ID
 uv run spec review show REVIEW_ID
-uv run spec --identity reviewer review apply REVIEW_ID judgment.json
+uv run spec --identity reviewer review judge REVIEW_ID coherence --pass
+uv run spec --identity reviewer review block REVIEW_ID coherence "Verify split key."
+uv run spec --identity author review respond REVIEW_ID BLOCKER_ID "Grouped by patient ID."
+uv run spec --identity reviewer review resolve REVIEW_ID BLOCKER_ID "Checked split."
+uv run spec --identity reviewer review approve REVIEW_ID
 uv run spec review export REVIEW_ID --format markdown > design-review.md
 uv run spec review export REVIEW_ID --format json > design-review.export.json
 ```
 
-Judgment JSON uses `op_id`, `"kind": "judge"`, `check_id`, `passed`, and
-`reason`. Approval uses `"kind": "approve"` and the review's `digest`.
-Use `comment` with a `body` and optional `item_id`. Use `block` with
-`blocker_id`, `check_id`, and `body`. Use `respond` or `resolve` with
-`blocker_id` and `body`.
+Raw `review apply REVIEW_ID FILE` remains available for scripted JSON operations
+(`judge`, `approve`, `comment`, `block`, `respond`, `resolve`).
 
 Attach the exported Markdown to a GitHub PR and include the JSON when
 downstream tools need the fields. The export carries the objective, rationale,
