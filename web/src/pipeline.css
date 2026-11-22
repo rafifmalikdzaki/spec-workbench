@@ -54,8 +54,10 @@
   cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
-.pipeline-node:hover { transform: translateY(-1px); border-color: var(--paper-rule); }
-.pipeline-node:active { transform: translateY(0); }
+@media (hover: hover) and (pointer: fine) {
+  .pipeline-node:hover { transform: translateY(-1px); border-color: var(--paper-rule); }
+}
+.pipeline-node:active { transform: scale(0.98); }
 .pipeline-node:focus-visible { outline: 2px solid #2c5148; outline-offset: 2px; }
 /* Affected is ochre, on the edge and the text; review needed adds the badge.
    No other hue enters the diagram. The box takes 32px of padding off the name

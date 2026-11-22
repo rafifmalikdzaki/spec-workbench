@@ -47,6 +47,16 @@ one chrome tone, one accent.
 - Focus: 2px solid accent, 2px offset. Keyboard-only (`:focus-visible`).
 - Motion: 160ms `cubic-bezier(.23, 1, .32, 1)` on transform and opacity. No
   entrance animation for keyboard-initiated actions. Honour `prefers-reduced-motion`.
+- Hover and press: gate hover lifts (`translateY(-1px)`) behind
+  `@media (hover: hover) and (pointer: fine)` so touch devices never hold a
+  sticky hover transform. Give pressable buttons subtle `:active:not([disabled])`
+  feedback (`scale(0.98)`).
+- Inspector containment: `.board-inspector` and `.design-reviews` use
+  `grid-template-columns: minmax(0, 1fr)` with `min-width: 0` and wrapping
+  action labels so long checklist prompts never expand the 370px drawer past its
+  horizontal bounds.
+- Pipeline DAG edges: acyclic downward edges connect `centerBottom(dependency)`
+  in the upper band to `centerTop(dependent)` in the lower band.
 
 ## Contrast floor
 

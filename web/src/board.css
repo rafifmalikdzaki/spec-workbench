@@ -38,6 +38,14 @@
   min-height: 32px;
   padding-inline: 9px;
   white-space: nowrap;
+  transition: transform var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+.board-app [data-slot="button"]:active:not([disabled]) {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-app [data-slot="button"] { transition: none; }
+  .board-app [data-slot="button"]:active:not([disabled]) { transform: none; }
 }
 .board-app [data-slot="button"][data-primary],
 .board-app [data-slot="button"][aria-pressed="true"] {
@@ -482,15 +490,30 @@
   gap: 11px;
   border-inline-start: 1px solid var(--workbench-edge);
   padding: 13px 14px 20px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: #1b2823;
 }
 .board-inspector-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.board-inspector [data-slot="button"],
+.board-sheet [data-slot="button"] {
+  white-space: normal;
+  text-align: start;
+  max-width: 100%;
+  height: auto;
+  padding-block: 5px;
+}
+.board-inspector-top [data-slot="button"],
+.board-inspector .digest [data-slot="button"],
+.board-sheet .digest [data-slot="button"] {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
 .board-inspector h2 { margin: 0; font: 630 16px/1.35 system-ui, sans-serif; }
 .board-inspector h3 { font: 610 14px/1.35 system-ui, sans-serif; margin: 10px 0 5px; }
 .board-size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .board-inspector [data-slot="input"] { width: 100%; }
-.board-threads { display: grid; gap: 8px; }
+.board-threads { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; }
 .board-thread { border: 1px solid var(--workbench-edge); border-radius: 6px; padding: 8px; background: #22332c; }
 .board-thread > [data-slot="field"] { margin-top: 8px; }
 .board-comment p { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -531,14 +554,19 @@
 }
 .design-reviews, .design-reviews .review-form, .design-review-dialog .review-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 10px;
 }
-.review-list, .review-checklist { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.review-detail { min-width: 0; max-width: 100%; }
+.review-list, .review-checklist { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .review-list [data-slot="button"] { width: 100%; white-space: normal; justify-content: start; }
 .review-summary { margin: 5px 0; }
 .review-summary dt { color: var(--workbench-muted); font-size: 12px; }
 .review-summary dd { margin: 0 0 7px; overflow-wrap: anywhere; }
 .review-pinned-item, .review-checklist > li {
+  min-width: 0;
+  max-width: 100%;
   padding: 9px;
   margin-bottom: 6px;
   border: 1px solid var(--workbench-edge);

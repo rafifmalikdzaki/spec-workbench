@@ -4,7 +4,7 @@
   "schema": 1,
   "spans": [
     {
-      "duration_ms": 18,
+      "duration_ms": 136,
       "error_type": null,
       "id": "handoff-1",
       "kind": "handoff",

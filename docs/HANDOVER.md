@@ -25,22 +25,28 @@ the two can never disagree about what a process is.
 
 ## State
 
-`main` at `0c98716`, level with `origin/main`.
-
 - Web: 88 tests, `tsc` clean, Vite build green.
-- Python: 52 tests, `ruff check` and `ruff format --check` clean.
+- Python: 103 tests, `ruff check` and `ruff format --check` clean.
 - TUI: 1 test, typecheck clean.
+- Formal verification: two TLA+ models (`skills/verify-board-reviews/` and
+  `skills/verify-boards/`) verified with TLC and mirrored by Python state-machine
+  test suites (`tests/test_board_reviews_state_machine.py` and
+  `tests/test_board_state_machine.py`).
 - Pre-push gate runs all of the above via `hk` (see `AGENTS.md`).
 
 Layout:
 
 ```
-src/spec_workbench/     server.py (router) design.py boards.py
-                        board_workspace.py board_reviews.py review.py evidence.py
+src/spec_workbench/     cli.py (Git/DVC CLI + Mermaid display opener)
+                        server.py (route table) design.py boards.py
+                        board_workspace.py board_reviews.py
+                        board_review_validation.py board_review_markdown.py
+                        board_review_store.py review.py evidence.py
 web/src/                App.tsx BoardWorkspace.tsx DesignReviews.tsx
                         library.tsx Pipeline.tsx pipeline.ts DiffView.tsx
                         workspace.ts trace.ts labels.ts drafts.ts
-tests/                  test_*.py, plus two browser walkthroughs
+tests/                  test_*.py, including CLI, security, and state-machine suites
+examples/               grouped-cohort-study/, rag-retrieval-eval/, workflows/
 docs/design/            design records, the spec above
 ```
 
@@ -61,28 +67,36 @@ docs/design/            design records, the spec above
 - **One worktree per concurrent agent.** Recorded in `AGENTS.md` after two
   agents interleaved commits in one checkout.
 
-## Known open items
+## Closed backend and UI audit items
 
 Backend (`src/spec_workbench/`):
 
-1. `server.py` is a hand-rolled `BaseHTTPRequestHandler` with a 12-branch
-   `elif` chain in `do_GET` and a similar one in `do_POST`. Adding a route means
-   editing both and remembering the token/origin check. No route table exists.
-2. `params["id"]`, `params["from"]`, `body["mermaid"]` index request input
-   directly. A missing key 500s through the generic handler rather than
-   answering 400 with a message.
-3. `board_reviews.py` is 714 lines holding validation, the state machine,
-   persistence, export and markdown rendering.
-4. Export (`/api/pipeline/export`) writes a fixed module path and is not
-   registration-gated the way `/api/source` is. Verified safe today because the
-   path is a constant, but nothing enforces that if someone parameterises it.
-5. `Tree.read`/`verify_path` behaviour on symlinks and `..` was never audited.
-6. No request logging. A 409 or a 500 leaves no trace to diagnose from.
-7. `pytest` has no test for the `do_POST` token/origin rejection path.
+1. `server.py` dispatches `do_GET` and `do_POST` through declarative route tables
+   (`GET_ROUTES` and `POST_ROUTES`) with token and origin checks enforced before
+   route execution.
+2. Required query and JSON fields validate through `_require_param` and
+   `_require_field`, returning `400` with the missing key name instead of `500`.
+3. `board_reviews.py` is split into four focused modules
+   (`board_review_validation.py`, `board_review_markdown.py`,
+   `board_review_store.py`, and the `board_reviews.py` state machine).
+4. `Tree.read` and `verify_path` are covered by explicit traversal, absolute-path,
+   and out-of-tree symlink refusal tests.
+5. `server.py` logs one structured `METHOD /path -> status (X.Xms)` line per API
+   request to stderr.
+6. Token and origin rejection paths on `POST` endpoints are covered in
+   `tests/test_server.py`.
 
-Frontend leftovers: none blocking. The diff viewer added 22 kB gzip; if that
-matters, react-diff-view can be swapped for a small custom renderer, but the
-feature works.
+Frontend (`web/src/`):
+
+1. Pipeline DAG edges connect `centerBottom(dependency)` in the upper row to
+   `centerTop(dependent)` in the lower row so connectors enter child nodes from
+   above without looping below the bottom band.
+2. `.board-inspector` and `.design-reviews` enforce `minmax(0, 1fr)` grid tracks
+   and wrapping button labels so long checklist prompts never clip horizontally.
+3. Trace waterfall edge ticks align flush (`0%` left-aligned, `100%`
+   right-aligned) and `.trace-detail` styles the selected span card on paper.
+4. Hover lifts are gated behind `@media (hover: hover) and (pointer: fine)` and
+   pressable buttons have `scale(0.98)` active feedback.
 
 ## How to verify anything
 

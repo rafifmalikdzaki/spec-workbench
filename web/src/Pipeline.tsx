@@ -53,21 +53,25 @@ function PipelineGraph({ graph, placed, height, width, selected, open }: {
   open: (id: string) => void
 }) {
   const top = (band: number) => band * (NODE_HEIGHT + ROW_GAP)
-  const bottom = (id: string) => {
+  const centerTop = (id: string) => {
     const at = placed.get(id)
-    return at ? { x: at.x + at.width / 2, y: top(at.band) + NODE_HEIGHT } : undefined
+    return at ? { x: at.x + at.width / 2, y: top(at.band), band: at.band } : undefined
+  }
+  const centerBottom = (id: string) => {
+    const at = placed.get(id)
+    return at ? { x: at.x + at.width / 2, y: top(at.band) + NODE_HEIGHT, band: at.band } : undefined
   }
   return <div className="pipeline-canvas" data-width={width} style={{ height }}>
     <svg className="pipeline-edges" width={width} height={height} aria-hidden="true">
       {graph.edges.map(edge => {
-        const from = bottom(edge.from)
-        const to = bottom(edge.to)
-        if (!from || !to) return null
-        // Leaves the bottom of a process and enters the top of its dependency;
-        // the reach keeps the curve vertical for one band and still clears a
-        // cycle that points back up.
-        const reach = Math.max(ROW_GAP / 2, Math.abs(to.y - from.y) / 2)
-        const d = `M ${from.x} ${from.y} C ${from.x} ${from.y + reach} ${to.x} ${to.y - reach} ${to.x} ${to.y}`
+        const childAt = placed.get(edge.from)
+        const depAt = placed.get(edge.to)
+        if (!childAt || !depAt) return null
+        const downward = depAt.band < childAt.band && !edge.cycle
+        const start = downward ? centerBottom(edge.to)! : centerBottom(edge.from)!
+        const end = downward ? centerTop(edge.from)! : centerTop(edge.to)!
+        const reach = Math.max(ROW_GAP / 2, Math.abs(end.y - start.y) / 2)
+        const d = `M ${start.x} ${start.y} C ${start.x} ${start.y + reach} ${end.x} ${end.y - reach} ${end.x} ${end.y}`
         return <path key={edge.from + '>' + edge.to} d={d} className="pipeline-edge"
           data-cycle={edge.cycle || undefined} data-from={edge.from} data-to={edge.to} />
       })}

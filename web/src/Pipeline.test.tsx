@@ -103,6 +103,15 @@ test('the pipeline draws one node per process and one edge per depends_on entry'
   expect(row('analysis')).toBe(4)
   for (const [child, deps] of Object.entries(processes).map(([id, process]) => [id, process.depends_on ?? []] as const))
     for (const dependency of deps) expect(row(child)).toBeGreaterThan(row(dependency))
+  // Each acyclic edge leaves the bottom of the upper dependency and enters the top of the lower child.
+  for (const edge of edges) {
+    const d = edge.getAttribute('d') ?? ''
+    const nums = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []
+    const [, startY, , c1Y, , c2Y, , endY] = nums
+    expect(startY).toBeLessThan(endY)
+    expect(c1Y).toBeGreaterThan(startY)
+    expect(c2Y).toBeLessThan(endY)
+  }
 })
 
 test('a manifest cycle renders every node, marks the edge data-cycle, and does not throw', async () => {

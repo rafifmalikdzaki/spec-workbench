@@ -43,8 +43,10 @@
   cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
-.library-protocol:hover { transform: translateY(-1px); }
-.library-protocol:active { transform: translateY(0); }
+@media (hover: hover) and (pointer: fine) {
+  .library-protocol:hover { transform: translateY(-1px); }
+}
+.library-protocol:active { transform: scale(0.995); }
 .library-protocol:focus-visible,
 .library-card:focus-visible {
   outline: 2px solid #2c5148;
@@ -80,8 +82,10 @@
   cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
-.library-card:hover { transform: translateY(-1px); }
-.library-card:active { transform: translateY(0); opacity: .9; }
+@media (hover: hover) and (pointer: fine) {
+  .library-card:hover { transform: translateY(-1px); }
+}
+.library-card:active { transform: scale(0.99); opacity: .94; }
 /* Exactly one card carries the accent edge: the one most recently opened. */
 .library-card[data-selected] { border: 2px solid #2c5148; }
 .library-process { position: relative; height: 176px; overflow: hidden; }
