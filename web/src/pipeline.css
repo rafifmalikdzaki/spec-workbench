@@ -11,7 +11,8 @@
 }
 .pipeline-header h2 { margin: 0; }
 .pipeline-summary { margin: 0; color: #5f6b62; font-size: 13px; font-variant-numeric: tabular-nums; }
-.pipeline-export { margin-left: auto; align-self: center; }
+.pipeline-actions { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pipeline-export { align-self: center; }
 .pipeline-error { margin: 0 0 10px; color: #8a2b1a; font-size: 13px; }
 .pipeline-notice { margin: 0 0 10px; color: #3d4a42; font-size: 13px; font-variant-numeric: tabular-nums; }
 /* The canvas is positioned children over one SVG of edges; the SVG is sized in

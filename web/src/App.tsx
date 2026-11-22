@@ -83,8 +83,8 @@ function ExperimentComparisonMatrix({ runs }: { runs: Evidence[] }) {
           <th scope="col">Run</th>
           <th scope="col">Class</th>
           <th scope="col">Provider</th>
-          {metricKeys.map(key => <th key={'m:' + key} scope="col">{key}</th>)}
-          {paramKeys.map(key => <th key={'p:' + key} scope="col">{key}</th>)}
+          {metricKeys.map(key => <th key={'m:' + key} scope="col" title={key}>{key.replaceAll('_', ' ')}</th>)}
+          {paramKeys.map(key => <th key={'p:' + key} scope="col" title={key}>{key.replaceAll('_', ' ')}</th>)}
         </tr>
       </thead>
       <tbody>
@@ -533,7 +533,7 @@ export function App({ initialId, onOpenBoard }: {
           <h2>Agent traces</h2>
           {!traces.length && <p>No traces recorded.</p>}
           <div className="actions">
-            {traces.map(item => <Button key={item.id} onClick={() => setTrace(item)}>
+            {traces.map(item => <Button key={item.id} aria-pressed={trace?.id === item.id} onClick={() => setTrace(item)}>
               Open trace {item.id.slice(0, 8)}
             </Button>)}
           </div>

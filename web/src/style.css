@@ -53,7 +53,6 @@ main { padding: 36px clamp(20px, 4vw, 72px); max-width: 1550px; min-width: 0; }
 h1 { font: 500 clamp(32px, 4vw, 52px)/1.08 Georgia, serif; margin: 8px 0; text-wrap: balance; }
 h2 { font: 500 24px/1.2 Georgia, serif; }
 h3, h4 { margin: 14px 0 6px; }
-h3:first-letter, h4:first-letter { text-transform: capitalize; }
 p { margin: 7px 0 13px; }
 .subline, .muted { color: #5f6b62; font-size: 13px; }
 .draft-note { align-self: center; color: #6a4a12; font-size: 13px; }

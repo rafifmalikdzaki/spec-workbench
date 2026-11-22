@@ -70,8 +70,11 @@ function PipelineGraph({ graph, placed, height, width, selected, open }: {
         const downward = depAt.band < childAt.band && !edge.cycle
         const start = downward ? centerBottom(edge.to)! : centerBottom(edge.from)!
         const end = downward ? centerTop(edge.from)! : centerTop(edge.to)!
+        const multiBand = downward && childAt.band - depAt.band > 1
         const reach = Math.max(ROW_GAP / 2, Math.abs(end.y - start.y) / 2)
-        const d = `M ${start.x} ${start.y} C ${start.x} ${start.y + reach} ${end.x} ${end.y - reach} ${end.x} ${end.y}`
+        const c1Y = multiBand ? end.y - ROW_GAP * 0.75 : start.y + reach
+        const c2Y = multiBand ? end.y - ROW_GAP * 0.75 : end.y - reach
+        const d = `M ${start.x} ${start.y} C ${start.x} ${c1Y} ${end.x} ${c2Y} ${end.x} ${end.y}`
         return <path key={edge.from + '>' + edge.to} d={d} className="pipeline-edge"
           data-cycle={edge.cycle || undefined} data-from={edge.from} data-to={edge.to} />
       })}
@@ -190,15 +193,17 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
         {ids.length} {ids.length === 1 ? 'process' : 'processes'} · {dependencies} {dependencies === 1 ? 'dependency' : 'dependencies'}
         {crit.length > 1 ? ` · ${crit.length}-stage critical path` : ''}
       </p>
-      {affectedCount > 0 && affectedCount < ids.length && (
-        <Button aria-pressed={onlyAffected} onClick={() => setOnlyAffected(v => !v)}>
-          {onlyAffected ? 'Show full DAG' : 'Affected subgraph'}
+      <div className="pipeline-actions">
+        {affectedCount > 0 && affectedCount < ids.length && (
+          <Button aria-pressed={onlyAffected} onClick={() => setOnlyAffected(v => !v)}>
+            {onlyAffected ? 'Show full DAG' : 'Affected subgraph'}
+          </Button>
+        )}
+        <Button className="pipeline-export" disabled={status.state === 'saving'}
+          onClick={() => { void exportPipeline() }}>
+          {status.state === 'saving' ? 'Exporting…' : 'Export pipeline'}
         </Button>
-      )}
-      <Button className="pipeline-export" disabled={status.state === 'saving'}
-        onClick={() => { void exportPipeline() }}>
-        {status.state === 'saving' ? 'Exporting…' : 'Export pipeline'}
-      </Button>
+      </div>
     </div>
     {status.state === 'conflict' && <p role="alert" className="pipeline-error">
       {EXPORT_PATH} changed since this page read it{status.current ? ` (now ${status.current.slice(0, 12)}…)` : ''}.
