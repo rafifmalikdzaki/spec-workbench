@@ -108,7 +108,6 @@ def _get_traces(state, _identity, _params):
 
 
 def _get_pipeline_export(state, _identity, _params):
-    # Pipeline export lives outside the manifest, so null signals absent before first write.
     current = state.tree.read(design.PIPELINE)
     return {"hash": design.sha(current) if current is not None else None}, 200
 
@@ -134,7 +133,6 @@ def _post_source(state, _identity, body):
 
 
 def _post_pipeline_export(state, _identity, body):
-    # Client sends full Mermaid text; expected hash prevents blind overwrites.
     text = require_field(body, "mermaid", "body")
     expected = body.get("expected")
     if not isinstance(text, str) or not text.strip():
