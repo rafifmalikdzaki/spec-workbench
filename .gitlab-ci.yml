@@ -24,6 +24,11 @@ variables:
   GIT_DEPTH: "20"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PYTHONDONTWRITEBYTECODE: "1"
+  # The registry connection is occasionally dropped mid-install on this host.
+  # A retry turns that into a slow install rather than a red pipeline.
+  NPM_CONFIG_FETCH_RETRIES: "5"
+  NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "10000"
+  NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "60000"
 
 .python:
   image: python:3.12-slim
