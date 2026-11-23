@@ -70,7 +70,9 @@ p { margin: 7px 0 13px; }
 }
 [data-slot="tabs-panel"] { padding: 24px 0; }
 /* The tab strip is seven items; on narrow screens it must scroll, not clip. */
-.tabs-list { max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+/* Only the axis that can overflow scrolls: `overflow-x: auto` alone also makes
+   the vertical axis a scroll container, which draws a scrollbar at rest. */
+.tabs-list { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 @media (pointer: coarse), (max-width: 750px) {
   [data-slot="tabs-tab"] { height: 44px; }
   .revision-controls [data-slot="button"],
@@ -151,6 +153,18 @@ code { overflow-wrap: anywhere; }
 }
 .digest { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .digest code { font-size: 12px; }
+/* A stale proposal is still readable, so the tag states the fact without
+   competing with the heading it sits beside. */
+.stale-tag {
+  margin-inline-start: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--paper-rule);
+  border-radius: 999px;
+  color: #6a4a12;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
 .evidence-table { margin: 6px 0; }
 .evidence-table summary { cursor: pointer; font-size: 13px; font-weight: 550; }
 .evidence-table th { font-weight: 400; }

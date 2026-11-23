@@ -480,7 +480,7 @@ export function App({ initialId, onOpenBoard }: {
             {report.proposals.flatMap((proposal, group) => proposal.findings.map((finding, index) => {
               const diagram = session?.manifest?.diagrams[finding.target]
               return <section className="card" key={group + ':' + index}>
-                <h4>{title(finding.target)} {proposal.stale && <small>Stale</small>}</h4>
+                <h4>{title(finding.target)} {proposal.stale && <small className="stale-tag">Stale</small>}</h4>
                 <p>{finding.explanation}</p>
                 <List rows={finding.citations.map(citation => citation.path + ':' + citation.line)} />
                 <p>Check · {finding.check}</p>

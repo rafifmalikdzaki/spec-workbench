@@ -68,63 +68,46 @@ function useNearViewport<T extends HTMLElement>() {
   return [ref, near] as const
 }
 
-// A card renders the shared Diagram only once it is near the viewport and has
-// a source the cache does not already hold. Invalid Mermaid, a failed import or
-// a missing source leaves a neutral placeholder: the error text belongs to the
-// document, never to the grid.
-type PreviewState = { state: 'loading' } | { state: 'ready' } | { state: 'unavailable' }
-
+// A card renders the shared Diagram once its source arrives and it is near the
+// viewport. Diagram itself draws the skeleton while rendering and the error if
+// parsing fails, so the card needs no state machine of its own: a cached svg is
+// the only shortcut, and a failed fetch shows the neutral placeholder.
 const Thumbnail = memo(function Thumbnail({ id, hash }: { id: string; hash: string }) {
   const key = id + ':' + hash
   const [box, near] = useNearViewport<HTMLDivElement>()
   const [source, setSource] = useState('')
-  const [error, setError] = useState(false)
+  const [failed, setFailed] = useState(false)
   const cached = cache.get(key)
-  const [preview, setPreview] = useState<PreviewState>(() => cached ? { state: 'ready' } : { state: 'loading' })
   useEffect(() => {
-    if (!near) return
-    if (cache.has(key)) return
+    if (!near || cache.has(key)) return
     let active = true
-    setError(false)
     fetch('/api/source?' + new URLSearchParams({ id }).toString())
       .then(async response => {
         const data = await response.json() as { source?: string }
         if (!response.ok || typeof data.source !== 'string') throw new Error('Source unavailable')
         if (active) setSource(data.source)
       })
-      .catch(() => { if (active) { setError(true); setPreview({ state: 'unavailable' }) } })
+      .catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [key, near])
+  // Cache the rendered svg once, so scrolling away and back never re-renders
+  // Mermaid. The watcher stops at the first painted answer.
   useEffect(() => {
-    if (!source || cache.has(key)) return
+    if (!source || cache.has(key) || !box.current) return
     let active = true
-    // Diagram answers in its own markup; this watcher stops at the first answer,
-    // so a later poll cannot flip a card that already rendered.
-    const inspect = () => {
-      if (!active || !box.current) return
-      const element = box.current.querySelector('.diagram')
-      if (element?.innerHTML) {
-        active = false
-        cache.set(key, { source, svg: element.innerHTML })
-        setPreview({ state: 'ready' })
-        return
-      }
-      if (box.current.querySelector('[role="alert"]')) { active = false; setPreview({ state: 'unavailable' }) }
-    }
-    const observer = typeof MutationObserver === 'function' && box.current
-      ? new MutationObserver(inspect) : null
-    if (box.current) observer?.observe(box.current, { childList: true, subtree: true })
-    return () => { active = false; observer?.disconnect() }
-  }, [source, key])
-  const state = error ? 'unavailable' : preview.state
-  return <div className="thumb" ref={box} data-state={state}>
-    {state === 'ready'
-      ? cached && cached.source === source
-        ? <div className="diagram" role="img" aria-label={capital(id)} dangerouslySetInnerHTML={{ __html: cached.svg }} />
-        : <Diagram source={source} nodes={[]} />
-      : state === 'loading'
-        ? <div className="diagram-skeleton" aria-hidden="true" />
-        : <span className="thumb-unavailable">Preview unavailable</span>}
+    const observer = new MutationObserver(() => {
+      const element = box.current?.querySelector('.diagram')
+      if (element?.innerHTML && active) { active = false; cache.set(key, { source, svg: element.innerHTML }) }
+    })
+    observer.observe(box.current, { childList: true, subtree: true })
+    return () => { active = false; observer.disconnect() }
+  }, [source, key, box])
+  if (failed) return <div className="thumb" ref={box} data-state="unavailable"><span className="thumb-unavailable">Preview unavailable</span></div>
+  if (cached) return <div className="thumb" ref={box} data-state="ready">
+    <div className="diagram" role="img" aria-label={capital(id)} dangerouslySetInnerHTML={{ __html: cached.svg }} />
+  </div>
+  return <div className="thumb" ref={box} data-state={source ? 'rendering' : 'loading'}>
+    {source ? <Diagram source={source} nodes={[]} /> : <div className="diagram-skeleton" aria-hidden="true" />}
   </div>
 })
 
@@ -259,7 +242,13 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
           is the repository's picture, not the search result's. */}
       {processes.length > 0 && <Pipeline processes={Object.fromEntries(processes)} affected={affected}
         needsReview={needsReview} selected={selected} open={onOpen} token={token} />}
-      {total === 0 && <div className="library-empty">
+      {/* Before the manifest arrives there is nothing to filter, so the grid
+          says so rather than claiming the repository is empty. */}
+      {!manifest && <div className="library-empty" role="status">
+        <strong>Loading the library…</strong>
+        <p>Reading the design manifest.</p>
+      </div>}
+      {manifest && total === 0 && <div className="library-empty">
         <strong>No matches</strong>
         <p>No process or diagram matches these filters.</p>
         {filtered && <Button onClick={reset}>Clear filters</Button>}
