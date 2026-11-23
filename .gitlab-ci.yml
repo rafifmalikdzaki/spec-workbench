@@ -15,6 +15,7 @@ workflow:
     - if: $CI_COMMIT_BRANCH
 
 stages:
+  - deps
   - lint
   - test
   - build
@@ -65,12 +66,13 @@ test:python:
     exclude:
       - .pytest_cache/**/*.pyc
 
-lint:web:
+# One npm install per pipeline. The local runner's cache adapter is unconfigured,
+# so node_modules is passed as a job artifact instead of a cache. This avoids
+# three independent registry downloads of the same 289 packages.
+deps:web:
   image: node:22-alpine
-  stage: lint
+  stage: deps
   before_script:
-    # Print why an install failed instead of leaving an opaque exit code. The
-    # code is captured before anything else runs, then the npm log is printed.
     - |
       install_web() {
         npm --prefix web ci --no-audit --no-fund || {
@@ -81,10 +83,16 @@ lint:web:
         }
       }
       install_web
-  cache:
-    key:
-      files: [web/package-lock.json]
+  script:
+    - test -x web/node_modules/.bin/tsc
+  artifacts:
+    expire_in: 1 week
     paths: [web/node_modules/]
+
+lint:web:
+  image: node:22-alpine
+  stage: lint
+  needs: [deps:web]
   script:
     # The project's own TypeScript, not npx: `npx tsc` resolves to an unrelated
     # npm package called tsc when the real one is missing, and that stub prints
@@ -94,21 +102,7 @@ lint:web:
 test:web:
   image: node:22-alpine
   stage: test
-  before_script:
-    - |
-      install_web() {
-        npm --prefix web ci --no-audit --no-fund || {
-          code=$?
-          echo "npm ci failed: exit $code"
-          tail -40 /root/.npm/_logs/*.log 2>/dev/null || true
-          return $code
-        }
-      }
-      install_web
-  cache:
-    key:
-      files: [web/package-lock.json]
-    paths: [web/node_modules/]
+  needs: [deps:web]
   script:
     - npm --prefix web test
   artifacts:
@@ -119,21 +113,7 @@ test:web:
 build:web:
   image: node:22-alpine
   stage: build
-  before_script:
-    - |
-      install_web() {
-        npm --prefix web ci --no-audit --no-fund || {
-          code=$?
-          echo "npm ci failed: exit $code"
-          tail -40 /root/.npm/_logs/*.log 2>/dev/null || true
-          return $code
-        }
-      }
-      install_web
-  cache:
-    key:
-      files: [web/package-lock.json]
-    paths: [web/node_modules/]
+  needs: [deps:web]
   script:
     - npm --prefix web run build
   artifacts:
