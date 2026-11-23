@@ -111,7 +111,19 @@
   color: #3d4a42;
 }
 .library-depends em { color: var(--paper-caption); font-size: 12px; font-style: normal; }
-.library-counts { display: block; color: #5f6b62; font-size: 12px; line-height: 1.4; }
+/* One line, clipped with an ellipsis: the card height is fixed, so the counts
+   compress rather than pushing the title out of the card. The full sentence is
+   on the element's title. */
+.library-counts {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #5f6b62;
+  font-size: 12px;
+  line-height: 1.4;
+}
 .library-path {
   display: block;
   min-width: 0;

@@ -77,6 +77,7 @@ const Thumbnail = memo(function Thumbnail({ id, hash }: { id: string; hash: stri
   const [box, near] = useNearViewport<HTMLDivElement>()
   const [source, setSource] = useState('')
   const [failed, setFailed] = useState(false)
+  const [painted, setPainted] = useState(false)
   const cached = cache.get(key)
   useEffect(() => {
     if (!near || cache.has(key)) return
@@ -91,14 +92,22 @@ const Thumbnail = memo(function Thumbnail({ id, hash }: { id: string; hash: stri
     return () => { active = false }
   }, [key, near])
   // Cache the rendered svg once, so scrolling away and back never re-renders
-  // Mermaid. The watcher stops at the first painted answer.
+  // Mermaid. The watcher stops at the first painted answer and also records
+  // that this card has painted, so its state reads `ready` rather than
+  // `rendering` once the diagram is on screen.
   useEffect(() => {
-    if (!source || cache.has(key) || !box.current) return
+    if (!source || !box.current) return
     let active = true
-    const observer = new MutationObserver(() => {
-      const element = box.current?.querySelector('.diagram')
-      if (element?.innerHTML && active) { active = false; cache.set(key, { source, svg: element.innerHTML }) }
-    })
+    const read = () => {
+      const svg = box.current?.querySelector('.diagram')?.innerHTML
+      if (!svg || !active) return false
+      active = false
+      if (!cache.has(key)) cache.set(key, { source, svg })
+      setPainted(true)
+      return true
+    }
+    if (read()) return
+    const observer = new MutationObserver(read)
     observer.observe(box.current, { childList: true, subtree: true })
     return () => { active = false; observer.disconnect() }
   }, [source, key, box])
@@ -106,7 +115,7 @@ const Thumbnail = memo(function Thumbnail({ id, hash }: { id: string; hash: stri
   if (cached) return <div className="thumb" ref={box} data-state="ready">
     <div className="diagram" role="img" aria-label={capital(id)} dangerouslySetInnerHTML={{ __html: cached.svg }} />
   </div>
-  return <div className="thumb" ref={box} data-state={source ? 'rendering' : 'loading'}>
+  return <div className="thumb" ref={box} data-state={painted ? 'ready' : source ? 'rendering' : 'loading'}>
     {source ? <Diagram source={source} nodes={[]} /> : <div className="diagram-skeleton" aria-hidden="true" />}
   </div>
 })
