@@ -1,0 +1,111 @@
+# Local GitLab CE runner, Docker executor.
+#
+# Images are pinned to the versions this project is developed and tested on:
+# Python 3.12, Node 22, Bun 1.4. Each job states its image explicitly, because
+# the runner has no default. Jobs are independent so one failure does not hide
+# the others, and nothing here needs a database service.
+
+workflow:
+  rules:
+    # Merge requests and the default branch are the two places a result matters.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+stages:
+  - lint
+  - test
+  - build
+
+variables:
+  # The runner clones over the internal service URL, so no proxy/token is needed.
+  GIT_DEPTH: "20"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+.python:
+  image: python:3.12-slim
+  before_script:
+    - pip install --quiet uv==0.13.7
+    - uv sync --locked --quiet
+  cache:
+    key:
+      files: [uv.lock]
+    paths: [.venv/]
+
+lint:python:
+  extends: .python
+  stage: lint
+  script:
+    - uv run ruff check .
+    - uv run ruff format --check .
+
+test:python:
+  extends: .python
+  stage: test
+  script:
+    - uv run pytest -q
+  artifacts:
+    when: on_failure
+    expire_in: 1 week
+    paths:
+      - .pytest_cache/
+    exclude:
+      - .pytest_cache/**/*.pyc
+
+lint:web:
+  image: node:22-alpine
+  stage: lint
+  before_script:
+    - npm --prefix web ci --no-audit --no-fund
+  cache:
+    key:
+      files: [web/package-lock.json]
+    paths: [web/node_modules/]
+  script:
+    - npx --prefix web tsc --noEmit -p web
+
+test:web:
+  image: node:22-alpine
+  stage: test
+  before_script:
+    - npm --prefix web ci --no-audit --no-fund
+  cache:
+    key:
+      files: [web/package-lock.json]
+    paths: [web/node_modules/]
+  script:
+    - npm --prefix web test
+  artifacts:
+    when: on_failure
+    expire_in: 1 week
+    paths: [web/coverage/]
+
+build:web:
+  image: node:22-alpine
+  stage: build
+  before_script:
+    - npm --prefix web ci --no-audit --no-fund
+  cache:
+    key:
+      files: [web/package-lock.json]
+    paths: [web/node_modules/]
+  script:
+    - npm --prefix web run build
+  artifacts:
+    expire_in: 1 week
+    paths: [web/dist/]
+
+# The TUI is a separate Bun workspace, so it gets the Bun image rather than a
+# Node image with Bun bolted on.
+test:tui:
+  image: oven/bun:1.4.4-slim
+  stage: test
+  cache:
+    key:
+      files: [tui/bun.lock]
+    paths: [tui/node_modules/]
+  script:
+    - cd tui && bun install --frozen-lockfile && bun test && bun run typecheck
