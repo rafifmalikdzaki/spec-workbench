@@ -70,7 +70,18 @@ lint:web:
   image: node:22-alpine
   stage: lint
   before_script:
-    - npm --prefix web ci --no-audit --no-fund
+    # Print why an install failed instead of leaving an opaque exit code. The
+    # code is captured before anything else runs, then the npm log is printed.
+    - |
+      install_web() {
+        npm --prefix web ci --no-audit --no-fund || {
+          code=$?
+          echo "npm ci failed: exit $code"
+          tail -40 /root/.npm/_logs/*.log 2>/dev/null || true
+          return $code
+        }
+      }
+      install_web
   script:
     # The project's own TypeScript, not npx: `npx tsc` resolves to an unrelated
     # npm package called tsc when the real one is missing, and that stub prints
@@ -81,7 +92,16 @@ test:web:
   image: node:22-alpine
   stage: test
   before_script:
-    - npm --prefix web ci --no-audit --no-fund
+    - |
+      install_web() {
+        npm --prefix web ci --no-audit --no-fund || {
+          code=$?
+          echo "npm ci failed: exit $code"
+          tail -40 /root/.npm/_logs/*.log 2>/dev/null || true
+          return $code
+        }
+      }
+      install_web
   script:
     - npm --prefix web test
   artifacts:
@@ -93,7 +113,16 @@ build:web:
   image: node:22-alpine
   stage: build
   before_script:
-    - npm --prefix web ci --no-audit --no-fund
+    - |
+      install_web() {
+        npm --prefix web ci --no-audit --no-fund || {
+          code=$?
+          echo "npm ci failed: exit $code"
+          tail -40 /root/.npm/_logs/*.log 2>/dev/null || true
+          return $code
+        }
+      }
+      install_web
   script:
     - npm --prefix web run build
   artifacts:
