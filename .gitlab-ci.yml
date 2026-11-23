@@ -20,6 +20,11 @@ stages:
   - build
 
 variables:
+  # No `cache:` blocks here on purpose. GitLab Runner 19 removed its local cache
+  # adapter (only s3, gcs and azure register), so a cache section logs
+  # "cache factory not found" and stores nothing. Re-add caching only with one
+  # of those adapters configured on the runner.
+  #
   # The runner clones over the internal service URL, so no proxy/token is needed.
   GIT_DEPTH: "20"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
@@ -40,10 +45,6 @@ variables:
     - git config --global init.defaultBranch main
     - pip install --quiet uv==0.13.7
     - uv sync --locked --quiet
-  cache:
-    key:
-      files: [uv.lock]
-    paths: [.venv/]
 
 lint:python:
   extends: .python
@@ -70,10 +71,6 @@ lint:web:
   stage: lint
   before_script:
     - npm --prefix web ci --no-audit --no-fund
-  cache:
-    key:
-      files: [web/package-lock.json]
-    paths: [web/node_modules/]
   script:
     # The project's own TypeScript, not npx: `npx tsc` resolves to an unrelated
     # npm package called tsc when the real one is missing, and that stub prints
@@ -85,10 +82,6 @@ test:web:
   stage: test
   before_script:
     - npm --prefix web ci --no-audit --no-fund
-  cache:
-    key:
-      files: [web/package-lock.json]
-    paths: [web/node_modules/]
   script:
     - npm --prefix web test
   artifacts:
@@ -101,10 +94,6 @@ build:web:
   stage: build
   before_script:
     - npm --prefix web ci --no-audit --no-fund
-  cache:
-    key:
-      files: [web/package-lock.json]
-    paths: [web/node_modules/]
   script:
     - npm --prefix web run build
   artifacts:
@@ -116,9 +105,5 @@ build:web:
 test:tui:
   image: oven/bun:1.4.4-slim
   stage: test
-  cache:
-    key:
-      files: [tui/bun.lock]
-    paths: [tui/node_modules/]
   script:
     - cd tui && bun install --frozen-lockfile && bun test && bun run typecheck
