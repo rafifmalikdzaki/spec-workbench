@@ -70,7 +70,10 @@ lint:web:
       files: [web/package-lock.json]
     paths: [web/node_modules/]
   script:
-    - npx --prefix web tsc --noEmit -p web
+    # The project's own TypeScript, not npx: `npx tsc` resolves to an unrelated
+    # npm package called tsc when the real one is missing, and that stub prints
+    # a message and exits 0, so a broken install would pass the check.
+    - ./web/node_modules/.bin/tsc --noEmit -p web
 
 test:web:
   image: node:22-alpine
