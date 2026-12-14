@@ -17,7 +17,7 @@ import { Diagram } from './App'
 import { readDraft, writeDraft } from './drafts'
 import { DesignReviews } from './DesignReviews'
 import { boardPath, expectedFields, useWorkspace } from './workspace'
-import type { Board, BoardSummary, Camera, Card, CardFields, Change, Edit, Failure, Gesture, Inspector, ItemKind, Link, Operation, Option, QueueEntry, Session, Thread, Tool } from './workspace'
+import type { Board, BoardSummary, Camera, Card, CardFields, Change, Edit, Failure, Gesture, Inspector, ItemKind, Link, Operation, Option, QueueEntry, ReviewItems, Session, Thread, Tool } from './workspace'
 import './board.css'
 
 const initialCamera = { x: 76, y: 71, scale: 1 }
@@ -425,15 +425,22 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   const approvedReviews = board?.kind === 'master' ? boards.flatMap(item => item.approved_review
     ? [{ value: 'review:' + item.approved_review.id, label: 'Approved · ' + item.title + ' · ' + item.approved_review.title }]
     : []) : []
-  // The review the board is under, if any. The board payload owns it; the
-  // board list is the fallback for a board switch that has not landed yet.
-  const openReview = ('review_items' in (board ?? {}) ? board?.review_items : undefined) ??
-    boards.find(item => item.id === boardId)?.review_items
-  const reviewing = new Set(openReview?.item_ids ?? [])
-  const reviewLabel = openReview ? (openReview.blocked ? 'Blocked' : 'In review') : ''
-  function openReviewPanel() {
-    if (!openReview) return
-    setPinnedReview(openReview.id)
+  // The board payload owns every open review; the board list is the fallback
+  // for a board switch that has not landed yet.
+  const openReviews = ('open_reviews' in (board ?? {}) ? board?.open_reviews : undefined) ??
+    boards.find(item => item.id === boardId)?.open_reviews ?? []
+  const currentReview = openReviews[0]
+  const reviewsByItem = new Map<string, ReviewItems[]>()
+  for (const review of openReviews) {
+    for (const itemId of review.item_ids) {
+      const reviews = reviewsByItem.get(itemId) ?? []
+      reviews.push(review)
+      reviewsByItem.set(itemId, reviews)
+    }
+  }
+  const reviewsForItem = (itemId: string) => reviewsByItem.get(itemId) ?? []
+  function openReviewPanel(reviewId?: string) {
+    setPinnedReview(reviewId)
     setInspector('reviews')
   }
   const references = [{ value: '', label: 'No link' }, ...availableBoards, ...approvedReviews, ...availableArtifacts]
@@ -764,9 +771,11 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
       </div>
       <div className="board-review-actions">
         {board && <>
-          {openReview && <Button className="board-review-current" aria-pressed={inspector === 'reviews' && pinnedReview === openReview.id}
-            onClick={() => inspector === 'reviews' && pinnedReview === openReview.id ? setInspector(null) : openReviewPanel()}>
-            {openReview.title} · {openReview.status.replaceAll('_', ' ')}
+          {currentReview && <Button className="board-review-current"
+            aria-pressed={inspector === 'reviews' && (openReviews.length === 1 ? pinnedReview === currentReview.id : !pinnedReview)}
+            onClick={() => inspector === 'reviews' && (openReviews.length === 1 ? pinnedReview === currentReview.id : !pinnedReview)
+              ? setInspector(null) : openReviewPanel(openReviews.length === 1 ? currentReview.id : undefined)}>
+            {openReviews.length === 1 ? `${currentReview.title} · ${currentReview.status.replaceAll('_', ' ')}` : `${openReviews.length} open reviews`}
           </Button>}
           <Button aria-pressed={inspector === 'activity'} onClick={() => setInspector(inspector === 'activity' ? null : 'activity')}>Activity</Button>
           <Button aria-pressed={inspector === 'reviews'} onClick={() => {
@@ -823,6 +832,10 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
               const comments = board?.threads.filter(thread => thread.item_id === item.id && !thread.resolved).length ?? 0
               const linked = board?.kind === 'master' && item.ref?.startsWith('board:')
                 ? boards.find(candidate => candidate.id === item.ref?.slice(6)) : undefined
+              const itemReviews = reviewsForItem(item.id)
+              const blockedReview = itemReviews.find(review => review.blocked)
+              const badgeReview = blockedReview ?? itemReviews[0]
+              const itemReviewLabel = blockedReview ? 'Blocked' : itemReviews.length ? 'In review' : ''
               return <article key={item.id} data-kind={item.kind} className="board-card"
                 data-selected={selected === item.id} data-from={connectionStart === item.id}
                 style={{ left: item.x, top: item.y, width: item.width, height: item.height }}>
@@ -840,9 +853,10 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
                   : item.text && <CardBody text={item.text} />}
                 {linked?.review_status && <span className="board-review-badge">{linked.review_status.status.replaceAll('_', ' ')}</span>}
                 {item.ref?.startsWith('review:') && <span className="board-review-badge">Pinned review</span>}
-                {reviewing.has(item.id) && <Button className="board-review-badge" data-blocked={openReview?.blocked || undefined}
-                  aria-label={`${reviewLabel}: ${openReview?.title}`} onClick={openReviewPanel}>{reviewLabel}</Button>}
-                {!reviewing.has(item.id) && item.ref?.startsWith('artifact:') && (() => {
+                {itemReviews.length > 0 && <Button className="board-review-badge" data-blocked={blockedReview ? true : undefined}
+                  aria-label={`${itemReviewLabel}: ${badgeReview.title}`}
+                  onClick={() => openReviewPanel(itemReviews.length === 1 ? itemReviews[0].id : undefined)}>{itemReviewLabel}</Button>}
+                {itemReviews.length === 0 && item.ref?.startsWith('artifact:') && (() => {
                   const st = session?.artifact_status?.[item.ref.slice(9)]
                   const chip = st?.review ? 'Review needed' : st?.affected ? 'Affected' : st?.repro_status === 'passed' ? 'Verified' : ''
                   return chip ? <span className="board-review-badge" data-artifact-state={chip.toLowerCase().replace(' ', '-')}>{chip}</span> : null
@@ -874,20 +888,28 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
           </div>}
         </div>}
         {!board && <p className="board-empty">{connection === 'offline' ? 'Board unavailable' : 'Loading board…'}</p>}
-        {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items" {...inertWhen(inspectorOpen)}>          {board.items.filter(item => item.kind !== 'frame').map(item => <li key={item.id}>
-            <button onClick={() => openItem(item)} data-selected={selected === item.id}>
-              <strong>{item.title}</strong>
-              {item.kind === 'mermaid' && item.text.trim()
-                ? <span className="board-list-diagram"><Diagram source={item.text} /></span>
-                : item.text && <span>{item.text}</span>}
-            </button>
-            {/* The badge is a sibling of the row, not a nested control: a press
-                has to open the review, never the item the row opens. */}
-            {reviewing.has(item.id) && <div className="board-list-review">
-              <Button className="board-review-badge" data-blocked={openReview?.blocked || undefined}
-                aria-label={`${reviewLabel}: ${openReview?.title}`} onClick={openReviewPanel}>{reviewLabel}</Button>
-            </div>}
-          </li>)}
+        {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items" {...inertWhen(inspectorOpen)}>
+          {board.items.filter(item => item.kind !== 'frame').map(item => {
+            const itemReviews = reviewsForItem(item.id)
+            const blockedReview = itemReviews.find(review => review.blocked)
+            const badgeReview = blockedReview ?? itemReviews[0]
+            const itemReviewLabel = blockedReview ? 'Blocked' : itemReviews.length ? 'In review' : ''
+            return <li key={item.id}>
+              <button onClick={() => openItem(item)} data-selected={selected === item.id}>
+                <strong>{item.title}</strong>
+                {item.kind === 'mermaid' && item.text.trim()
+                  ? <span className="board-list-diagram"><Diagram source={item.text} /></span>
+                  : item.text && <span>{item.text}</span>}
+              </button>
+              {/* The badge is a sibling of the row, not a nested control: a press
+                  has to open the review, never the item the row opens. */}
+              {itemReviews.length > 0 && <div className="board-list-review">
+                <Button className="board-review-badge" data-blocked={blockedReview ? true : undefined}
+                  aria-label={`${itemReviewLabel}: ${badgeReview.title}`}
+                  onClick={() => openReviewPanel(itemReviews.length === 1 ? itemReviews[0].id : undefined)}>{itemReviewLabel}</Button>
+              </div>}
+            </li>
+          })}
         </ul>}
         {board && <div className="board-tools" ref={toolbar} aria-label="Canvas tools">
           <SegmentedControl aria-label="Canvas mode" value={tool} onValueChange={value => chooseTool(value as Tool)}>

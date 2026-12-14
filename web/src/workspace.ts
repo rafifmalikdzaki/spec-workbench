@@ -9,7 +9,7 @@ export type BoardSummary = {
   id: string; title: string; kind: BoardKind; revision: number
   review_status?: ReviewSummary | null
   approved_review?: (ReviewSummary & { digest: string; board_id: string }) | null
-  review_items?: ReviewItems | null
+  open_reviews?: ReviewItems[]
 }
 export type CardFields = { title: string; text: string; x: number; y: number; width: number; height: number; ref: string | null }
 export type Card = CardFields & { id: string; kind: ItemKind; versions: Record<keyof CardFields, number> }
@@ -130,7 +130,7 @@ export function useWorkspace(initialBoard: string | null) {
     setBoards(current => current.map(item => item.id === snapshot.id
       ? {
         ...item, title: snapshot.title, revision: snapshot.revision,
-        review_items: 'review_items' in snapshot ? snapshot.review_items : item.review_items,
+        open_reviews: 'open_reviews' in snapshot ? snapshot.open_reviews : item.open_reviews,
       }
       : item))
   }

@@ -83,17 +83,17 @@ class Workspace:
         )
         return {**board, "review_status": current, "approved_review": approved}
 
-    def with_review_items(self, board):
-        return {**board, "review_items": self.open_review_items(board["id"])}
+    def with_open_reviews(self, board):
+        return {**board, "open_reviews": self.open_reviews(board["id"])}
 
-    def open_review_items(self, board_id):
+    def open_reviews(self, board_id):
         from .board_reviews import review_items
 
-        open_reviews = [
-            state for state in self.reviews.list_states(board_id) if state["status"] == "open"
+        return [
+            review_items(state)
+            for state in self.reviews.list_states(board_id)
+            if state["status"] == "open"
         ]
-        latest = max(open_reviews, key=lambda item: item["created_at"], default=None)
-        return review_items(latest) if latest else None
 
     def pinned_references(self, snapshot, payload):
         selected = payload.get("item_ids") or [item["id"] for item in snapshot["items"]]
@@ -196,7 +196,7 @@ class Workspace:
         action = parts[1:]
         if method == "GET":
             if not action:
-                return self.with_review_items(self.boards.get_board(board_id))
+                return self.with_open_reviews(self.boards.get_board(board_id))
             if action == ["changes"]:
                 since = max(0, int(query.get("since", 0)))
                 changes = self.boards.changes(board_id, since)
@@ -227,7 +227,7 @@ class Workspace:
                 self.boards.get_board(board_id)
                 return {"reviews": self.reviews.list_reviews(board_id)}
         elif action == ["ops"]:
-            return self.with_review_items(self.boards.apply(board_id, actor, payload))
+            return self.with_open_reviews(self.boards.apply(board_id, actor, payload))
         elif action == ["layout"] and method == "POST":
             return self.layout_board(board_id, actor, payload)
         elif action == ["populate-pipeline"] and method == "POST":
@@ -265,7 +265,7 @@ class Workspace:
         board = self.boards.get_board(board_id)
         cards = [item for item in board["items"] if item["kind"] != "frame"]
         if not cards:
-            return self.with_review_items(board)
+            return self.with_open_reviews(board)
         card_ids = {item["id"] for item in cards}
         outgoing = {item["id"]: [] for item in cards}
         incoming = {item["id"]: [] for item in cards}
@@ -351,7 +351,7 @@ class Workspace:
                 }
             )
         updated = self.boards.apply_batch(board_id, actor, operations)
-        return self.with_review_items(updated)
+        return self.with_open_reviews(updated)
 
     def populate_pipeline(self, board_id, actor, payload=None):
         require_editor(actor)
@@ -427,4 +427,4 @@ class Workspace:
             existing_link_ids.add(link_id)
 
         updated = self.boards.apply_batch(board_id, actor, operations)
-        return self.with_review_items(updated)
+        return self.with_open_reviews(updated)
