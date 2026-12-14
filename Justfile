@@ -7,6 +7,9 @@ lint:
     uv run ruff check .
     uv run ruff format --check .
 
+verify-design:
+    uv run spec status --lock --exit-code
+
 build:
     npm --prefix web run build
     cd tui && bun run typecheck

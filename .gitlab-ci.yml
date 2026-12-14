@@ -51,6 +51,7 @@ lint:python:
   script:
     - uv run ruff check .
     - uv run ruff format --check .
+    - uv run spec status --lock --exit-code
 
 test:python:
   extends: .python

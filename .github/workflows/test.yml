@@ -30,6 +30,7 @@ jobs:
           uv run ruff format --check .
           format=$?
           exit $((check | format))
+      - run: just verify-design
       - run: uv run pytest -q
   web:
     runs-on: ubuntu-latest
