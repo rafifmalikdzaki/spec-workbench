@@ -87,6 +87,7 @@ lint:web:
       files: [web/package-lock.json]
     paths: [web/node_modules/]
   script:
+    - npm --prefix web audit --omit=dev --audit-level=high
     # The project's own TypeScript, not npx: `npx tsc` resolves to an unrelated
     # npm package called tsc when the real one is missing, and that stub prints
     # a message and exits 0, so a broken install would pass the check.
