@@ -177,7 +177,8 @@
     "web/src/pipeline.ts": "9eeff4f302c7724fb15e09d8e5811efd611a65ca39d0af0bab9fe29a9367208d",
     "web/src/style.css": "0a35a660af20bbd34a18d68608ffdb36b98239d98cd976283a34f0812163d9bb",
     "web/src/trace.ts": "40980821cad41aa41e05dc84603c97ac58db0532cd2479d6ab056a3e06c0eb40",
-    "web/src/workspace.ts": "f6f0a7638d27ecc9a30bc92a3a34e260171ce3b653d881986ce8603dc7a21971",
+    "web/src/workspace.test.ts": "fd5e979f1e66a49a3247f95202d36abfd1dfa4905df989c4c1c3f28900b4c50b",
+    "web/src/workspace.ts": "7379bf9127e99f416852e968850086581c51835658a46700ca5e289c6b1da832",
     "workbench": "fc46e1f6f33ad712831a31e3b612e127d945803815cdd38aed36b600fcae7ea7"
   },
   "manifest": "559fbad7085e7ec4de8f3c9d0feca3c42e08755eff3a5bbbbb44f0cb2fb9f8ed",

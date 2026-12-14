@@ -99,6 +99,7 @@ export function useWorkspace(initialBoard: string | null) {
 
   const select = (id: string) => {
     if (!id || active.current === id) return
+    flushAllMoves()
     active.current = id
     newest.current = -1
     fresh.current = true
@@ -197,7 +198,7 @@ export function useWorkspace(initialBoard: string | null) {
   }, [boardId, session?.board_mode])
 
   const run = async (command: Pending): Promise<Board | undefined> => {
-    if (!session || active.current !== command.board) return undefined
+    if (!session) return undefined
     setError('')
     setFailure(undefined)
     try {
@@ -238,14 +239,18 @@ export function useWorkspace(initialBoard: string | null) {
       void drain()
     })
 
-  const moves = useRef<Map<string, { patch: Partial<CardFields>; expected: Partial<Card['versions']>; resolvers: ((board: Board | undefined) => void)[]; timer: number }>>(new Map())
+  const moves = useRef<Map<string, { board: string; patch: Partial<CardFields>; expected: Partial<Card['versions']>; resolvers: ((board: Board | undefined) => void)[]; timer: number }>>(new Map())
+
+  function flushAllMoves() {
+    for (const id of [...moves.current.keys()]) flushMove(id)
+  }
 
   const flushMove = (id: string) => {
     const entry = moves.current.get(id)
     if (!entry) return
     window.clearTimeout(entry.timer)
     moves.current.delete(id)
-    void submit({ board: active.current, op_id: uid(),
+    void submit({ board: entry.board, op_id: uid(),
       operation: { kind: 'item_edit', item_id: id, patch: entry.patch, expected: entry.expected } })
       .then(result => entry.resolvers.forEach(resolve => resolve(result)))
   }
@@ -261,7 +266,7 @@ export function useWorkspace(initialBoard: string | null) {
         existing.timer = window.setTimeout(() => flushMove(id), 90)
         return new Promise(resolve => existing.resolvers.push(resolve))
       }
-      const entry = { patch: operation.patch, expected: operation.expected, resolvers: [] as ((board: Board | undefined) => void)[], timer: 0 }
+      const entry = { board: active.current, patch: operation.patch, expected: operation.expected, resolvers: [] as ((board: Board | undefined) => void)[], timer: 0 }
       const promise = new Promise<Board | undefined>(resolve => entry.resolvers.push(resolve))
       entry.timer = window.setTimeout(() => flushMove(id), 90)
       moves.current.set(id, entry)
