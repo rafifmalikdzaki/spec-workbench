@@ -1,41 +1,42 @@
 # Contributor workflow
 
-Use the research-design skill in skills/research-design. Check design impact
-before a material implementation change. Explain the change, its rationale,
-and the acceptance checks using process and decision IDs. Keep evidence
-provenance and synthetic results explicit. Use uv and update locks alongside
-dependency changes. For the workbench, follow the UI SDK skill and read the
-installed React package's docs/llms.txt.
+## Design impact
 
-Keep credentials, raw traces, datasets, and outputs out of Git. GitHub reviews
-come from the designated human owners. Keep commits free of AI attribution.
+Use `skills/research-design/SKILL.md` before material code or modeling changes. Run `uv run spec status --from <base> --json` and `uv run spec dag --only-affected`. Update the affected `docs/design/` records, record dispositions, and refresh `design.lock.json` with `uv run spec lock`. Explain the change and acceptance checks with process IDs, decision IDs, and evidence classes.
 
-## Parallel work
+Keep credentials, raw traces, datasets, outputs, and `.spec-workbench/` out of Git. Commit only digest-verified `reports/evidence/` snapshots labelled `synthetic`, `diagnostic`, or `measured`. GitHub reviews come from the designated human owners. Keep commits free of AI attribution.
 
-Run concurrent agents in separate git worktrees, not one checkout. Two agents
-editing the same tree commit each other's half-finished files under the wrong
-message, and a test count from one run then reflects another agent's uncommitted
-edits. One agent per worktree keeps every commit attributable and every test
-number honest.
+## Toolchain and checks
 
-## Deslop
+Use Python 3.12+, Node.js 22, Bun 1.4.4, and `uv`. Install dependencies with:
 
-The `cursor-team-kit` plugin that ships `/deslop` is not installed here, and no
-configured marketplace provides it. The accepted substitute is the
-`code-simplification` skill plus a no-comments pass over the diff: delete
-comments that restate code, collapse duplicated values to one source, and keep
-only comments that name a quirk or a trade-off. The operator accepted this on
-2026-11-22. Run that, do not re-raise the missing plugin.
+```sh
+uv sync --locked
+npm --prefix web ci
+(cd tui && bun install --frozen-lockfile)
+```
 
-## Local hooks and CI guardrails
+Run `just lint`, `just test`, and `just build`. Focus a check with `uv run pytest -q tests/test_board_state_machine.py`, `npm --prefix web test -- src/App.test.tsx`, or `(cd tui && bun test)`. The web app uses npm and Vitest; the TUI uses Bun. Use `just package` for a wheel or sdist with bundled web assets.
 
-Install the git hooks once per clone: `hk install` (hk 2.13+, see hk.pkl).
-pre-commit formats and lints staged Python files; pre-push runs the fast CI
-suite (lint, pytest, web tests, TUI tests and typecheck). Do not bypass hooks
-with `--no-verify`; if a hook is wrong, fix hk.pkl in a PR.
+Install hooks once per clone with `hk install`. Pre-commit runs Ruff on staged Python files. Pre-push runs the fast suite. Fix a wrong hook in `hk.pkl` instead of bypassing it.
 
-CI failure classification: tag every fixed CI failure as `regression` or
-`change-detector` in the PR description (see docs/ci/failure-classification.md).
-Pure change-detector patterns are banned, and tests covering authorization,
-privacy, migrations, or concurrency must never be deleted or pruned. No
-retries, skips, or inflated timeouts anywhere in CI.
+## Code map
+
+- `src/spec_workbench/cli.py` implements `spec` and `spec-workbench`. `server.py` implements `spec serve`. `github_app.py` implements `spec-github`.
+- `web/src/main.tsx` selects the board or design reader. `tui/src/index.tsx` reads `/api/context` from the server.
+- `design.yaml` and `design.lock.json` define tracked process impact. `docs/design/` holds the process records and diagrams.
+- Global `spec` flags such as `--root`, `--server`, `--identity`, and `--board-db` go before the subcommand.
+
+## UI and runtime quirks
+
+For web work, load the `ui-sdk` skill when available and read `web/node_modules/@ui-sdk/react/docs/llms.txt`. Follow `web/DESIGN.md`; use `@ui-sdk/react` parts rather than a second component library.
+
+The server reads `web/dist` from disk. When serving a worktree build, set `SPEC_WEB_ASSETS=$PWD/web/dist`. Browser walkthroughs need that build and Chromium at `/usr/bin/chromium`. jsdom cannot prove layout or colour and needs `ResizeObserver` stubs where the UI observes size.
+
+## Git, CI, and review
+
+Run concurrent agents in separate git worktrees. One checkout per agent keeps commits and test results attributable.
+
+`origin` is the GitHub remote. `gitlab` is the local CI remote. Tag every fixed CI failure as `regression` or `change-detector` in the PR description; see `docs/ci/failure-classification.md`. Keep authorization, privacy, migration, and concurrency tests. CI uses no retries, skips, or inflated timeouts.
+
+The `cursor-team-kit` plugin that ships `/deslop` is unavailable here. Use `code-simplification` plus a no-comments pass over the diff. Delete comments that restate code, collapse duplicated values, and keep only comments that name a quirk or trade-off.
