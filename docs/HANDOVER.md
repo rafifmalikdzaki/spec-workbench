@@ -98,6 +98,38 @@ Frontend (`web/src/`):
 4. Hover lifts are gated behind `@media (hover: hover) and (pointer: fine)` and
    pressable buttons have `scale(0.98)` active feedback.
 
+## Continuous integration
+
+Alongside the `hk` pre-push gate there is a GitLab CI pipeline defined in
+`.gitlab-ci.yml`. It runs six independent jobs — `lint:python`, `test:python`,
+`lint:web`, `test:web`, `build:web`, and `test:tui` — with pinned Python 3.12,
+Node 22 and Bun 1.4 images. Jobs are independent so one failure does not hide
+the others. The pipeline runs on merge requests and on branches (including the
+default branch).
+
+GitLab is hosted locally at <http://localhost:8929> in the project
+`dzakirm/spec-workbench`. The checkout has a `gitlab` remote pointing at the
+local instance (alongside the `origin` GitHub remote). To push the pipeline:
+
+```sh
+git push gitlab <branch>
+```
+
+Then open <http://localhost:8929/dzakirm/spec-workbench/-/pipelines> and select
+the pipeline for your commit. Each job's status (passing / failed) and its log
+are shown on the pipeline page; a red job links straight to the failing step.
+Note there is no runner cache configured: GitLab Runner 19 dropped its local
+cache adapter, so the `.gitlab-ci.yml` deliberately has no `cache:` blocks.
+
+## Known open items
+
+- **`lint:web` is killed (SIGKILL) in CI.** The `lint:web` job (and, on some
+  runs, its sibling web jobs) is killed during the web dependency install or
+  the `tsc` check. The root cause has not been identified. The install step
+  now prints the captured npm exit code and the tail of the npm log, but the
+  kill itself is still unexplained — do not assume it is a flaky registry or a
+  TypeScript error until it is reproduced and diagnosed.
+
 ## How to verify anything
 
 ```sh

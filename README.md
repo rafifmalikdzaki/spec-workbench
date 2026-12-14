@@ -54,9 +54,9 @@ files and exploratory sketches never disagree:
 | Surface | Owns | Editable | Purpose |
 | --- | --- | --- | --- |
 | **Board** | Freeform cards, Mermaid notes, wires, threads, pinned review snapshots | Yes (SQLite) | Sketch hypotheses, link studies, discuss changes, run formal review sign-off |
-| **Library** | Projection of `design.yaml` + `docs/protocol.md` + thumbnails | No | Search processes & diagrams and inspect review status at a glance |
+| **Library** | Reading-room landing page: research-protocol card, read-only Pipeline DAG, process grid, and a diagram grid with lazy-rendered live Mermaid thumbnails | No | Search processes & diagrams and inspect review status at a glance |
 | **Pipeline** | Top-to-bottom dependency DAG derived from `depends_on` | Export only | Inspect upstream/downstream impact and export `docs/design/pipeline.mmd` |
-| **Document view** | One registered Markdown or Mermaid record (`Read` / `Edit`) | Save source / disposition / checkpoint | Inspect live diffs, blame, stack versions, evidence tables, and trace waterfalls |
+| **Document view** | One registered Markdown or Mermaid record (`Read` / `Edit` modes, remembered in the URL) | Save source / disposition / checkpoint | Inspect live diffs, blame, stack versions, evidence tables, and trace waterfalls |
 
 ### Collaborative Masterboard and Study Board Reviews
 
@@ -64,8 +64,10 @@ The **Masterboard** coordinates independent study boards and frames architectura
 rules across projects, while each **Study board** combines process cards,
 embedded Mermaid diagrams, dependency wires, threaded discussions, and the
 **Design review** drawer (`Pinned -> Judging -> Blockers -> Sign-off`). Cards
-included in a pinned snapshot carry live `"In review"` / `"Blocked"` status
-badges without locking unpinned notes.
+included in a pinned snapshot carry clickable `"In review"` / `"Blocked"` status
+badges that open the review, without locking unpinned notes. The inspector's
+**Activity** feed reports what actually changed — the kind, the item, and, for an
+edit, which fields moved.
 
 ![Masterboard connecting study canvases](docs/screenshots/masterboard.png)
 
@@ -73,18 +75,23 @@ badges without locking unpinned notes.
 
 ### Reading Room: Library, Pipeline DAG, and Document Views
 
-Opening **Design & Git** (`/?view=design`) lands on the **Library**, pairing a
-clickable top-to-bottom **Pipeline** DAG (highlighting affected and review-needed
-stages) with the process card grid and lazy-rendered Mermaid diagram previews.
+Opening **Design & Git** (`/?view=design`) lands on the **Library**. A
+**Research protocol** card leads the page, followed by a read-only, clickable
+top-to-bottom **Pipeline** DAG (highlighting affected and review-needed stages),
+then a process card grid and a diagram grid with lazy-rendered live Mermaid
+thumbnails. Opening a document switches to `Read` / `Edit` modes (the choice is
+kept in the URL); `Read` hides the source editor and centres the document.
 
 ![Reading room Library and top-to-bottom Pipeline DAG](docs/screenshots/library-pipeline.png)
 
 Selecting any diagram opens side-by-side Mermaid editing and live SVG rendering
 with impacted nodes highlighted automatically. Switching across the six
 document tabs surfaces transitive **Impact** (with recorded vs pending
-dispositions), **History** (unified diff navigation + grouped `git blame`),
-**Evidence** (structured JSON/MLflow/W&B run tables), and **Traces**
-(step-level span waterfalls).
+dispositions), **History** (a real diff view — unified/split toggle, word-level
+change marks, `+N`/`−N` chips, Next/Previous change navigation, `#L` line anchors,
+and grouped `git blame`), **Evidence** (structured JSON/MLflow/W&B run tables),
+and **Traces** (a span waterfall on a shared time axis, with nested rows and a
+selected-span detail card).
 
 | Diagram editor & impacted nodes | Transitive design impact & dispositions |
 | --- | --- |
