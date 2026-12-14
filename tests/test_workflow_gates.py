@@ -14,3 +14,10 @@ def test_design_gate_is_wired_into_fast_verification():
     assert "just verify-design" in hooks
     assert "just verify-design" in github
     assert "uv run spec status --lock --exit-code" in gitlab
+
+
+def test_browser_walkthroughs_are_wired_into_github_actions():
+    github = (ROOT / ".github" / "workflows" / "test.yml").read_text()
+
+    assert "tests/browser_walkthrough.py" in github
+    assert "tests/board_browser_walkthrough.py" in github
