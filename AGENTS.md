@@ -37,6 +37,6 @@ The server reads `web/dist` from disk. When serving a worktree build, set `SPEC_
 
 Run concurrent agents in separate git worktrees. One checkout per agent keeps commits and test results attributable.
 
-`origin` is the GitHub remote. `gitlab` is the local CI remote. Tag every fixed CI failure as `regression` or `change-detector` in the PR description; see `docs/ci/failure-classification.md`. Keep authorization, privacy, migration, and concurrency tests. CI uses no retries, skips, or inflated timeouts.
+`origin` is the GitHub remote. `gitlab` is the local CI remote. Tag every fixed CI failure as `regression` or `change-detector` in the PR description; see `docs/ci/failure-classification.md`. Keep authorization, privacy, migration, and concurrency tests. Do not add test retries, skips, or inflated timeouts.
 
 The `cursor-team-kit` plugin that ships `/deslop` is unavailable here. Use `code-simplification` plus a no-comments pass over the diff. Delete comments that restate code, collapse duplicated values, and keep only comments that name a quirk or trade-off.
