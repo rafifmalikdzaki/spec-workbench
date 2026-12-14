@@ -330,6 +330,7 @@ class Workspace:
                 row_h = max(row_h, int(item.get("height", 160)))
 
         base_op = (payload or {}).get("op_id") or uuid4().hex[:16]
+        operations = []
         for item in cards:
             target_pos = positions.get(item["id"])
             if not target_pos:
@@ -337,9 +338,7 @@ class Workspace:
             nx, ny = target_pos
             if item.get("x") == nx and item.get("y") == ny:
                 continue
-            self.boards.apply(
-                board_id,
-                actor,
+            operations.append(
                 {
                     "op_id": f"{base_op}-{item['id']}"[:64],
                     "kind": "item_edit",
@@ -349,9 +348,10 @@ class Workspace:
                         "x": item["versions"]["x"],
                         "y": item["versions"]["y"],
                     },
-                },
+                }
             )
-        return self.with_review_items(self.boards.get_board(board_id))
+        updated = self.boards.apply_batch(board_id, actor, operations)
+        return self.with_review_items(updated)
 
     def populate_pipeline(self, board_id, actor, payload=None):
         require_editor(actor)
@@ -363,6 +363,7 @@ class Workspace:
         existing_ids = {item["id"] for item in board["items"]}
         existing_refs = {item.get("ref"): item["id"] for item in board["items"] if item.get("ref")}
         base_op = (payload or {}).get("op_id") or uuid4().hex[:16]
+        operations = []
 
         for row in graph["rows"]:
             r_idx = row["row"]
@@ -380,9 +381,7 @@ class Workspace:
                     f"{len(record.get('decisions', []))} decisions · "
                     f"{len(record.get('checks', []))} checks"
                 )
-                self.boards.apply(
-                    board_id,
-                    actor,
+                operations.append(
                     {
                         "op_id": f"{base_op}-add-{proc_id}"[:64],
                         "kind": "item_add",
@@ -397,12 +396,11 @@ class Workspace:
                             "height": 140,
                             "ref": ref,
                         },
-                    },
+                    }
                 )
                 existing_ids.add(item_id)
                 existing_refs[ref] = item_id
 
-        board = self.boards.get_board(board_id)
         existing_pairs = {(lk["from"], lk["to"]) for lk in board["links"]}
         existing_link_ids = {lk["id"] for lk in board["links"]}
         for edge in graph["edges"]:
@@ -413,9 +411,7 @@ class Workspace:
             link_id = f"dep-{edge['to']}-{edge['from']}"[:64]
             if link_id in existing_link_ids:
                 link_id = f"{link_id[:56]}-{uuid4().hex[:6]}"
-            self.boards.apply(
-                board_id,
-                actor,
+            operations.append(
                 {
                     "op_id": f"{base_op}-lk-{edge['to']}-{edge['from']}"[:64],
                     "kind": "link_add",
@@ -425,9 +421,10 @@ class Workspace:
                         "to": dst_id,
                         "label": "cycle" if edge["cycle"] else "depends on",
                     },
-                },
+                }
             )
             existing_pairs.add((src_id, dst_id))
             existing_link_ids.add(link_id)
 
-        return self.with_review_items(self.boards.get_board(board_id))
+        updated = self.boards.apply_batch(board_id, actor, operations)
+        return self.with_review_items(updated)

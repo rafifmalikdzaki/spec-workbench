@@ -424,40 +424,56 @@ class BoardStore:
         with closing(self._connect()) as db:
             return _public(self._load(db, _identifier(board_id, "board ID")))
 
-    def apply(self, board_id: str, actor: dict, operation: dict) -> dict:
-        board_id = _identifier(board_id, "board ID")
-        actor = _actor(actor)
+    def _apply_locked(self, db, board, actor, operation):
+        board_id = board["id"]
         operation = _object(operation, "operation")
         key = _identifier(operation.get("op_id"), "operation ID")
         kind = _choice(operation.get("kind"), _OPERATIONS.keys(), "operation kind")
         encoded = _json(operation)
+        previous = db.execute(
+            "SELECT operation, actor FROM board_changes WHERE board_id = ? AND operation_id = ?",
+            (board_id, key),
+        ).fetchone()
+        if previous is not None:
+            if previous["operation"] != encoded or not _same_actor(
+                actor, json.loads(previous["actor"])
+            ):
+                raise BoardConflict(f"Operation ID {key!r} is already in use", board)
+            return board
+
+        if actor["role"] == "member" and kind not in _COMMENT_OPERATIONS:
+            raise BoardForbidden("Editing the board requires an editor role")
+        timestamp = _timestamp()
+        target = _OPERATIONS[kind](board, operation, actor, timestamp)
+        board["revision"] += 1
+        db.execute(
+            """INSERT INTO board_changes
+               (board_id, revision, operation_id, operation, actor, created_at, target)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (board_id, board["revision"], key, encoded, _json(actor), timestamp, target),
+        )
+        return board
+
+    def apply(self, board_id: str, actor: dict, operation: dict) -> dict:
+        board_id = _identifier(board_id, "board ID")
+        actor = _actor(actor)
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             board = self._load(db, board_id)
-            previous = db.execute(
-                "SELECT operation, actor FROM board_changes "
-                "WHERE board_id = ? AND operation_id = ?",
-                (board_id, key),
-            ).fetchone()
-            if previous is not None:
-                if previous["operation"] != encoded or not _same_actor(
-                    actor, json.loads(previous["actor"])
-                ):
-                    raise BoardConflict(f"Operation ID {key!r} is already in use", board)
-                return _public(board)
-
-            if actor["role"] == "member" and kind not in _COMMENT_OPERATIONS:
-                raise BoardForbidden("Editing the board requires an editor role")
-            timestamp = _timestamp()
-            target = _OPERATIONS[kind](board, operation, actor, timestamp)
-            board["revision"] += 1
+            board = self._apply_locked(db, board, actor, operation)
             db.execute("UPDATE board_states SET state = ? WHERE id = ?", (_json(board), board_id))
-            db.execute(
-                """INSERT INTO board_changes
-                   (board_id, revision, operation_id, operation, actor, created_at, target)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (board_id, board["revision"], key, encoded, _json(actor), timestamp, target),
-            )
+            return _public(board)
+
+    def apply_batch(self, board_id: str, actor: dict, operations: list[dict]) -> dict:
+        board_id = _identifier(board_id, "board ID")
+        actor = _actor(actor)
+        operations = _array(operations, "operations")
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            board = self._load(db, board_id)
+            for operation in operations:
+                board = self._apply_locked(db, board, actor, operation)
+            db.execute("UPDATE board_states SET state = ? WHERE id = ?", (_json(board), board_id))
             return _public(board)
 
     def changes(self, board_id: str, since: int) -> list[dict]:
