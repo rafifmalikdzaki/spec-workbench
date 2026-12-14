@@ -250,6 +250,56 @@ def test_cli_rejects_null_payload_instead_of_listing_reviews(tmp_path):
         invoke(tmp_path, "review", "open", board["id"], str(file))
 
 
+def test_serve_rejects_unauthenticated_non_loopback_bind(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from spec_workbench import board_cli, server
+
+    called = []
+    monkeypatch.setattr(server, "serve", lambda *args, **kwargs: called.append((args, kwargs)))
+    args = SimpleNamespace(
+        root=tmp_path,
+        port=8790,
+        database=None,
+        access=None,
+        identity=None,
+        bind="0.0.0.0",
+        shared_members=None,
+        origin=None,
+        board_db=None,
+        allow_unauth_bind=False,
+    )
+
+    with pytest.raises(ValueError, match="Non-loopback"):
+        board_cli.serve(args)
+    assert called == []
+
+
+def test_serve_allows_explicit_unauthenticated_non_loopback_bind(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from spec_workbench import board_cli, server
+
+    called = []
+    monkeypatch.setattr(server, "serve", lambda *args, **kwargs: called.append((args, kwargs)))
+    args = SimpleNamespace(
+        root=tmp_path,
+        port=8790,
+        database=None,
+        access=None,
+        identity=None,
+        bind="0.0.0.0",
+        shared_members=None,
+        origin=None,
+        board_db=None,
+        allow_unauth_bind=True,
+    )
+
+    board_cli.serve(args)
+    assert len(called) == 1
+    assert called[0][1]["bind"] == "0.0.0.0"
+
+
 def test_cli_uses_same_operations_over_local_http(tmp_path):
     server = make_server(None, 0, tmp_path, root=tmp_path, identity="browser-actor")
     with background(server) as origin:

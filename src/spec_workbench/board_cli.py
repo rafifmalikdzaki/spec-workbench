@@ -558,6 +558,10 @@ def serve(args):
         raise WorkspaceError("--origin requires --shared-members")
     else:
         access = None
+    if access is None and args.bind == "0.0.0.0" and not getattr(args, "allow_unauth_bind", False):
+        raise WorkspaceError(
+            "Non-loopback binding requires shared authentication or --allow-unauth-bind"
+        )
     run_server(
         args.root,
         args.port,
