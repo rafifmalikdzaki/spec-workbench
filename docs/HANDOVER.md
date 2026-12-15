@@ -25,12 +25,12 @@ the two can never disagree about what a process is.
 
 ## State
 
-- Web: 88 tests, `tsc` clean, Vite build green.
-- Python: 103 tests, `ruff check` and `ruff format --check` clean.
+- Web: 91 tests, `tsc` clean, Vite build green.
+- Python: 111 tests, `ruff check` and `ruff format --check` clean.
 - TUI: 1 test, typecheck clean.
 - Formal verification: two TLA+ models (`skills/verify-board-reviews/` and
   `skills/verify-boards/`) verified with TLC and mirrored by Python state-machine
-  test suites (`tests/test_board_reviews_state_machine.py` and
+  test suites (`tests/test_review_state_machine.py` and
   `tests/test_board_state_machine.py`).
 - Pre-push gate runs all of the above via `hk` (see `AGENTS.md`).
 
@@ -40,8 +40,8 @@ Layout:
 src/spec_workbench/     cli.py (Git/DVC CLI + Mermaid display opener)
                         server.py (route table) design.py boards.py
                         board_workspace.py board_reviews.py
-                        board_review_validation.py board_review_markdown.py
-                        board_review_store.py review.py evidence.py
+                        board_review_validation.py board_review_export.py
+                        board_review_state.py review.py evidence.py
 web/src/                App.tsx BoardWorkspace.tsx DesignReviews.tsx
                         library.tsx Pipeline.tsx pipeline.ts DiffView.tsx
                         workspace.ts trace.ts labels.ts drafts.ts
@@ -118,8 +118,10 @@ git push gitlab <branch>
 Then open <http://localhost:8929/dzakirm/spec-workbench/-/pipelines> and select
 the pipeline for your commit. Each job's status (passing / failed) and its log
 are shown on the pipeline page; a red job links straight to the failing step.
-Note there is no runner cache configured: GitLab Runner 19 dropped its local
-cache adapter, so the `.gitlab-ci.yml` deliberately has no `cache:` blocks.
+The pipeline declares caches for uv, web `node_modules`, and TUI
+`node_modules`. GitLab Runner 19 dropped its local cache adapter, so these
+blocks only work when the runner has a supported adapter configured. Check
+the pipeline logs before relying on a cache hit.
 
 ## Known open items
 

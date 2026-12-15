@@ -1,5 +1,6 @@
 name: Workbench tests
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
@@ -30,6 +31,7 @@ jobs:
           uv run ruff format --check .
           format=$?
           exit $((check | format))
+      - run: uv run spec status --lock --exit-code
       - run: uv run pytest -q
   web:
     runs-on: ubuntu-latest
@@ -52,10 +54,30 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: web
         if: steps.cache.outputs.cache-hit != 'true'
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: web
       - run: npm test
         working-directory: web
       - run: npm run build
         working-directory: web
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: uv run --no-project --with playwright playwright install --with-deps chromium
+      - run: PYTHONPATH="$PWD/src" uv run --no-project --with playwright --with pyyaml python tests/browser_walkthrough.py
+      - run: PYTHONPATH="$PWD/src" uv run --no-project --with playwright --with pyyaml python tests/board_browser_walkthrough.py
   tui:
     runs-on: ubuntu-latest
     timeout-minutes: 10

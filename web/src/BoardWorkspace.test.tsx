@@ -4,7 +4,7 @@ import { createAgent } from '@ui-sdk/react/agent'
 import { overlays } from '@ui-sdk/core/overlays'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BoardWorkspace } from './BoardWorkspace'
-import type { Board, Card } from './workspace'
+import type { Board, Card, ReviewItems } from './workspace'
 
 vi.mock('./DesignReviews', () => ({
   DesignReviews: ({ boardId, initialReviewId }: { boardId: string; initialReviewId?: string }) =>
@@ -95,17 +95,19 @@ function mockWorkspace({
   role = 'editor',
   pinned = false,
   reviewItems,
+  board: customBoard,
 }: {
   operations?: (operation: Record<string, unknown>) => ReturnType<typeof respond>
   role?: string
   pinned?: boolean
-  reviewItems?: Record<string, unknown> | null
+  reviewItems?: ReviewItems[] | null
+  board?: Board
 } = {}) {
-  const withReview = (value: Board) => ({ ...value, review_items: reviewItems ?? null })
-  const board = withReview(pinned ? { ...master, items: [
+  const withReview = (value: Board) => ({ ...value, open_reviews: reviewItems ?? [] })
+  const board = withReview(customBoard ?? (pinned ? { ...master, items: [
     { ...baseItem, id: 'study-card', kind: 'link', title: 'Validation study', ref: 'board:study' },
     { ...baseItem, id: 'pinned', kind: 'link', title: 'Approved decision', ref: 'review:r1' },
-  ] } : master)
+  ] } : master))
   const studyBoard = withReview(study)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/session') return respond({ token: 'token', board_mode: 'local', actor: { ...actor, role }, manifest: null })
@@ -562,8 +564,24 @@ test('a letter picks its item while Add is open', async () => {
 
 const openReview = { id: 'r2', title: 'Hold out complete groups', status: 'open', item_ids: ['process'], blocked: false }
 
+test('all open reviews remain visible on the cards they pin', async () => {
+  const second = { ...baseItem, id: 'second', title: 'Second card' }
+  const older = { id: 'r1', title: 'Older review', status: 'open', item_ids: ['second'], blocked: false }
+  const blocked = { id: 'r3', title: 'Blocked review', status: 'open', item_ids: ['process'], blocked: true }
+  mockWorkspace({
+    board: { ...master, items: [baseItem, second] },
+    reviewItems: [older, openReview, blocked],
+  })
+
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+
+  expect(await screen.findByRole('button', { name: 'In review: Older review' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Blocked: Blocked review' })).toBeTruthy()
+  expect(document.querySelectorAll('.board-review-badge[data-slot="button"]').length).toBe(2)
+})
+
 test('badges only the cards an open review pins, and no card without one', async () => {
-  mockWorkspace({ reviewItems: openReview })
+  mockWorkspace({ reviewItems: [openReview] })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   const badge = await screen.findByRole('button', { name: 'In review: Hold out complete groups' })
   expect(badge.textContent).toBe('In review')
@@ -574,7 +592,7 @@ test('badges only the cards an open review pins, and no card without one', async
 })
 
 test('a blocked review says Blocked on each pinned card', async () => {
-  mockWorkspace({ reviewItems: { ...openReview, blocked: true } })
+  mockWorkspace({ reviewItems: [{ ...openReview, blocked: true }] })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   const badge = await screen.findByRole('button', { name: 'Blocked: Hold out complete groups' })
   expect(badge.textContent).toBe('Blocked')
@@ -582,14 +600,14 @@ test('a blocked review says Blocked on each pinned card', async () => {
 })
 
 test('pressing the card badge opens the review panel pinned to that review', async () => {
-  mockWorkspace({ reviewItems: openReview })
+  mockWorkspace({ reviewItems: [openReview] })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'In review: Hold out complete groups' }))
   expect(await screen.findByText('Review workspace r2')).toBeTruthy()
 })
 
 test('the review-actions control names the open review and opens it, and hides without one', async () => {
-  mockWorkspace({ reviewItems: openReview, role: 'member' })
+  mockWorkspace({ reviewItems: [openReview], role: 'member' })
   const { unmount } = render(<BoardWorkspace onOpenDesign={() => {}} />)
   const control = await screen.findByRole('button', { name: 'Hold out complete groups · open' })
   fireEvent.click(control)
@@ -603,7 +621,7 @@ test('the review-actions control names the open review and opens it, and hides w
 
 test('the narrow list badges the same pinned cards as the canvas', async () => {
   useViewport(390)
-  mockWorkspace({ reviewItems: openReview })
+  mockWorkspace({ reviewItems: [openReview] })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   const list = await screen.findByRole('list', { name: 'Board items' })
   const badges = within(list).getAllByRole('button', { name: 'In review: Hold out complete groups' })
@@ -617,14 +635,14 @@ test('the narrow list badges the same pinned cards as the canvas', async () => {
 })
 
 test('a badge never appears for an item the review pinned but the board no longer has', async () => {
-  mockWorkspace({ reviewItems: { ...openReview, item_ids: ['process', 'removed'] } })
+  mockWorkspace({ reviewItems: [{ ...openReview, item_ids: ['process', 'removed'] }] })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   await screen.findByRole('button', { name: 'In review: Hold out complete groups' })
   expect(document.querySelectorAll('.board-review-badge[data-slot="button"]').length).toBe(1)
 })
 
 test('switching boards while a pinned review is open closes the panel (regression)', async () => {
-  mockWorkspace({ reviewItems: openReview })
+  mockWorkspace({ reviewItems: [openReview] })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'In review: Hold out complete groups' }))
   expect(await screen.findByText('Review workspace r2')).toBeTruthy()

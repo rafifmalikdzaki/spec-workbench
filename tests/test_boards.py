@@ -259,6 +259,64 @@ def test_import_master_as_study_restores_content_without_authority(workspace):
         )
 
 
+def test_apply_batch_rolls_back_on_conflict(workspace):
+    first, second = workspace
+    board_id = first.create_board("Research")["id"]
+    operations = [
+        {"op_id": "batch-note", "kind": "item_add", "item": {"id": "note"}},
+        {"op_id": "batch-duplicate", "kind": "item_add", "item": {"id": "note"}},
+    ]
+
+    with pytest.raises(BoardConflict, match="already been used") as error:
+        first.apply_batch(board_id, EDITOR, operations)
+
+    assert error.value.current["revision"] == 0
+    assert error.value.current["items"] == []
+    assert second.get_board(board_id)["revision"] == 0
+    assert second.get_board(board_id)["items"] == []
+    assert second.changes(board_id, 0) == []
+
+
+def test_apply_batch_retry_is_idempotent(workspace):
+    first, second = workspace
+    board_id = first.create_board("Research")["id"]
+    operations = [{"op_id": "batch-note", "kind": "item_add", "item": {"id": "note"}}]
+
+    applied = first.apply_batch(board_id, EDITOR, operations)
+    assert second.apply_batch(board_id, EDITOR, operations) == applied
+    assert applied["revision"] == 1
+    assert [entry["op_id"] for entry in second.changes(board_id, 0)] == ["batch-note"]
+
+
+def test_apply_batch_is_invisible_until_commit(workspace, monkeypatch):
+    from threading import Event
+
+    first, second = workspace
+    board_id = first.create_board("Research")["id"]
+    entered = Event()
+    release = Event()
+    original = BoardStore._apply_locked
+
+    def paused_apply(store, db, board, actor, operation):
+        board = original(store, db, board, actor, operation)
+        if operation["op_id"] == "batch-second":
+            entered.set()
+            assert release.wait(5)
+        return board
+
+    monkeypatch.setattr(BoardStore, "_apply_locked", paused_apply)
+    operations = [
+        {"op_id": "batch-first", "kind": "item_add", "item": {"id": "first"}},
+        {"op_id": "batch-second", "kind": "item_add", "item": {"id": "second"}},
+    ]
+    with ThreadPoolExecutor(max_workers=1) as clients:
+        pending = clients.submit(first.apply_batch, board_id, EDITOR, operations)
+        assert entered.wait(5)
+        assert second.get_board(board_id)["revision"] == 0
+        release.set()
+        assert pending.result()["revision"] == 2
+
+
 def test_workspace_auto_layout_and_populate_pipeline(tmp_path):
     from spec_workbench import cli, design, scaffold
     from spec_workbench.board_workspace import Workspace

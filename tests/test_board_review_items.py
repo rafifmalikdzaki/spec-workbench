@@ -90,14 +90,16 @@ def approve(workspace, state):
 def test_board_payload_lists_the_open_review_pinned_item_ids(tmp_path):
     workspace, board_id = setup(tmp_path)
     state = brief(workspace, board_id, ["first", "third"])
-    review_items = payload(workspace, board_id)["review_items"]
-    assert review_items == {
-        "id": state["id"],
-        "title": "Verify outcome",
-        "status": "open",
-        "item_ids": ["first", "third"],
-        "blocked": False,
-    }
+    open_reviews = payload(workspace, board_id)["open_reviews"]
+    assert open_reviews == [
+        {
+            "id": state["id"],
+            "title": "Verify outcome",
+            "status": "open",
+            "item_ids": ["first", "third"],
+            "blocked": False,
+        }
+    ]
     assert len(payload(workspace, board_id)["items"]) == 3
 
 
@@ -115,26 +117,40 @@ def test_blocked_review_is_flagged_until_every_blocker_is_resolved(tmp_path):
             "body": "Check the exclusions.",
         },
     )
-    assert payload(workspace, board_id)["review_items"]["blocked"] is True
+    assert payload(workspace, board_id)["open_reviews"][0]["blocked"] is True
     workspace.reviews.apply(
         state["id"],
         OWNER,
         {"kind": "respond", "op_id": uuid4().hex, "blocker_id": "cohort", "body": "Excluded."},
     )
-    assert payload(workspace, board_id)["review_items"]["blocked"] is True
+    assert payload(workspace, board_id)["open_reviews"][0]["blocked"] is True
     workspace.reviews.apply(
         state["id"],
         REVIEWER,
         {"kind": "resolve", "op_id": uuid4().hex, "blocker_id": "cohort", "body": "Verified."},
     )
-    assert payload(workspace, board_id)["review_items"]["blocked"] is False
+    assert payload(workspace, board_id)["open_reviews"][0]["blocked"] is False
+
+
+def test_multiple_open_reviews_are_all_surfaced(tmp_path):
+    workspace, board_id = setup(tmp_path)
+    older = brief(workspace, board_id, ["first"])
+    newer = brief(workspace, board_id, ["second", "third"])
+
+    open_reviews = payload(workspace, board_id)["open_reviews"]
+
+    assert {review["id"] for review in open_reviews} == {older["id"], newer["id"]}
+    assert {tuple(review["item_ids"]) for review in open_reviews} == {
+        ("first",),
+        ("second", "third"),
+    }
 
 
 def test_approved_reviews_do_not_surface_as_board_review_items(tmp_path):
     workspace, board_id = setup(tmp_path)
     state = brief(workspace, board_id, ["first"])
     approve(workspace, state)
-    assert payload(workspace, board_id)["review_items"] is None
+    assert payload(workspace, board_id)["open_reviews"] == []
     assert (
         call(workspace, "GET", f"/api/boards/{board_id}/reviews", AUTHOR)["reviews"][0]["status"]
         == "approved"
@@ -143,4 +159,4 @@ def test_approved_reviews_do_not_surface_as_board_review_items(tmp_path):
 
 def test_board_without_reviews_has_no_review_items(tmp_path):
     workspace, board_id = setup(tmp_path)
-    assert payload(workspace, board_id)["review_items"] is None
+    assert payload(workspace, board_id)["open_reviews"] == []

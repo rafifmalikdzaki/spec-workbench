@@ -232,6 +232,11 @@ def parser():
     serve = sub.add_parser("serve", parents=[common])
     serve.add_argument("--port", type=int, default=8790)
     serve.add_argument("--bind", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
+    serve.add_argument(
+        "--allow-unauth-bind",
+        action="store_true",
+        help="Allow non-loopback binding without shared authentication",
+    )
     serve.add_argument("--shared-members", type=Path)
     serve.add_argument("--origin", help="HTTPS origin for a shared workspace")
 

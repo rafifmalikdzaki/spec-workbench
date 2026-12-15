@@ -13,7 +13,7 @@ hooks {
   ["pre-push"] {
     steps {
       ["fast-ci"] {
-        check = "just lint && uv run pytest -q && npm --prefix web test && (cd tui && bun test && bun run typecheck)"
+        check = "just verify-design && just lint && uv run pytest -q && npm --prefix web test && (cd tui && bun test && bun run typecheck)"
       }
     }
   }

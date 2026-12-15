@@ -311,15 +311,40 @@ export function App({ initialId, onOpenBoard }: {
   }, [id, at, historical, refresh])
   useEffect(() => {
     let active = true
-    if (!session) return
+    if (!session || tab === 'impact') return
+    const params = query(historical ? { from: base, to: at } : { from: base })
+    get<Report>('/api/status?' + params).then(result => {
+      if (active) setReport(result)
+    }).catch(err => { if (active) setError(message(err)) })
+    return () => { active = false }
+  }, [session, base, at, historical, refresh, tab])
+  useEffect(() => {
+    let active = true
+    if (!session || tab !== 'impact') return
     const params = query(historical ? { from: base, to: at } : { from: base })
     const update = () => get<Report>('/api/status?' + params).then(result => {
       if (active) setReport(result)
     }).catch(err => { if (active) setError(message(err)) })
-    void update()
-    const timer = window.setInterval(update, 3000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [session, base, at, historical, refresh])
+    let timer: number | undefined
+    const stop = () => {
+      if (timer !== undefined) window.clearInterval(timer)
+      timer = undefined
+    }
+    const start = () => {
+      stop()
+      if (document.hidden) return
+      void update()
+      timer = window.setInterval(update, 3000)
+    }
+    const visibility = () => document.hidden ? stop() : start()
+    start()
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      active = false
+      stop()
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [session, base, at, historical, refresh, tab])
   useEffect(() => {
     if (tab === 'stack') get<Stack>('/api/stack' + (historical ? '?' + query({ at }) : ''))
       .then(setStack).catch(err => setError(message(err)))

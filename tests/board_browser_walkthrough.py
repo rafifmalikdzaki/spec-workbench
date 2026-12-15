@@ -1,6 +1,7 @@
 """Exercise the canvas and a pinned review against two real browser sessions."""
 
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -13,9 +14,18 @@ from spec_workbench.server import make_server
 ASSETS = Path.cwd() / "web" / "dist"
 
 
+def chromium_path():
+    configured = os.environ.get("SPEC_CHROMIUM_PATH")
+    if configured:
+        return configured
+    system = Path("/usr/bin/chromium")
+    return str(system) if system.exists() else None
+
+
 def select_board(page, origin):
     page.goto(origin)
     expect(page.get_by_role("heading", name="Masterboard", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Select Cross-validation study", exact=True).hover()
     page.get_by_role("button", name="Open board", exact=True).click()
     expect(page.get_by_role("heading", name="Cross-validation study")).to_be_visible()
 
@@ -58,13 +68,17 @@ def verify():
             background(peer_server) as peer_url,
             sync_playwright() as driver,
         ):
-            browser = driver.chromium.launch(executable_path="/usr/bin/chromium")
+            executable = chromium_path()
+            browser = driver.chromium.launch(
+                **({"executable_path": executable} if executable else {})
+            )
             editor = browser.new_page(viewport={"width": 1450, "height": 960})
             reviewer = browser.new_page(viewport={"width": 1450, "height": 960})
             select_board(editor, author_url)
             select_board(reviewer, peer_url)
 
-            editor.get_by_role("button", name="Add note", exact=True).click()
+            editor.get_by_role("button", name="Add item", exact=True).click()
+            editor.get_by_role("menuitem", name="Add note", exact=True).click()
             expect(reviewer.get_by_role("button", name="Select Note", exact=True)).to_be_visible()
             save_title(editor, "Grouped split")
             reviewer.get_by_role("button", name="Select Grouped split", exact=True).press("Enter")
@@ -87,16 +101,17 @@ def verify():
             editor.mouse.up()
             expect(editor.get_by_text(f"Revision {revision + 1}", exact=True)).to_be_visible()
             assert handle.bounding_box()["x"] < bounds["x"] - 100
-            editor.get_by_role("button", name="Add mermaid", exact=True).click()
+            editor.get_by_role("button", name="Add item", exact=True).click()
+            editor.get_by_role("menuitem", name="Add mermaid", exact=True).click()
             expect(editor.locator(".board-mermaid-card svg")).to_be_visible()
             editor.get_by_role("button", name="Close details").click()
-            editor.get_by_role("button", name="Connect", exact=True).click()
+            editor.get_by_role("radio", name="Connect", exact=True).click()
             editor.get_by_role("button", name="Select Frozen grouped split", exact=True).press(
                 "Enter"
             )
             editor.get_by_role("button", name="Select Mermaid", exact=True).press("Enter")
             expect(editor.locator(".board-wires path").first).to_be_visible()
-            editor.get_by_role("button", name="Select", exact=True).click()
+            editor.get_by_role("radio", name="Select", exact=True).click()
 
             editor.get_by_role("button", name="Design review", exact=True).click()
             editor.get_by_role("button", name="New design review", exact=True).click()
@@ -132,6 +147,9 @@ def verify():
             for check in read_back["snapshot"]["checklist"]:
                 reviewer.get_by_role("button", name=f"Pass {check['label']}", exact=True).click()
             reviewer.get_by_role("button", name="Approve pinned review").click()
+            reviewer.get_by_role("alertdialog").get_by_role(
+                "button", name="Approve", exact=True
+            ).click()
             expect(
                 reviewer.get_by_role("button", name="Group isolation · Approved")
             ).to_be_visible()

@@ -55,4 +55,4 @@ COPY --from=python-deps /opt/venv /opt/venv
 COPY --from=web /build/dist /opt/workbench/web
 WORKDIR /workspace
 USER 10001:10001
-CMD ["spec", "serve", "--bind", "0.0.0.0"]
+CMD ["spec", "serve", "--bind", "0.0.0.0", "--allow-unauth-bind"]
