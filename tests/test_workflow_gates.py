@@ -12,8 +12,15 @@ def test_design_gate_is_wired_into_fast_verification():
     assert "verify-design:" in justfile
     assert "uv run spec status --lock --exit-code" in justfile
     assert "just verify-design" in hooks
-    assert "just verify-design" in github
+    assert "uv run spec status --lock --exit-code" in github
     assert "uv run spec status --lock --exit-code" in gitlab
+
+
+def test_container_default_command_allows_its_non_loopback_bind():
+    dockerfile = (ROOT / "Dockerfile").read_text()
+
+    assert 'CMD ["spec", "serve", "--bind", "0.0.0.0"' in dockerfile
+    assert "--allow-unauth-bind" in dockerfile
 
 
 def test_browser_walkthroughs_are_wired_into_github_actions():

@@ -267,9 +267,11 @@ def test_apply_batch_rolls_back_on_conflict(workspace):
         {"op_id": "batch-duplicate", "kind": "item_add", "item": {"id": "note"}},
     ]
 
-    with pytest.raises(BoardConflict, match="already been used"):
+    with pytest.raises(BoardConflict, match="already been used") as error:
         first.apply_batch(board_id, EDITOR, operations)
 
+    assert error.value.current["revision"] == 0
+    assert error.value.current["items"] == []
     assert second.get_board(board_id)["revision"] == 0
     assert second.get_board(board_id)["items"] == []
     assert second.changes(board_id, 0) == []

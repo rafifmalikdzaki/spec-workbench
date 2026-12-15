@@ -2,7 +2,7 @@
   "files": {
     ".dockerignore": "d41f6625a65bb7b4d615925bcdf21b63dde2e1d8b0986f5f912405095a097204",
     ".python-version": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
-    "Dockerfile": "b83f1b45c5c6c18155a761f14e548594b1304357411cbe511a0f90d764c9921b",
+    "Dockerfile": "a6fa6205dd18c75cab3280de4900e0f864d9354fdc01c125ab8f8aa8bb6969bd",
     "LICENSE": "1242904780aef89c39bc13bb83edb0b2f897638d365fb689a5fc00e97f3d2934",
     "compose.yaml": "2cf714c9f45f87cb95aa78c86686677bef81cb648abe8328acee0b476bf34cf9",
     "containers/Caddyfile": "a30b2ffec47339cd54bce905f1d63c217708208f3366a923023355c1b82b8d9b",
@@ -127,7 +127,7 @@
     "src/spec_workbench/board_review_validation.py": "ab4bcf4be31f513361bd0663a84c48bc9993c60a9245dc2f995b7fe49213b466",
     "src/spec_workbench/board_reviews.py": "0f05a3ebab8d60b42c3e5b3edfdcdff1c1ba7f34f8ec7d8efff0201f034c79ac",
     "src/spec_workbench/board_workspace.py": "c879d4d4ff6809c204d56a877ea5b308e59a2a71e2a092da6caaba82d2fac0e1",
-    "src/spec_workbench/boards.py": "c3c76a504a506cb1723cefef174a499f2b9adbc4e367c873575dfd26b24b4244",
+    "src/spec_workbench/boards.py": "b8ce8deaa4597d6d05831bdc841d558bc0fccd3a562f42f7adbd01858bbbad22",
     "src/spec_workbench/cli.py": "b5b4d4c595bc0a7458653f4f2cfed2e820c1664a247f6ce739786cdea97615ec",
     "src/spec_workbench/cli_format.py": "317f8cc1936c4cebc15778ddd1bba60d8b959efdbe91f44bf1f7cd202e046fcf",
     "src/spec_workbench/config.py": "60e0991cf9f1e84b7faa9c80610c5f212d892fbcb621c4377f5a186a07d2d408",

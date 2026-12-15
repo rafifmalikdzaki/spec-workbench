@@ -471,8 +471,12 @@ class BoardStore:
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             board = self._load(db, board_id)
-            for operation in operations:
-                board = self._apply_locked(db, board, actor, operation)
+            committed = json.loads(_json(board))
+            try:
+                for operation in operations:
+                    board = self._apply_locked(db, board, actor, operation)
+            except BoardConflict as exc:
+                raise BoardConflict(str(exc), committed) from exc
             db.execute("UPDATE board_states SET state = ? WHERE id = ?", (_json(board), board_id))
             return _public(board)
 
