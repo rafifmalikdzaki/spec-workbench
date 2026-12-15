@@ -311,6 +311,15 @@ export function App({ initialId, onOpenBoard }: {
   }, [id, at, historical, refresh])
   useEffect(() => {
     let active = true
+    if (!session || tab === 'impact') return
+    const params = query(historical ? { from: base, to: at } : { from: base })
+    get<Report>('/api/status?' + params).then(result => {
+      if (active) setReport(result)
+    }).catch(err => { if (active) setError(message(err)) })
+    return () => { active = false }
+  }, [session, base, at, historical, refresh, tab])
+  useEffect(() => {
+    let active = true
     if (!session || tab !== 'impact') return
     const params = query(historical ? { from: base, to: at } : { from: base })
     const update = () => get<Report>('/api/status?' + params).then(result => {
