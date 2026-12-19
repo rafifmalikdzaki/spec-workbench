@@ -99,6 +99,11 @@ const Thumbnail = memo(function Thumbnail({ id, hash }: { id: string; hash: stri
     if (!source || !box.current) return
     let active = true
     const read = () => {
+      if (box.current?.querySelector('.error')) {
+        active = false
+        setFailed(true)
+        return true
+      }
       const svg = box.current?.querySelector('.diagram')?.innerHTML
       if (!svg || !active) return false
       active = false
@@ -107,7 +112,9 @@ const Thumbnail = memo(function Thumbnail({ id, hash }: { id: string; hash: stri
       return true
     }
     if (read()) return
-    const observer = new MutationObserver(read)
+    const observer = new MutationObserver(() => {
+      if (read()) observer.disconnect()
+    })
     observer.observe(box.current, { childList: true, subtree: true })
     return () => { active = false; observer.disconnect() }
   }, [source, key, box])

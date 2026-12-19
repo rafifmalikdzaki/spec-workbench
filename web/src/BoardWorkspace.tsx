@@ -395,9 +395,9 @@ function inertWhen(condition: boolean) {
   return condition ? { inert: true, 'aria-busy': true } : {}
 }
 
-export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) => void }) {
+export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: (id?: string) => void; active?: boolean }) {
   const [launch] = useState(() => new URLSearchParams(window.location.search))
-  const workspace = useWorkspace(launch.get('board'))
+  const workspace = useWorkspace(launch.get('board'), active)
   const narrow = useNarrowViewport()
   const { session, boards, board, boardId, connection, apply } = workspace
   const followedLaunch = useRef(false)
@@ -506,13 +506,17 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
   useShortcut('a', event => {
     event.preventDefault()
     addMenuHandle.open({ focus: 'first', reason: 'shortcut', event })
-  }, { description: 'Open Add', when: () => !!board && editing })
+  }, { description: 'Open Add', when: () => active && !!board && editing })
 
   // While Add is open, its items answer their own letter, as the menu shows.
   // Capture runs before the menu's typeahead, which would otherwise focus a
   // choice instead of choosing it. Buttons keep Enter, Space and Escape.
   useEffect(() => {
-    if (!addOpen || !editing) return
+    if (!active) setAddOpen(false)
+  }, [active])
+
+  useEffect(() => {
+    if (!active || !addOpen || !editing) return
     const press = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.key.length !== 1) return
       const kind = (Object.keys(kinds) as ItemKind[]).find(key => itemKey(key) === event.key.toLowerCase())
@@ -523,7 +527,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
     }
     window.addEventListener('keydown', press, true)
     return () => window.removeEventListener('keydown', press, true)
-  }, [addOpen, editing])
+  }, [active, addOpen, editing])
 
   // Opening from a click must not fit: the click lands in the frame that also
   // shows the inspector, so a fit here would hide the card being inspected.
@@ -742,7 +746,7 @@ export function BoardWorkspace({ onOpenDesign }: { onOpenDesign: (id?: string) =
       </li>)}</ol>
     </>}
     {inspector === 'reviews' && session && <DesignReviews key={pinnedReview ?? board.id}
-      boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} />}
+      boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} active={active} />}
   </> : null
 
   return <div className="board-app">

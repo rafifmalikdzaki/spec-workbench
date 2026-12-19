@@ -156,6 +156,14 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
     return () => { active = false }
   }, [])
 
+  async function probeExport() {
+    const response = await fetch('/api/pipeline/export')
+    const data = await response.json() as { hash?: string | null }
+    if (!response.ok) throw new Error('Could not refresh the export state')
+    setCurrent(data.hash ?? null)
+    setStatus({ state: 'idle' })
+  }
+
   async function exportPipeline() {
     const text = flowchart(processes)
     const yes = await confirm({
@@ -207,7 +215,8 @@ export function Pipeline({ processes, affected, needsReview, selected, open, tok
     </div>
     {status.state === 'conflict' && <p role="alert" className="pipeline-error">
       {EXPORT_PATH} changed since this page read it{status.current ? ` (now ${status.current.slice(0, 12)}…)` : ''}.
-      The file was not touched.
+      The file was not touched.{' '}
+      <Button onClick={() => { void probeExport().catch(error => setStatus({ state: 'failed', text: error instanceof Error ? error.message : 'Refresh failed' })) }}>Reload export state</Button>
     </p>}
     {status.state === 'failed' && <p role="alert" className="pipeline-error">{status.text}</p>}
     {status.state === 'saved' && <p role="status" className="pipeline-notice">

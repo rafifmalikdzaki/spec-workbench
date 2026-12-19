@@ -214,6 +214,7 @@ function ReviewDialog({ head, revisions, submit }: {
 }) {
   const [version, setVersion] = useState('')
   const [open, setOpen] = useState(false)
+  const [failure, setFailure] = useState('')
   const tag = 'spec/' + version
   const existing = revisions.includes(tag) ? tag : undefined
   // The server also refuses uncommitted sources or a moved HEAD; a failed submit
@@ -241,11 +242,13 @@ function ReviewDialog({ head, revisions, submit }: {
       {!head && <p className="error" role="alert">No commit to approve. Commit the design sources
         and the lock, then reload.</p>}
       {existing && <p className="error" role="alert">{existing} already pins this commit.</p>}
+      {failure && <p className="error" role="alert">{failure}</p>}
       <div className="actions">
         <DialogClose render={<Button />}>Cancel</DialogClose>
         <Button data-agent-confirm={ready ? `Create checkpoint ${version}` : 'Needs a version and a commit'}
           disabled={!ready} onClick={() => {
-            void submit(version).then(() => setOpen(false)).catch(() => {})
+            setFailure('')
+            void submit(version).then(() => setOpen(false)).catch(err => setFailure(message(err)))
           }}>{ready ? `Create checkpoint ${version}` : 'Create checkpoint'}</Button>
       </div>
     </DialogContent>
@@ -294,8 +297,9 @@ export function App({ initialId, onOpenBoard }: {
     writeDraft(sourceKey, unsaved ? draft : undefined)
   }, [draft, record, id, historical, unsaved])
 
+  const [saving, setSaving] = useState(false)
   useEffect(() => {
-    get<Session>('/api/session').then(setSession).catch(err => setError(message(err)))
+    get<Session>('/api/session').then(next => { setError(''); setSession(next) }).catch(err => setError(message(err)))
   }, [refresh])
   useEffect(() => {
     if (!id) return
@@ -383,11 +387,17 @@ export function App({ initialId, onOpenBoard }: {
     }
   }
   async function save() {
-    if (!record) return
-    const next = await post<{ hash: string }>('/api/source', { id, source: draft, expected: record.hash })
-    setRecord({ ...record, hash: next.hash, source: draft })
-    writeDraft(sourceKey, undefined)
-    setNotice('Source saved.')
+    if (!record || saving) return
+    setSaving(true)
+    try {
+      const next = await post<{ hash: string }>('/api/source', { id, source: draft, expected: record.hash })
+      setRecord({ ...record, hash: next.hash, source: draft })
+      writeDraft(sourceKey, undefined)
+      clearPreviews()
+      setNotice('Source saved.')
+    } finally {
+      setSaving(false)
+    }
   }
   function selectTab(next: string) { setTab(next); setError('') }
   function chooseMode(next: string | null) {
@@ -408,6 +418,8 @@ export function App({ initialId, onOpenBoard }: {
   // The pipeline's export confirm is a `confirm()` overlay, and the overlay host
   // that renders it is mounted once, here, for the whole reading room.
   if (!id) return <>
+    {error && <p className="error" role="alert">{error}{' '}
+      <Button onClick={() => { setError(''); setRefresh(value => value + 1) }}>Retry</Button></p>}
     <Library manifest={session?.manifest} previews={previews} report={report} selected={lastOpened}
       onOpen={open} onOpenBoard={onOpenBoard} token={session?.token} />
     <OverlayHost />
@@ -456,8 +468,8 @@ export function App({ initialId, onOpenBoard }: {
                 <Textarea value={draft} onValueChange={setDraft} readOnly={historical} rows={18} />
               </Field>
               {!historical && <div className="actions">
-                <Button disabled={!unsaved} data-agent-confirm="Save the registered design source"
-                  onClick={() => void save().catch(() => {})}>Save source</Button>
+                <Button disabled={!unsaved || saving} data-agent-confirm="Save the registered design source"
+                  onClick={() => void save().catch(() => {})}>{saving ? 'Saving…' : 'Save source'}</Button>
                 <Button disabled={!unsaved} onClick={() => {
                   setDraft(record.source); writeDraft(sourceKey, undefined); setRefresh(value => value + 1)
                 }}>Discard draft</Button>

@@ -78,7 +78,7 @@ export async function request<T>(path: string, signal?: AbortSignal, write?: { t
 const geometryKeys = ['x', 'y', 'width', 'height']
 const isGeometry = (patch: Partial<CardFields>) => Object.keys(patch).every(key => geometryKeys.includes(key))
 
-export function useWorkspace(initialBoard: string | null) {
+export function useWorkspace(initialBoard: string | null, surfaceActive = true) {
   const [session, setSession] = useState<Session>()
   const [boards, setBoards] = useState<BoardSummary[]>([])
   const [board, setBoard] = useState<Board>()
@@ -167,10 +167,11 @@ export function useWorkspace(initialBoard: string | null) {
   }, [])
 
   useEffect(() => {
-    if (!boardId) return
+    if (!boardId || !surfaceActive) return
     const controller = new AbortController()
     let since = 0
     let initial = true
+    setHistory([])
     let timer: number
     let cycles = 0
     async function poll() {
@@ -201,7 +202,7 @@ export function useWorkspace(initialBoard: string | null) {
     }
     void poll()
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [boardId, session?.board_mode])
+  }, [boardId, session?.board_mode, surfaceActive])
 
   const run = async (command: Pending): Promise<Board | undefined> => {
     if (!session) return undefined

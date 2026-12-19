@@ -1,10 +1,10 @@
 {
   "dispositions": {
-    "analysis": "Desktop shell consumes the existing engine; analysis/review APIs and evidence semantics are unchanged.",
-    "architecture": "Added Linux Tauri shell with loopback sidecar supervision, ready protocol, native navigation policy, and PyInstaller packaging; existing Python engine and HTTP auth remain authoritative.",
-    "metrics": "No metric computation changed; ready protocol and desktop tests are boundary checks only.",
-    "modeling": "No modeling inputs or behavior changed; new desktop files are packaging and shell infrastructure."
+    "analysis": "Review retry identifiers and revision ordering hardened; immutable pinned snapshot semantics remain unchanged.",
+    "architecture": "Closed hidden-board shortcut and polling leaks, URL surface navigation, session retry, pending save guard, in-dialog checkpoint errors, review retry map, diagram cache invalidation, and pipeline export recovery.",
+    "metrics": "No metric computation changed; diagram and pipeline export recovery affect presentation only.",
+    "modeling": "No modeling input or result changed."
   },
-  "impact": "0788f101a5ded86d78c1932f22726a31b07344b5ccfff00a28b378722ff9ead1",
+  "impact": "4afbf810b08053b4e0f9451eca732df6f4d82f4bb3d54d2384a580641442dd96",
   "schema": 1
 }

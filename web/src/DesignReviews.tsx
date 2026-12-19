@@ -48,7 +48,7 @@ type Review = {
   approvals: { actor: Actor; at: string; digest: string }[]
   events: { kind: string; op_id: string; actor: Actor; at: string }[]
 }
-type Props = { boardId: string; token: string; actor: Actor; initialReviewId?: string }
+type Props = { boardId: string; token: string; actor: Actor; initialReviewId?: string; active?: boolean }
 type Judgment = Review['judgments'][number]
 type ReviewProgress = {
   phase: 'judging' | 'blocked' | 'approved'
@@ -140,19 +140,22 @@ function reviewProgress(review: Review, actor: Actor): ReviewProgress {
 }
 
 function useReviewCommand(token: string) {
-  const pending = useRef<{ fingerprint: string; id: string } | null>(null)
+  const pending = useRef<Map<string, string>>(new Map())
   async function send<T>(path: string, payload: object): Promise<T> {
     const fingerprint = JSON.stringify([path, payload])
-    if (pending.current?.fingerprint !== fingerprint) {
-      pending.current = { fingerprint, id: crypto.randomUUID() }
+    let operation = pending.current.get(fingerprint)
+    if (!operation) {
+      operation = crypto.randomUUID()
+      pending.current.set(fingerprint, operation)
     }
-    const operation = pending.current
     try {
-      const result = await request<T>(path, token, { ...payload, op_id: operation.id })
-      if (pending.current === operation) pending.current = null
+      const result = await request<T>(path, token, { ...payload, op_id: operation })
+      if (pending.current.get(fingerprint) === operation) pending.current.delete(fingerprint)
       return result
     } catch (error) {
-      if (error instanceof ReviewRequestError && pending.current === operation) pending.current = null
+      if (error instanceof ReviewRequestError && pending.current.get(fingerprint) === operation) {
+        pending.current.delete(fingerprint)
+      }
       throw error
     }
   }
@@ -445,7 +448,7 @@ export function DesignReviews(props: Props) {
   return <ReviewPanel key={props.boardId + ':' + (props.initialReviewId ?? '')} {...props} />
 }
 
-function ReviewPanel({ boardId, token, actor, initialReviewId }: Props) {
+function ReviewPanel({ boardId, token, actor, initialReviewId, active = true }: Props) {
   const [reviews, setReviews] = useState<Summary[]>([])
   const [reviewId, setReviewId] = useState(initialReviewId)
   const [review, setReview] = useState<Review>()
@@ -460,27 +463,28 @@ function ReviewPanel({ boardId, token, actor, initialReviewId }: Props) {
   const listPath = '/api/boards/' + boardId + '/reviews'
 
   useEffect(() => {
-    let active = true
+    if (!active) return
+    let activeEffect = true
     const update = () => request<{ reviews: Summary[] }>(listPath, token)
-      .then(result => { if (active) setReviews(result.reviews) })
-      .catch(error => { if (active) setError(errorMessage(error)) })
+      .then(result => { if (activeEffect) setReviews(result.reviews) })
+      .catch(error => { if (activeEffect) setError(errorMessage(error)) })
     void update()
     const timer = window.setInterval(update, 3000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [listPath, token])
+    return () => { activeEffect = false; window.clearInterval(timer) }
+  }, [listPath, token, active])
 
   useEffect(() => {
-    if (!reviewId) return
-    let active = true
+    if (!reviewId || !active) return
+    let activeEffect = true
     const update = () => request<Review>('/api/reviews/' + reviewId, token)
       .then(result => {
-        if (active) setReview(current => current?.id === result.id && current.revision > result.revision ? current : result)
+        if (activeEffect) setReview(current => current?.id === result.id && current.revision >= result.revision ? current : result)
       })
-      .catch(error => { if (active) setError(errorMessage(error)) })
+      .catch(error => { if (activeEffect) setError(errorMessage(error)) })
     void update()
     const timer = window.setInterval(update, 3000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [reviewId, token])
+    return () => { activeEffect = false; window.clearInterval(timer) }
+  }, [reviewId, token, active])
 
   function loadBoard() {
     setError('')
