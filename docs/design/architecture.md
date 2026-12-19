@@ -35,6 +35,16 @@ checkout (`web/dist`), then the packaged wheel directory (`_web_dist`), so
 out of the box through the `spec`, `spec-workbench`, `spec-github`, and
 `python -m spec_workbench` entrypoints.
 
+## Desktop shell
+
+The Linux-first Tauri 2 shell starts the bundled Python sidecar on an
+ephemeral loopback port, waits for `spec serve --port 0 --ready-json`, and
+opens the system WebView at that server origin. The server keeps enforcing
+Host, Origin, token, and CSP on that origin; the shell grants no remote-origin
+shell or filesystem IPC. Rust owns repository selection, native menus, external
+link handling, logging, and process-group shutdown. Browser, TUI, CLI, and team
+deployment continue to use the same Python engine and API.
+
 ## Board workspace
 
 Use the Masterboard to navigate studies and link approved design snapshots.

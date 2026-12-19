@@ -20,3 +20,15 @@ package:
 
 workbench:
     uv run spec serve
+
+desktop-sidecar:
+    uv run python scripts/build_desktop_sidecar.py
+
+desktop-test:
+    cargo test --manifest-path desktop/src-tauri/Cargo.toml
+
+desktop-build: desktop-sidecar
+    npm --prefix desktop run tauri build
+
+desktop-smoke:
+    uv run python tests/desktop_smoke.py

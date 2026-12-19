@@ -239,6 +239,11 @@ def parser():
     )
     serve.add_argument("--shared-members", type=Path)
     serve.add_argument("--origin", help="HTTPS origin for a shared workspace")
+    serve.add_argument(
+        "--ready-json",
+        action="store_true",
+        help="Print one machine-readable JSON line with the bound URL before serving",
+    )
 
     board_cli.add_arguments(cli, sub, common)
     return cli

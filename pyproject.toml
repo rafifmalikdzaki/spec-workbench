@@ -47,6 +47,9 @@ wandb = ["wandb>=0.19,<1"]
 github = ["PyJWT[crypto]>=2,<3"]
 trackers = ["mlflow-skinny>=3,<4", "wandb>=0.19,<1"]
 all = ["mlflow-skinny>=3,<4", "wandb>=0.19,<1", "PyJWT[crypto]>=2,<3"]
+desktop-build = [
+    "pyinstaller>=6.16,<7",
+]
 
 [project.scripts]
 spec = "spec_workbench.cli:main"

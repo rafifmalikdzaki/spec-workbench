@@ -38,3 +38,9 @@ node_modules/
 
 # graphify knowledge graph outputs
 graphify-out/
+
+# Desktop build outputs and bundled sidecar
+/desktop/build/
+/desktop/src-tauri/target/
+/desktop/src-tauri/sidecar/
+/desktop/src-tauri/gen/

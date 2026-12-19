@@ -569,4 +569,5 @@ def serve(args):
         access=access,
         identity=args.identity,
         bind=args.bind,
+        ready_json=getattr(args, "ready_json", False),
     )

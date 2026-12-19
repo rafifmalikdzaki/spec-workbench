@@ -453,7 +453,16 @@ def resolve_web_assets(*, env=None, package_dir=None) -> Path:
     )
 
 
-def serve(root, port, *, database=None, access=None, identity=None, bind="127.0.0.1"):
+def serve(
+    root,
+    port,
+    *,
+    database=None,
+    access=None,
+    identity=None,
+    bind="127.0.0.1",
+    ready_json=False,
+):
     root = Path(root).resolve(strict=True)
     tree = None
     if access is None:
@@ -472,5 +481,8 @@ def serve(root, port, *, database=None, access=None, identity=None, bind="127.0.
         bind=bind,
     ) as server:
         url = access.origin if access else f"http://127.0.0.1:{server.server_port}"
-        print(f"Spec Workbench at {url}", flush=True)
+        if ready_json:
+            print(json.dumps({"schema": 1, "url": url}), flush=True)
+        else:
+            print(f"Spec Workbench at {url}", flush=True)
         server.serve_forever()

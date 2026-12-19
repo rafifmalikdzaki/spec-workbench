@@ -9,6 +9,10 @@ stack:
   - uv.lock
   - web/package.json
   - web/package-lock.json
+  - desktop/package.json
+  - desktop/package-lock.json
+  - desktop/src-tauri/Cargo.toml
+  - desktop/src-tauri/Cargo.lock
   - tui/package.json
   - tui/bun.lock
 technologies:
@@ -63,6 +67,13 @@ processes:
     code:
       - src/**
       - web/src/**
+      - desktop/src-tauri/src/**
+      - desktop/src-tauri/build.rs
+      - desktop/src-tauri/tauri.conf.json
+      - desktop/src-tauri/capabilities/**
+      - desktop/package.json
+      - desktop/dist/**
+      - scripts/**
       - tui/src/**
       - pyproject.toml
       - uv.lock
