@@ -9,28 +9,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 from .design import DesignError, atomic_write, digest, evidence_snapshot, json_bytes, sha
+from .public_urls import public_url
 
 COMMIT = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})\Z")
 
 
 def now():
     return datetime.now(UTC).isoformat()
-
-
-def public_url(value):
-    if not value:
-        return None
-    url = urlsplit(value)
-    if url.scheme not in {"http", "https"} or not url.hostname:
-        return None
-    fragment = (
-        url.fragment if re.fullmatch(r"/experiments/[0-9]+/runs/[a-f0-9]+", url.fragment) else ""
-    )
-    return urlunsplit((url.scheme, url.netloc.rsplit("@", 1)[-1], url.path, "", fragment))
 
 
 def save_run(root, provider, run_id, classification, metrics, params, fields=None):

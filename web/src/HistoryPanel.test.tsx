@@ -46,7 +46,7 @@ function mockRequests({ blame = PORCELAIN, fail = false } = {}) {
       digest: 'impact', processes: {}, checks: {}, diagrams: {}, paths: [], unmapped: [],
       proposals: [], dispositions: {}, stack: {},
     }) }
-    if (url.startsWith('/api/context')) return { ok: true, json: async () => ({ diffs: {} }) }
+    if (url.startsWith('/api/history')) return { ok: true, json: async () => ({ diff: '' }) }
     if (url.startsWith('/api/blame')) {
       if (fail) return { ok: false, json: async () => ({ error: 'Unknown revision' }) }
       return { ok: true, json: async () => ({ blame }) }

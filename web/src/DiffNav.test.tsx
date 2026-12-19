@@ -50,8 +50,8 @@ function mockRequests() {
       digest: 'impact', processes: {}, checks: {}, diagrams: {}, paths: [], unmapped: [],
       proposals: [], dispositions: {}, stack: {},
     }) }
-    if (url.startsWith('/api/context')) return { ok: true, json: async () => ({
-      diffs: { preprocessing: DIFF }, stats: { preprocessing: { added: 4, removed: 3 } },
+    if (url.startsWith('/api/history')) return { ok: true, json: async () => ({
+      diff: DIFF, stats: { preprocessing: { added: 4, removed: 3 } },
     }) }
     if (url.startsWith('/api/blame')) return { ok: true, json: async () => ({ blame: '' }) }
     return { ok: true, json: async () => ({ path: 'p', kind: 'process', source: '# P', hash: 'h' }) }

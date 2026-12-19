@@ -40,7 +40,7 @@ class _ServerState:
 
 
 def _session(state, identity):
-    manifest, revisions, head, artifact_status = None, [], None, {}
+    manifest, revisions, head = None, [], None
     if not state.access and state.tree is not None and state.tree.read(design.MANIFEST) is not None:
         manifest = design.manifest(state.tree)
         revisions = (
@@ -49,32 +49,50 @@ def _session(state, identity):
             .splitlines()
         )
         with suppress(design.DesignError):
-            head_tree = design.Tree.open(state.tree.root, "HEAD")
-            head = head_tree.ref
-            report = design.impact(head_tree, state.tree)
-            disposed = review.dispositions(state.tree, report)
-            repro_states = repro.status_map(state.tree)
-            for proc_id in manifest.get("processes", {}):
-                affected = proc_id in report["processes"]
-                artifact_status[proc_id] = {
-                    "affected": affected,
-                    "review": affected and proc_id not in disposed,
-                    "repro_status": repro_states.get(proc_id, {}).get("repro_status", "stale"),
-                }
+            head = design.Tree.open(state.tree.root, "HEAD").ref
     return {
         "schema": 1,
         "token": session_token(state.secret, identity),
         "actor": identity,
         "board_mode": "shared" if state.access else "local",
+        "workspace_id": design.workspace_id(state.tree.root) if state.tree is not None else None,
         "manifest": manifest,
         "revisions": revisions,
         "head": head,
-        "artifact_status": artifact_status,
     }
 
 
 def _get_session(state, identity, _params):
     return _session(state, identity), 200
+
+
+def _get_artifact_status(state, _identity, params):
+    base_ref = params.get("from", "HEAD")
+    base = design.Tree.open(state.tree.root, base_ref)
+    manifest = design.manifest(state.tree)
+    report = design.impact(base, state.tree)
+    disposed = review.dispositions(state.tree, report)
+    repro_states = repro.status_map(state.tree)
+    artifact_status = {}
+    for proc_id in manifest.get("processes", {}):
+        affected = proc_id in report["processes"]
+        artifact_status[proc_id] = {
+            "affected": affected,
+            "review": affected and proc_id not in disposed,
+            "repro_status": repro_states.get(proc_id, {}).get("repro_status", "stale"),
+        }
+    return {
+        "from": base_ref,
+        "digest": report["digest"],
+        "artifact_status": artifact_status,
+    }, 200
+
+
+def _get_history(state, _identity, params):
+    artifact_id = require_field(params, "id", "query")
+    base = design.Tree.open(state.tree.root, require_field(params, "from", "query"))
+    at = design.Tree.open(state.tree.root, params.get("to"))
+    return review.document_diff(base, at, artifact_id), 200
 
 
 def _get_source(state, _identity, params):
@@ -207,6 +225,8 @@ def _post_disposition(state, _identity, body):
 
 GET_ROUTES = (
     Route("/api/session", _get_session, needs_tree=False),
+    Route("/api/artifact-status", _get_artifact_status),
+    Route("/api/history", _get_history),
     Route("/api/source", _get_source),
     Route("/api/status", _get_status),
     Route("/api/context", _get_context),
@@ -271,14 +291,26 @@ def make_server(
                 if not self._logged:
                     self._log_request(500)
 
-        def reply(self, value, status=200, mime="application/json"):
+        def reply(self, value, status=200, mime="application/json", *, cache_control=None):
             body = design.json_bytes(value) if mime == "application/json" else value
             if isinstance(body, str):
                 body = body.encode()
+            etag = f'"{design.sha(body)}"' if cache_control else None
+            if etag and self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", cache_control)
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self._log_request(304)
+                with suppress(ConnectionError):
+                    self.end_headers()
+                return
             self.send_response(status)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache_control or "no-store")
+            if etag:
+                self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
@@ -329,7 +361,14 @@ def make_server(
                 return
             if workspace.handles(path):
                 response = workspace.handle("GET", path, params, identity)
-                self.reply(response.value, mime=response.mime)
+                review_get = (
+                    path.startswith("/api/reviews/") and not path.endswith("/export")
+                ) or path.endswith("/reviews")
+                self.reply(
+                    response.value,
+                    mime=response.mime,
+                    cache_control="private, no-cache" if review_get else None,
+                )
                 return
             if path.startswith("/api/") and (access or tree is None):
                 self.reply({"error": "Repository views are unavailable for this board"}, 404)

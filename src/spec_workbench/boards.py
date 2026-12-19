@@ -480,22 +480,8 @@ class BoardStore:
             db.execute("UPDATE board_states SET state = ? WHERE id = ?", (_json(board), board_id))
             return _public(board)
 
-    def changes(self, board_id: str, since: int) -> list[dict]:
-        board_id = _identifier(board_id, "board ID")
-        since = _revision(since, "history revision")
-        # SQLite integers are signed 64-bit even though Python integers are unbounded.
-        since = min(since, (1 << 63) - 1)
-        with closing(self._connect()) as db:
-            if (
-                db.execute("SELECT 1 FROM board_states WHERE id = ?", (board_id,)).fetchone()
-                is None
-            ):
-                raise BoardNotFound(f"No board with ID {board_id!r}")
-            rows = db.execute(
-                """SELECT revision, operation_id AS op_id, operation, actor, created_at, target
-                   FROM board_changes WHERE board_id = ? AND revision > ? ORDER BY revision""",
-                (board_id, since),
-            ).fetchall()
+    @staticmethod
+    def _public_changes(rows):
         result = []
         for row in rows:
             change = dict(row)
@@ -506,3 +492,53 @@ class BoardStore:
                 change["fields"] = sorted(operation["patch"])
             result.append(change)
         return result
+
+    def history(self, board_id: str, since: int = 0, *, tail=None, limit=None) -> dict:
+        board_id = _identifier(board_id, "board ID")
+        since = min(_revision(since, "history revision"), (1 << 63) - 1)
+        if tail is not None and limit is not None:
+            raise BoardInvalid("Choose tail or limit, not both")
+        if tail is not None and (type(tail) is not int or not 1 <= tail <= 500):
+            raise BoardInvalid("History tail must be between 1 and 500")
+        if limit is not None and (type(limit) is not int or not 1 <= limit <= 500):
+            raise BoardInvalid("History limit must be between 1 and 500")
+        with closing(self._connect()) as db:
+            row = db.execute(
+                """SELECT json_extract(state, '$.revision') AS revision
+                   FROM board_states WHERE id = ?""",
+                (board_id,),
+            ).fetchone()
+            if row is None:
+                raise BoardNotFound(f"No board with ID {board_id!r}")
+            revision = int(row["revision"])
+            columns = """revision, operation_id AS op_id, operation, actor, created_at, target"""
+            if tail is not None:
+                rows = db.execute(
+                    f"""SELECT * FROM (
+                          SELECT {columns} FROM board_changes
+                          WHERE board_id = ? AND revision > ?
+                          ORDER BY revision DESC LIMIT ?
+                        ) ORDER BY revision""",
+                    (board_id, since, tail),
+                ).fetchall()
+                has_more = bool(rows) and rows[0]["revision"] > since + 1
+            elif limit is not None:
+                rows = db.execute(
+                    f"""SELECT {columns} FROM board_changes
+                        WHERE board_id = ? AND revision > ?
+                        ORDER BY revision LIMIT ?""",
+                    (board_id, since, limit + 1),
+                ).fetchall()
+                has_more = len(rows) > limit
+                rows = rows[:limit]
+            else:
+                rows = db.execute(
+                    f"""SELECT {columns} FROM board_changes
+                        WHERE board_id = ? AND revision > ? ORDER BY revision""",
+                    (board_id, since),
+                ).fetchall()
+                has_more = False
+        return {"changes": self._public_changes(rows), "revision": revision, "has_more": has_more}
+
+    def changes(self, board_id: str, since: int) -> list[dict]:
+        return self.history(board_id, since)["changes"]

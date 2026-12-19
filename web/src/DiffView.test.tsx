@@ -48,8 +48,9 @@ function mockRequests({ diff = DIFF, stats = BY_PATH }: {
       digest: 'impact', processes: {}, checks: {}, diagrams: {}, paths: [], unmapped: [],
       proposals: [], dispositions: {}, stack: {},
     }) }
-    if (url.startsWith('/api/context')) return { ok: true, json: async () => ({
-      diffs: { preprocessing: diff }, stats,
+    if (url.startsWith('/api/history')) return { ok: true, json: async () => ({
+      diff,
+      stats: stats?.preprocessing,
     }) }
     if (url.startsWith('/api/blame')) return { ok: true, json: async () => ({ blame: '' }) }
     return { ok: true, json: async () => ({ path: 'docs/design/preprocessing.md', kind: 'process', source: '# Preprocessing', hash: 'original' }) }

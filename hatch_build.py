@@ -24,8 +24,7 @@ class CustomBuildHook(BuildHookInterface):
         index_html = web_dist / "index.html"
         require_web = os.environ.get("SPEC_REQUIRE_WEB_ASSETS") == "1"
 
-        if not index_html.is_file():
-            self._build_web_assets(web_dir, require_web=require_web)
+        self._build_web_assets(web_dir, require_web=require_web)
 
         if not index_html.is_file():
             if require_web:

@@ -311,7 +311,7 @@ export function App({ initialId, onOpenBoard }: {
   }, [id, at, historical, refresh])
   useEffect(() => {
     let active = true
-    if (!session || tab === 'impact') return
+    if (!session || tab === 'impact' || tab === 'history') return
     const params = query(historical ? { from: base, to: at } : { from: base })
     get<Report>('/api/status?' + params).then(result => {
       if (active) setReport(result)
@@ -351,15 +351,15 @@ export function App({ initialId, onOpenBoard }: {
     if (tab === 'traces') get<Trace[]>('/api/traces').then(setTraces).catch(err => setError(message(err)))
     if (tab === 'evidence') get<Evidence[]>('/api/evidence').then(setEvidence).catch(err => setError(message(err)))
     if (tab === 'history') {
-      const params = query(historical ? { from: base, to: at } : { from: base })
+      const params = query(historical ? { id: id ?? '', from: base, to: at } : { id: id ?? '', from: base })
       setBlameFailed(false)
       // The previous document's counts must not sit beside the new one's
       // heading while its own request is still in flight.
       setDiffStats(undefined)
-      get<{ diffs: Record<string, string>; stats?: Record<string, DiffStats> }>('/api/context?' + params)
+      get<{ diff?: string; stats?: DiffStats }>('/api/history?' + params)
         .then(data => {
-          setDiff(data.diffs[id ?? ''] || '')
-          setDiffStats(data.stats?.[id ?? ''])
+          setDiff(data.diff || '')
+          setDiffStats(data.stats)
         }).catch(err => setError(message(err)))
       get<{ blame: string }>('/api/blame?' + query({ id: id ?? '', at: historical ? at : 'HEAD' }))
         .then(data => { setBlame(data.blame ?? ''); setBlameFailed(false) })

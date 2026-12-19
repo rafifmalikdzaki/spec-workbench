@@ -20,6 +20,10 @@ class WorkspaceError(ValueError):
         self.status = status
 
 
+def _batch_op_id(base_op, action, *identity):
+    return design.digest({"op_id": base_op, "action": action, "identity": list(identity)})
+
+
 @dataclass(frozen=True)
 class Reply:
     value: object
@@ -199,9 +203,9 @@ class Workspace:
                 return self.with_open_reviews(self.boards.get_board(board_id))
             if action == ["changes"]:
                 since = max(0, int(query.get("since", 0)))
-                changes = self.boards.changes(board_id, since)
-                revision = self.boards.get_board(board_id)["revision"]
-                return {"changes": changes, "revision": revision}
+                tail = int(query["tail"]) if "tail" in query else None
+                limit = int(query["limit"]) if "limit" in query else None
+                return self.boards.history(board_id, since, tail=tail, limit=limit)
             if action == ["export"]:
                 return {"schema": 1, "board": self.boards.get_board(board_id)}
             if action == ["context"]:
@@ -340,7 +344,7 @@ class Workspace:
                 continue
             operations.append(
                 {
-                    "op_id": f"{base_op}-{item['id']}"[:64],
+                    "op_id": _batch_op_id(base_op, "layout", item["id"]),
                     "kind": "item_edit",
                     "item_id": item["id"],
                     "patch": {"x": nx, "y": ny},
@@ -383,7 +387,7 @@ class Workspace:
                 )
                 operations.append(
                     {
-                        "op_id": f"{base_op}-add-{proc_id}"[:64],
+                        "op_id": _batch_op_id(base_op, "populate-add", proc_id),
                         "kind": "item_add",
                         "item": {
                             "id": item_id,
@@ -413,7 +417,7 @@ class Workspace:
                 link_id = f"{link_id[:56]}-{uuid4().hex[:6]}"
             operations.append(
                 {
-                    "op_id": f"{base_op}-lk-{edge['to']}-{edge['from']}"[:64],
+                    "op_id": _batch_op_id(base_op, "populate-link", edge["to"], edge["from"]),
                     "kind": "link_add",
                     "link": {
                         "id": link_id,

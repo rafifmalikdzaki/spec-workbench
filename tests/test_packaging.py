@@ -131,6 +131,28 @@ def test_doctor_reports_web_assets_status(tmp_path, monkeypatch):
     assert pass_web == [{"name": "web_assets", "status": "pass", "detail": str(ok_dir)}]
 
 
+def test_hatch_build_rebuilds_assets_even_when_dist_exists(tmp_path, monkeypatch):
+    hook_cls = _load_build_hook_class(monkeypatch)
+    web = tmp_path / "web"
+    (web / "dist").mkdir(parents=True)
+    (web / "node_modules").mkdir()
+    (web / "package.json").write_text("{}")
+    (web / "dist" / "index.html").write_text("stale")
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    hook = hook_cls(str(tmp_path), {}, SimpleNamespace(), None, "", "wheel")
+    data = {}
+    hook.initialize("standard", data)
+    assert any(
+        Path(command[0]).name == "npm" and command[1:] == ["run", "build"] for command in calls
+    )
+    assert str(web / "dist") in data["force_include"]
+
+
 def test_hatch_build_hook_web_asset_bundling(tmp_path, monkeypatch):
     hook_cls = _load_build_hook_class(monkeypatch)
     web_dist = tmp_path / "web" / "dist"

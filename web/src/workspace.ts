@@ -150,6 +150,9 @@ export function useWorkspace(initialBoard: string | null) {
         const details = await request<Session>('/api/session', controller.signal)
         if (controller.signal.aborted) return
         setSession(details)
+        void request<{ artifact_status: Session['artifact_status'] }>('/api/artifact-status', controller.signal)
+          .then(result => setSession(current => current ? { ...current, artifact_status: result.artifact_status } : current))
+          .catch(() => {})
         await refreshBoards(controller.signal)
         if (!controller.signal.aborted) setConnection('ready')
       } catch (caught) {
@@ -167,13 +170,16 @@ export function useWorkspace(initialBoard: string | null) {
     if (!boardId) return
     const controller = new AbortController()
     let since = 0
+    let initial = true
     let timer: number
     let cycles = 0
     async function poll() {
       try {
         const path = boardPath(boardId)
         if (newest.current < 0) accept(await request<Board>(path, controller.signal))
-        const feed = await request<{ revision: number; changes: Change[] }>(path + '/changes?since=' + since, controller.signal)
+        const feed = await request<{ revision: number; changes: Change[] }>(
+          path + '/changes?' + (initial ? 'since=0&tail=160' : 'since=' + since), controller.signal)
+        initial = false
         if (controller.signal.aborted) return
         if (feed.revision > newest.current) accept(await request<Board>(path, controller.signal))
         if (controller.signal.aborted) return

@@ -857,6 +857,11 @@ def dispatch(args):
         ctx = review.context(before, after)
         diffs, stats = ctx["diffs"], ctx["stats"]
         if args.artifact:
+            known = set(design.artifacts(design.manifest(before))) | set(
+                design.artifacts(design.manifest(after))
+            )
+            if args.artifact not in known:
+                raise design.DesignError(f"Unknown artifact: {args.artifact}")
             diffs = {args.artifact: diffs[args.artifact]} if args.artifact in diffs else {}
             stats = {args.artifact: stats[args.artifact]} if args.artifact in stats else {}
         return {"base": base_ref, "base_source": base_source, "diffs": diffs, "stats": stats}

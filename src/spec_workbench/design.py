@@ -11,6 +11,8 @@ from tempfile import NamedTemporaryFile
 
 import yaml
 
+from .public_urls import public_url
+
 MANIFEST = "design.yaml"
 LOCK = "design.lock.json"
 # The pipeline export is the one file the reading room writes: a fixed path
@@ -256,10 +258,16 @@ def evidence_snapshot(raw):
         value = json.loads(raw)
         payload = value["run"]
         if value["schema"] == 1 and digest(payload) == value["digest"]:
+            payload = dict(payload)
+            payload["source"] = public_url(payload.get("source"))
             return payload
     except (ValueError, TypeError, KeyError, UnicodeError):
         pass
     raise DesignError("Invalid evidence snapshot or digest")
+
+
+def workspace_id(root):
+    return digest({"root": str(Path(root).resolve())})[:16]
 
 
 def snapshot(tree, strict=False):
@@ -326,7 +334,26 @@ def diff_lines(before, after, old, new):
 
 
 def line_diff(before, after, old, new):
-    return "".join(diff_lines(before, after, old, new))
+    return diff_result(before, after, old, new)[0]
+
+
+def diff_stats(lines):
+    """Count added and removed lines in unified-diff output."""
+    added = removed = 0
+    for line in lines:
+        if line.startswith(("+++", "---", "@@")):
+            continue
+        if line.startswith("+"):
+            added += 1
+        elif line.startswith("-"):
+            removed += 1
+    return {"added": added, "removed": removed}
+
+
+def diff_result(before, after, old, new):
+    """Return diff text and counts from one read and one diff computation."""
+    lines = diff_lines(before, after, old, new)
+    return "".join(lines), diff_stats(lines)
 
 
 def line_stats(before, after, old, new):
@@ -336,15 +363,7 @@ def line_stats(before, after, old, new):
     are skipped rather than counted. A new file is all additions, a deleted
     file all removals, and an unchanged file counts nothing.
     """
-    added = removed = 0
-    for line in diff_lines(before, after, old, new):
-        if line.startswith(("+++", "---", "@@")):
-            continue
-        if line.startswith("+"):
-            added += 1
-        elif line.startswith("-"):
-            removed += 1
-    return {"added": added, "removed": removed}
+    return diff_result(before, after, old, new)[1]
 
 
 def impact(before, after):

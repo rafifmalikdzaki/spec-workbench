@@ -95,6 +95,8 @@ def test_every_registered_route_answers_non_404_with_valid_input(tmp_path):
 
             get_cases = {
                 "/api/session": "/api/session",
+                "/api/artifact-status": "/api/artifact-status",
+                "/api/history": "/api/history?id=preprocessing&from=v0.1.0",
                 "/api/source": "/api/source?id=preprocessing",
                 "/api/status": "/api/status?from=v0.1.0",
                 "/api/context": "/api/context?from=v0.1.0",

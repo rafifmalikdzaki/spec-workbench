@@ -12,12 +12,11 @@ from .design import (
     Tree,
     artifacts,
     atomic_write,
+    diff_result,
     digest,
     evidence_snapshot,
     impact,
     json_bytes,
-    line_diff,
-    line_stats,
     manifest,
     matches,
     sha,
@@ -32,7 +31,7 @@ def context(before, after):
     mapping = report["records"]
 
     def change(old, new):
-        return line_diff(before, after, old, new), line_stats(before, after, old, new)
+        return diff_result(before, after, old, new)
 
     diffs = {}
     stats = {}
@@ -58,6 +57,22 @@ def context(before, after):
             if mapping[name]["after"]
         },
     }
+
+
+def document_diff(before, after, artifact_id):
+    report = impact(before, after)
+    if artifact_id not in report["records"]:
+        raise DesignError(f"Unknown artifact: {artifact_id}")
+    item = report["records"][artifact_id]
+    if item["change"] == "unchanged":
+        return {"diff": "", "stats": {"added": 0, "removed": 0}}
+    diff, stats = diff_result(
+        before,
+        after,
+        item["before"]["path"] if item["before"] else None,
+        item["after"]["path"] if item["after"] else None,
+    )
+    return {"diff": diff, "stats": stats}
 
 
 def save_proposal(before, after, obj):

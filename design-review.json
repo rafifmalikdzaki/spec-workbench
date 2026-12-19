@@ -1,7 +1,10 @@
 {
   "dispositions": {
-    "architecture": "Presentation-only change: shared palette, review lifecycle view, hardening, and review-form validation in web/src. No protocol, storage, or review-state-machine behaviour changed; documented in web/DESIGN.md."
+    "analysis": "History diff and artifact status read models now compute smaller responses; analysis/review semantics and pinned digest checks are unchanged.",
+    "architecture": "Split session/artifact-status work, scoped history diffs, bounded board feeds, and review cache validators; API remains compatible and browser/TUI tests pass.",
+    "metrics": "Evidence/metrics payloads are unchanged; benchmark baseline and remeasurement are recorded in docs/performance.md.",
+    "modeling": "Server performance changes do not change manifest inputs, modeling records, or validation."
   },
-  "impact": "9841da26172667bf3f64aed42db19e7191cf9faccadab5a54d14d81f7172ad5c",
+  "impact": "714bc18c6be180bdf13487c09f0dc83a7da60fa3266de98245dd8e1896646773",
   "schema": 1
 }
