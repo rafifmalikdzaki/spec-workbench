@@ -421,7 +421,8 @@ def make_server(
                 self.reply(payload, status)
 
         def do_GET(self):
-            self._run_request(self._handle_get)
+            with design.read_scope():
+                self._run_request(self._handle_get)
 
         def do_POST(self):
             self._run_request(self._handle_post)

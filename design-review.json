@@ -1,10 +1,10 @@
 {
   "dispositions": {
-    "analysis": "Review retry identifiers and revision ordering hardened; immutable pinned snapshot semantics remain unchanged.",
-    "architecture": "Closed hidden-board shortcut and polling leaks, URL surface navigation, session retry, pending save guard, in-dialog checkpoint errors, review retry map, diagram cache invalidation, and pipeline export recovery.",
-    "metrics": "No metric computation changed; diagram and pipeline export recovery affect presentation only.",
-    "modeling": "No modeling input or result changed."
+    "analysis": "No analysis semantics changed; history read model verified by board-history skill.",
+    "architecture": "Read-only requests reuse identical repository reads within one request scope; writes and design impact semantics are unchanged, measured in docs/performance.md.",
+    "metrics": "No metric computation changed; performance notes updated.",
+    "modeling": "No modeling inputs or results changed."
   },
-  "impact": "4afbf810b08053b4e0f9451eca732df6f4d82f4bb3d54d2384a580641442dd96",
+  "impact": "e1065043b842d4701c078548c9ed77ea46a2097c3cee8ed81f3e6395062f76b7",
   "schema": 1
 }

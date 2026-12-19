@@ -61,3 +61,22 @@ modest directional improvement from single-pass diffs, not a headline speedup.
 `/api/status` is noisy in this single run, so the status route is not claimed
 faster. `/api/artifact-status` is the remaining measured impact cost and is
 loaded independently by the board instead of gating initial render.
+
+## Request-scoped read reuse: 5 runs, 0 errors
+
+Read-only HTTP requests now share one `design.read_scope()` cache for identical
+working-tree or pinned Git blob reads during that request. Writes are never
+inside the scope. The same fixture was rerun after this change:
+
+| Endpoint | Before median ms | After median ms | After p95 ms |
+| --- | ---: | ---: | ---: |
+| `/api/context?from=HEAD` | 1,655.4 | 586.6 | 611.2 |
+| `/api/status?from=HEAD` | 910.6 | 600.5 | 636.7 |
+| `/api/artifact-status` | 908.8 | 601.5 | 630.6 |
+| `/api/session` | 11.6 | 11.8 | 31.1 |
+
+The limiter removed is repeated `git ls-tree`/`cat-file`/`show` work for the
+same pinned blob within one impact, diff, or status request. The cache is
+per-request via `ContextVar` and reset in a context manager; it does not survive
+a write or cross requests. A separate test proves scopes do not leak between
+trees or working-tree edits. All 5 runs had 0 HTTP/JSON/transport errors.

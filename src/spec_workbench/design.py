@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 import subprocess
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
@@ -82,6 +84,19 @@ def read_yaml(data):
         raise DesignError(f"Invalid YAML: {exc}") from exc
 
 
+_READ_SCOPE: ContextVar[dict | None] = ContextVar("workbench_read_scope", default=None)
+
+
+@contextmanager
+def read_scope():
+    """Reuse identical repository reads for one read-only operation."""
+    token = _READ_SCOPE.set({})
+    try:
+        yield
+    finally:
+        _READ_SCOPE.reset(token)
+
+
 @dataclass(frozen=True)
 class Tree:
     root: Path
@@ -125,21 +140,33 @@ class Tree:
 
     def read(self, name):
         verify_path(name)
+        cache = _READ_SCOPE.get()
+        key = (str(self.root), self.ref, name)
+        if cache is not None and key in cache:
+            return cache[key]
         if self.ref:
             entries = self.git("ls-tree", "-z", self.ref, "--", f":(literal){name}")
             if not entries:
-                return None
-            if not entries.startswith((b"100644 blob ", b"100755 blob ")):
-                raise DesignError(f"Expected a regular file: {name}")
-            if int(self.git("cat-file", "-s", f"{self.ref}:{name}")) > 10_000_000:
-                raise DesignError(f"File exceeds the review size limit: {name}")
-            return self.git("show", f"{self.ref}:{name}")
-        path = self.path(name)
-        if not path.exists():
-            return None
-        if not path.is_file() or path.stat().st_size > 10_000_000:
-            raise DesignError(f"Expected a regular file under the review size limit: {name}")
-        return path.read_bytes()
+                data = None
+            else:
+                if not entries.startswith((b"100644 blob ", b"100755 blob ")):
+                    raise DesignError(f"Expected a regular file: {name}")
+                if int(self.git("cat-file", "-s", f"{self.ref}:{name}")) > 10_000_000:
+                    raise DesignError(f"File exceeds the review size limit: {name}")
+                data = self.git("show", f"{self.ref}:{name}")
+        else:
+            path = self.path(name)
+            if not path.exists():
+                data = None
+            else:
+                if not path.is_file() or path.stat().st_size > 10_000_000:
+                    raise DesignError(
+                        f"Expected a regular file under the review size limit: {name}"
+                    )
+                data = path.read_bytes()
+        if cache is not None:
+            cache[key] = data
+        return data
 
 
 def matches(path, pattern):
