@@ -27,6 +27,7 @@ from . import (
 from .storage.catalog import Catalog, CatalogError
 from .storage.object_store import FilesystemObjectStore, ObjectStoreError
 from .storage.scene_store import SceneError, SceneStore
+from .sync import SyncError, sync_stores
 from .versioning import MergeConflict, MergeError, StoreVersioning, VersioningError
 
 _NON_TTY_JSON_COMMANDS = {
@@ -281,6 +282,20 @@ def parser():
     store_merge.add_argument("--actor", default="cli", help="Actor recorded on the merge")
     store_merge.add_argument(
         "-m", "--message", dest="message", default=None, help="Merge snapshot message"
+    )
+    store_sync = store_sub.add_parser("sync", parents=[common])
+    store_sync.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Destination store directory",
+    )
+    store_sync.add_argument(
+        "--from",
+        dest="source",
+        required=True,
+        help="Source store directory to sync from",
     )
 
     stage_cmd = sub.add_parser("stage", parents=[common])
@@ -1198,6 +1213,38 @@ def _run_store_merge(args):
     return {**result, "destination": str(args.destination)}
 
 
+def _run_store_sync(args):
+    try:
+        report = sync_stores(args.source, args.destination)
+    except (SyncError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "source": str(args.source),
+            "destination": str(args.destination),
+            "objects_copied": 0,
+            "objects_present": 0,
+            "refs_moved": 0,
+            "refs_skipped": 0,
+        }
+    except Exception as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "source": str(args.source),
+            "destination": str(args.destination),
+            "objects_copied": 0,
+            "objects_present": 0,
+            "refs_moved": 0,
+            "refs_skipped": 0,
+        }
+    return {
+        **report.to_dict(),
+        "source": str(args.source),
+        "destination": str(args.destination),
+    }
+
+
 def _run_store(args):
     if args.store_command == "migrate":
         return _run_store_migrate(args)
@@ -1215,6 +1262,8 @@ def _run_store(args):
         return _run_store_restore(args)
     if args.store_command == "merge":
         return _run_store_merge(args)
+    if args.store_command == "sync":
+        return _run_store_sync(args)
     raise design.DesignError(f"Unknown store command: {args.store_command}")
 
 
@@ -1436,6 +1485,8 @@ def _exit_code(args, result):
         return 2 if any(result.get("diffs", {}).values()) else 0
     if cmd == "store" and isinstance(result, dict):
         if result.get("error"):
+            return 2
+        if result.get("conflicts"):
             return 2
         if getattr(args, "store_command", None) in {"migrate", "verify"} and not result.get(
             "verified"
