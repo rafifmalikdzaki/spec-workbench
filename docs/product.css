@@ -1102,7 +1102,7 @@ code {
 
 @media (max-width: 460px) {
   .brand-version { display: none; }
-  .nav-source { padding-inline: 4px; }
+  .nav-source { display: none; }
   .nav-actions { gap: 4px; }
   .button-small { min-height: 38px; padding-inline: 12px; }
   .announce { font-size: 11.5px; }
