@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sqlite3
 import subprocess
 import sys
 from contextlib import suppress
@@ -16,12 +17,16 @@ from . import (
     design,
     evidence,
     manifest_edit,
+    migration,
     opener,
     pipeline,
     repro,
     review,
     scaffold,
 )
+from .storage.catalog import Catalog, CatalogError
+from .storage.object_store import FilesystemObjectStore, ObjectStoreError
+from .storage.scene_store import SceneError, SceneStore
 
 _NON_TTY_JSON_COMMANDS = {
     "board",
@@ -34,6 +39,7 @@ _NON_TTY_JSON_COMMANDS = {
     "trace",
     "disposition",
     "checkpoint",
+    "store",
 }
 
 
@@ -159,6 +165,29 @@ def parser():
     verify_cmd.add_argument("--to", dest="head")
     verify_cmd.add_argument("--run-checks", action="store_true")
     verify_cmd.add_argument("--all-evidence", action="store_true")
+
+    store_cmd = sub.add_parser("store", parents=[common])
+    store_sub = store_cmd.add_subparsers(dest="store_command", required=True)
+    store_migrate = store_sub.add_parser("migrate", parents=[common])
+    store_migrate.add_argument(
+        "--from", dest="source", required=True, help="Legacy boards SQLite database"
+    )
+    store_migrate.add_argument(
+        "--to", dest="destination", required=True, help="New store destination directory"
+    )
+    store_migrate.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report the migration plan without writing the destination",
+    )
+    store_verify = store_sub.add_parser("verify", parents=[common])
+    store_verify.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Migrated store directory to verify",
+    )
 
     stage_cmd = sub.add_parser("stage", parents=[common])
     stage_cmd.add_argument("process")
@@ -697,6 +726,237 @@ def _run_trace(working, args):
     return str(evidence.save_trace(working.root, json.loads(path.read_bytes())))
 
 
+def _store_result(
+    *,
+    source,
+    destination,
+    source_digest="",
+    dry_run=False,
+    status,
+    verified,
+    counts=None,
+    digests=None,
+    failures=None,
+    error=None,
+):
+    result = {
+        "source": source,
+        "destination": destination,
+        "source_digest": source_digest,
+        "dry_run": dry_run,
+        "status": status,
+        "verified": verified,
+        "counts": counts or {},
+        "digests": digests or {},
+        "failures": failures or [],
+    }
+    if error is not None:
+        result["error"] = error
+    return result
+
+
+def _run_store_migrate(args):
+    try:
+        report = migration.migrate(args.source, args.destination, apply=not args.dry_run)
+    except migration.MigrationError as exc:
+        return _store_result(
+            source=args.source,
+            destination=args.destination,
+            dry_run=args.dry_run,
+            status="error",
+            verified=False,
+            error=str(exc),
+        )
+    return report.to_dict()
+
+
+def _verify_store(destination):
+    dest = Path(destination)
+
+    def error_result(message):
+        return _store_result(
+            source="",
+            destination=str(dest),
+            status="error",
+            verified=False,
+            error=message,
+        )
+
+    if not dest.is_dir():
+        return error_result(f"Store not found: {dest}")
+    marker_path = dest / migration.MARKER
+    catalog_path = dest / "catalog.sqlite3"
+    if not marker_path.is_file() or not catalog_path.is_file():
+        return error_result(f"Not a migrated store: {dest}")
+    try:
+        marker = json.loads(marker_path.read_text())
+    except (OSError, ValueError) as exc:
+        return error_result(f"Completion marker {marker_path} is unreadable: {exc}")
+    if not isinstance(marker, dict):
+        return error_result(f"Completion marker {marker_path} is not a migration report")
+    counts_expected = marker.get("counts")
+    digests_expected = marker.get("digests")
+    boards_expected = digests_expected.get("boards") if isinstance(digests_expected, dict) else None
+    reviews_expected = (
+        digests_expected.get("reviews") if isinstance(digests_expected, dict) else None
+    )
+    if (
+        not isinstance(counts_expected, dict)
+        or any(not isinstance(value, int) for value in counts_expected.values())
+        or not isinstance(boards_expected, dict)
+        or not isinstance(reviews_expected, dict)
+        or any(not isinstance(value, str) for value in boards_expected.values())
+        or any(not isinstance(value, str) for value in reviews_expected.values())
+        or not isinstance(marker.get("source_digest"), str)
+    ):
+        return error_result(f"Completion marker {marker_path} is not a migration report")
+    source = marker.get("source") if isinstance(marker.get("source"), str) else ""
+    try:
+        store = SceneStore(FilesystemObjectStore(dest), Catalog(catalog_path))
+    except (OSError, sqlite3.Error, CatalogError) as exc:
+        return _store_result(
+            source=source,
+            destination=str(dest),
+            source_digest=marker["source_digest"],
+            status="failed",
+            verified=False,
+            counts=counts_expected,
+            digests=digests_expected,
+            failures=[f"catalog is unreadable: {exc}"],
+        )
+    failures = []
+    if marker.get("status") != "applied":
+        failures.append(f"completion marker status is {marker.get('status')!r}, expected 'applied'")
+    if marker.get("verified") is not True:
+        failures.append("completion marker does not record a verified migration")
+    try:
+        with store.catalog.read() as db:
+            refs = store.catalog.list_refs(db)
+            cursor = store.catalog.cursor(db, migration.CURSOR)
+            change_objects = {
+                board_id: [row["object"] for row in store.catalog.changes(db, board_id)]
+                for board_id in boards_expected
+            }
+            creation_receipts = store.catalog.receipts(db, migration.CREATE_SCOPE)
+            review_receipts = store.catalog.receipts(db, migration.OPERATION_SCOPE)
+            catalog_objects = db.execute("SELECT COUNT(*) FROM objects").fetchone()[0]
+    except (sqlite3.Error, CatalogError) as exc:
+        return _store_result(
+            source=source,
+            destination=str(dest),
+            source_digest=marker["source_digest"],
+            status="failed",
+            verified=False,
+            counts=counts_expected,
+            digests=digests_expected,
+            failures=[*failures, f"catalog is unreadable: {exc}"],
+        )
+    if cursor != marker["source_digest"]:
+        failures.append(
+            f"cursor {migration.CURSOR} records {cursor}, "
+            f"the completion marker records {marker['source_digest']}"
+        )
+    object_digests = set()
+    for board_id, digest in boards_expected.items():
+        ref_name = SceneStore.ref_name(board_id)
+        if refs.get(ref_name) != digest:
+            failures.append(
+                f"board {board_id}: ref points at {refs.get(ref_name)}, marker records {digest}"
+            )
+        object_digests.add(digest)
+        try:
+            problems = store.verify(digest)
+            object_digests.update(store.referenced_digests(digest))
+        except (ObjectStoreError, SceneError) as exc:
+            failures.append(f"board {board_id}: {exc}")
+        else:
+            failures.extend(f"board {board_id}: {problem}" for problem in problems)
+    for review_id, digest in reviews_expected.items():
+        ref_name = f"review:{review_id}"
+        if refs.get(ref_name) != digest:
+            failures.append(
+                f"review {review_id}: ref points at {refs.get(ref_name)}, marker records {digest}"
+            )
+        object_digests.add(digest)
+        try:
+            manifest = json.loads(store.objects.get(digest))
+            state_digest = manifest["parts"]["state"]["digest"]
+            object_digests.add(state_digest)
+            stored = json.loads(store.objects.get(state_digest))
+        except (ObjectStoreError, ValueError, KeyError, TypeError) as exc:
+            failures.append(f"review {review_id}: {exc}")
+            continue
+        snapshot = stored.get("snapshot") if isinstance(stored, dict) else None
+        pinned = snapshot.get("board") if isinstance(snapshot, dict) else None
+        pinned_id = pinned.get("id") if isinstance(pinned, dict) else None
+        if (
+            not isinstance(manifest, dict)
+            or not isinstance(stored, dict)
+            or manifest.get("board_id") != pinned_id
+            or manifest.get("digest") != stored.get("digest")
+        ):
+            failures.append(f"review {review_id}: manifest does not match the stored review")
+        if not isinstance(snapshot, dict):
+            failures.append(f"review {review_id}: stored state has no pinned snapshot")
+        else:
+            try:
+                recomputed = design.digest(snapshot)
+            except (TypeError, ValueError) as exc:
+                failures.append(f"review {review_id}: snapshot is not encodable ({exc})")
+            else:
+                if recomputed != stored.get("digest"):
+                    failures.append(
+                        f"review {review_id}: stored snapshot does not hash to its recorded digest"
+                    )
+    for name in sorted(refs):
+        kind, _, identifier = name.partition(":")
+        expected = None
+        if kind == "board":
+            expected = boards_expected
+        elif kind == "review":
+            expected = reviews_expected
+        if expected is not None and identifier not in expected:
+            failures.append(f"catalog ref {name} is not in the completion marker")
+    for digests in change_objects.values():
+        object_digests.update(digests)
+    for digest in sorted(object_digests):
+        try:
+            store.objects.get(digest)
+        except ObjectStoreError as exc:
+            failures.append(f"object {digest}: {exc}")
+    counts = {
+        "boards": sum(1 for name in refs if name.startswith("board:")),
+        "changes": sum(len(digests) for digests in change_objects.values()),
+        "reviews": sum(1 for name in refs if name.startswith("review:")),
+        "creation_receipts": len(creation_receipts),
+        "review_receipts": len(review_receipts),
+        "objects": catalog_objects,
+    }
+    for key, expected in counts_expected.items():
+        if key in counts and counts[key] != expected:
+            failures.append(f"count {key} is {counts[key]}, marker records {expected}")
+    failures = list(dict.fromkeys(failures))
+    verified = not failures
+    return _store_result(
+        source=source,
+        destination=str(dest),
+        source_digest=marker["source_digest"],
+        status="verified" if verified else "failed",
+        verified=verified,
+        counts=counts,
+        digests=digests_expected,
+        failures=failures,
+    )
+
+
+def _run_store(args):
+    if args.store_command == "migrate":
+        return _run_store_migrate(args)
+    if args.store_command == "verify":
+        return _verify_store(args.destination)
+    raise design.DesignError(f"Unknown store command: {args.store_command}")
+
+
 def _subcommands(node):
     for action in node._actions:
         if isinstance(action, argparse._SubParsersAction):
@@ -763,6 +1023,8 @@ def dispatch(args):
     if command == "serve":
         board_cli.serve(args)
         return None
+    if command == "store":
+        return _run_store(args)
     if command == "config":
         return _run_config(args)
     if command == "doctor":
@@ -911,6 +1173,11 @@ def _exit_code(args, result):
         return 2 if (changed or result.get("processes") or result.get("unmapped")) else 0
     if cmd == "diff" and getattr(args, "exit_code", False):
         return 2 if any(result.get("diffs", {}).values()) else 0
+    if cmd == "store" and isinstance(result, dict):
+        if result.get("error"):
+            return 2
+        if not result.get("verified"):
+            return 1
     if cmd in {"doctor", "verify", "repro", "check"} and isinstance(result, dict):
         key = "ok" if cmd == "doctor" else "passed"
         if key in result and not result[key]:
