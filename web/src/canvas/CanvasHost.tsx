@@ -332,12 +332,23 @@ export function CanvasHost(props: CanvasHostProps) {
     }
   }, [sceneState, selection, preview, camera, size, drawNow])
 
-  function canvasPoint(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
+  function canvasPoint(event: ReactPointerEvent<HTMLDivElement>) {
+    const rect = canvasRef.current?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect()
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
 
-  function onPointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+  // The wrapper hosts the canvas and its overlays. Only the canvas itself and
+  // the card handles start controller gestures; other overlay controls (the
+  // review badge, the ref link) keep their own clicks and never drag a card.
+  function forwardsToCanvas(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.target === canvasRef.current) return true
+    const target = event.target
+    const handle = target instanceof Element ? target.closest('.board-card-handle') : null
+    return handle !== null && event.currentTarget.contains(handle)
+  }
+
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!forwardsToCanvas(event)) return
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId)
     } catch {
@@ -355,12 +366,12 @@ export function CanvasHost(props: CanvasHostProps) {
     })
   }
 
-  function onPointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const point = canvasPoint(event)
     runStep({ type: 'pointermove', x: point.x, y: point.y, buttons: event.buttons })
   }
 
-  function onPointerUp(event: ReactPointerEvent<HTMLCanvasElement>) {
+  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
     const point = canvasPoint(event)
     runStep({ type: 'pointerup', x: point.x, y: point.y })
     try {
@@ -432,16 +443,16 @@ export function CanvasHost(props: CanvasHostProps) {
         if (event.target === canvasRef.current) return
         handleKeyUp(event)
       }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
     >
       <canvas
         ref={canvasRef}
         tabIndex={0}
         aria-label={ariaLabel}
         style={{ display: 'block', touchAction: 'none', width: `${size.width}px`, height: `${size.height}px` }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
       />

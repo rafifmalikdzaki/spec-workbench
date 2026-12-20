@@ -106,11 +106,38 @@ def verify():
             expect(editor.locator(".board-mermaid-card svg")).to_be_visible()
             editor.get_by_role("button", name="Close details").click()
             editor.get_by_role("radio", name="Connect", exact=True).click()
-            editor.get_by_role("button", name="Select Frozen grouped split", exact=True).press(
-                "Enter"
+            # Connectors render on the canvas now, so drive the pointer gesture
+            # between handles and assert the persisted link instead of a wires path.
+            frozen = editor.get_by_role("button", name="Select Frozen grouped split", exact=True)
+            mermaid = editor.get_by_role("button", name="Select Mermaid", exact=True)
+            frozen_box = frozen.bounding_box()
+            mermaid_box = mermaid.bounding_box()
+            assert frozen_box and mermaid_box
+            editor.mouse.move(
+                frozen_box["x"] + frozen_box["width"] / 2,
+                frozen_box["y"] + frozen_box["height"] / 2,
             )
-            editor.get_by_role("button", name="Select Mermaid", exact=True).press("Enter")
-            expect(editor.locator(".board-wires path").first).to_be_visible()
+            editor.mouse.down()
+            editor.mouse.move(
+                mermaid_box["x"] + mermaid_box["width"] / 2,
+                mermaid_box["y"] + mermaid_box["height"] / 2,
+                steps=10,
+            )
+            editor.mouse.up()
+
+            def linked():
+                live_board = workspace.boards.get_board(study["id"])
+                ids = {item["title"]: item["id"] for item in live_board["items"]}
+                return any(
+                    link["from"] == ids["Frozen grouped split"] and link["to"] == ids["Mermaid"]
+                    for link in live_board["links"]
+                )
+
+            for _ in range(50):
+                if linked():
+                    break
+                editor.wait_for_timeout(100)
+            assert linked(), "connect gesture did not persist a link"
             editor.get_by_role("radio", name="Select", exact=True).click()
 
             editor.get_by_role("button", name="Design review", exact=True).click()
