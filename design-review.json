@@ -1,10 +1,10 @@
 {
   "dispositions": {
     "analysis": "No analysis behavior change in this unit. Listed as affected through the cumulative review path match since v0.1.0 and depends_on metrics.",
-    "architecture": "Redesign lanes integrated: canonical identifiers routed through legacy validators; persistent session secret stored in the workspace database so tokens survive restart; typed canvas scene model and pure reducer added under web/src/canvas with round-trip and invariant tests. ADR 0005 and ADR 0006 record the approved storage and canvas decisions. Behavior of existing board, review, and auth suites preserved.",
+    "architecture": "Redesign lanes integrated on this branch: canonical identifiers routed through legacy validators; persistent session secret in the workspace database; typed canvas scene model and pure reducer under web/src/canvas; hybrid storage kernel with content-addressed object store, versioned SQLite catalog, immutable scene snapshots, and offline migration from the legacy board database, verified against board documents, change history, review digests, and receipts. ADR 0005 and ADR 0006 record the decisions. Existing board, review, and auth behavior preserved by their suites.",
     "metrics": "No metrics behavior change in this unit. Listed as affected through the cumulative process design change since v0.1.0 and depends_on modeling.",
     "modeling": "No modeling behavior change in this unit. Listed as affected only through depends_on architecture."
   },
-  "impact": "6c0deb69960a671b68fb91a89a39bf0c5aa89ce2a2607773cb9f015205413483",
+  "impact": "3b85882a83786a1c06c259913bee8b1ceeab798100d4106429e17e4df793d675",
   "schema": 1
 }
