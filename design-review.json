@@ -1,10 +1,10 @@
 {
   "dispositions": {
     "analysis": "No analysis behavior change in this unit. Listed as affected through the cumulative review path match since v0.1.0 and depends_on metrics.",
-    "architecture": "Phase 2 redesign integrated: pure board domain extracted to board_domain.py with BoardStore delegating and identical semantics; catalog-backed WorkspaceService writes boards through scene objects with receipt, CAS, and batch parity tests against the legacy store; spec store migrate and verify wire the offline migration into the CLI with exit codes 0, 1, and 2; Canvas 2D scene renderer, connector routing, and hit-testing added under web/src/canvas with fake-context and geometry tests. No existing CLI, HTTP, or web behavior switched over in this phase; legacy adapters remain authoritative until the service cutover slice.",
+    "architecture": "Phase 3 redesign integrated: workspace snapshot service over catalog refs with spec store snapshot, log, and show commands (top-level checkpoint log untouched); pure canvas pointer and keyboard controller mirroring current BoardWorkspace gesture semantics, with committed actions reproducible through the scene reducer; S3-compatible object store backend using stdlib SigV4 signing, conditional writes, and corruption detection on read, tested against an in-process stub. Legacy CLI, HTTP, and web behavior remains authoritative until the cutover and React host slices.",
     "metrics": "No metrics behavior change in this unit. Listed as affected through the cumulative process design change since v0.1.0 and depends_on modeling.",
     "modeling": "No modeling behavior change in this unit. Listed as affected only through depends_on architecture."
   },
-  "impact": "afb33e6ad84539a13869436320ce31b5a823e90e1b2ba0e37ae55900b523a867",
+  "impact": "323b9c5f77becfe50519acb8efb08cf11559c680e7349543f7ce0c4be8565dc6",
   "schema": 1
 }
