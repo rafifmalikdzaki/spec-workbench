@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from '@ui-sdk/react/drawer'
@@ -15,20 +15,19 @@ import type { MenuData } from '@ui-sdk/core/menu'
 import { Diagram } from './App'
 import { readDraft, writeDraft } from './drafts'
 import { DesignReviews } from './DesignReviews'
-import { BoardConnections } from './BoardConnections'
 import { BoardFind } from './BoardFind'
-import { BoardMinimap } from './BoardMinimap'
 import { BoardSidebar } from './BoardSidebar'
 import { HelpDialog, NewBoard } from './BoardDialogs'
 import { Mosaic } from './Mosaic'
 import { artifactStatusChip, openRefLabel, refSummary, reviewStatusLabel } from './boardMeta'
-import {
-  clampScale, contentFits, DOT_STEP, fitCamera, itemPosition, marqueeRect, panBy, resizePatch, screenToWorld,
-  selectInMarquee, snapMoveDelta, SpatialGrid, viewportWorldRect, zoomAround, type Point,
-} from './boardEngine'
+import { CanvasHost } from './canvas/CanvasHost'
+import { Minimap } from './canvas/Minimap'
+import { NodeOverlays, reviewBadgeInfo } from './canvas/overlays'
+import type { SceneAction } from './canvas/reducer'
+import { clampScale, contentFits, fitCamera, itemPosition, panBy, zoomAround, type Point } from './boardEngine'
 import { Icon } from './icons'
 import { boardPath, expectedFields, useWorkspace } from './workspace'
-import type { Board, BoardSummary, Camera, Card, CardFields, Change, Edit, Failure, Gesture, Inspector, ItemKind, Operation, Option, QueueEntry, ReviewItems, Session, Thread, Tool } from './workspace'
+import type { Board, Camera, Card, CardFields, Change, Edit, Failure, Inspector, ItemKind, Operation, Option, ReviewItems, Thread, Tool } from './workspace'
 import './board.css'
 
 const initialCamera = { x: 76, y: 71, scale: 1 }
@@ -84,30 +83,9 @@ type DraftFields = Pick<CardFields, typeof draftKeys[number]>
 
 
 
-function gesturePatches(gesture: Gesture, x: number, y: number, snap: boolean): Record<string, Partial<CardFields>> | null {
-  if (gesture.kind === 'pan' || gesture.kind === 'marquee') return null
-  const dx = (x - gesture.x) / gesture.scale
-  const dy = (y - gesture.y) / gesture.scale
-  if (gesture.kind === 'move') {
-    const lead = gesture.items[0]
-    const delta = snapMoveDelta(lead, dx, dy, snap)
-    return Object.fromEntries(gesture.items.map(item => [item.id, {
-      x: Math.round(item.x + delta.dx), y: Math.round(item.y + delta.dy),
-    }]))
-  }
-  return { [gesture.item.id]: resizePatch(gesture.item, dx, dy, snap) }
-}
-
 function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false
   return target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable="true"]')
-}
-
-function isInteractiveTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false
-  return isEditableTarget(target) || !!target.closest(
-    'button, a, [role="button"], [role="radio"], [role="tab"], [role="menuitem"], [role="option"]',
-  )
 }
 
 function useElementSize(ref: RefObject<HTMLElement | null>) {
@@ -261,30 +239,6 @@ function ConflictNotice({ failure, board, accept, dismiss }: {
   </div>
 }
 
-function CardBody({ text }: { text: string }) {
-  const ref = useRef<HTMLParagraphElement>(null)
-  const [clipped, setClipped] = useState(false)
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-    // The paragraph is the flex child that takes the leftover card height, so
-    // scrollHeight can report the full text even while overflow hides it.
-    const measure = () => {
-      const style = getComputedStyle(node)
-      const room = node.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-      const fits = room > 0 && node.scrollHeight <= room + 1
-      // The full text is also the tooltip whenever a fade is drawn or the cut
-      // cannot be proven to fit.
-      setClipped(!fits)
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [text])
-  return <p ref={ref} data-clipped={clipped || undefined} title={clipped ? text : undefined}>{text}</p>
-}
-
 function useNarrowViewport() {
   const query = '(max-width: 750px)'
   const [narrow, setNarrow] = useState(() => window.matchMedia?.(query).matches ?? false)
@@ -330,6 +284,88 @@ function inertWhen(condition: boolean) {
   return condition ? { inert: true, 'aria-busy': true } : {}
 }
 
+export function sceneActionsToOperations(actions: SceneAction[], board: Board): Operation[] {
+  const operations: Operation[] = []
+  const byId = new Map(board.items.map(item => [item.id, item]))
+  const takenTitles = new Set(board.items.map(item => item.title))
+  for (const action of actions) {
+    switch (action.type) {
+      case 'move-nodes':
+        for (const move of action.moves) {
+          const item = byId.get(move.id)
+          if (item) operations.push({
+            kind: 'item_edit', item_id: item.id, patch: { x: move.x, y: move.y },
+            expected: expectedFields(item, { x: move.x, y: move.y }),
+          })
+        }
+        break
+      case 'resize-node': {
+        const item = byId.get(action.id)
+        if (item) operations.push({
+          kind: 'item_edit', item_id: item.id, patch: { width: action.width, height: action.height },
+          expected: expectedFields(item, { width: action.width, height: action.height }),
+        })
+        break
+      }
+      case 'add-node':
+        operations.push({
+          kind: 'item_add',
+          item: {
+            id: action.node.id, kind: action.node.kind, title: action.node.title, text: action.node.text,
+            ref: action.node.ref, x: action.node.x, y: action.node.y,
+            width: action.node.width, height: action.node.height,
+          },
+        })
+        break
+      case 'remove-nodes':
+        for (const id of action.ids) {
+          operations.push({ kind: 'item_remove', item_id: id, expected_revision: board.revision })
+        }
+        break
+      case 'add-connector':
+        if (action.connector.from.kind === 'node' && action.connector.to.kind === 'node') {
+          operations.push({
+            kind: 'link_add',
+            link: {
+              id: action.connector.id, from: action.connector.from.nodeId,
+              to: action.connector.to.nodeId, label: action.connector.label,
+            },
+          })
+        }
+        break
+      case 'remove-connector':
+        if (board.links.some(link => link.id === action.id)) {
+          operations.push({ kind: 'link_remove', link_id: action.id })
+        }
+        break
+      case 'duplicate-nodes':
+        for (const copy of action.copies) {
+          const source = byId.get(copy.sourceId)
+          if (!source) continue
+          const base = `${source.title.slice(0, 154)} copy`
+          let title = base
+          for (let index = 2; takenTitles.has(title); index++) title = `${base} ${index}`
+          takenTitles.add(title)
+          operations.push({
+            kind: 'item_add',
+            item: {
+              id: copy.id, kind: source.kind, title, text: source.text, ref: source.ref,
+              x: source.x + 24, y: source.y + 24, width: source.width, height: source.height,
+            },
+          })
+        }
+        break
+      case 'add-layer':
+      case 'move-nodes-to-layer':
+      case 'reorder-layers':
+      case 'undo':
+      case 'redo':
+        break
+    }
+  }
+  return operations
+}
+
 export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
   onOpenDesign: (id?: string) => void
   active?: boolean
@@ -345,15 +381,10 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
   const [inspector, setInspector] = useState<Inspector>(null)
   const [selected, setSelected] = useState('')
   const [selection, setSelection] = useState<string[]>([])
-  const [connectionStart, setConnectionStart] = useState('')
   const [creating, setCreating] = useState(false)
-  const [dragging, setDragging] = useState<Record<string, Partial<CardFields>>>()
-  const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number }>()
-  const [connectPoint, setConnectPoint] = useState<Point>()
   const [snapToGrid, setSnapToGrid] = useState(true)
   const [minimapOpen, setMinimapOpen] = useState(true)
   const [finding, setFinding] = useState(false)
-  const [spaceHeld, setSpaceHeld] = useState(false)
   const [resetEditor, setResetEditor] = useState(0)
   const [rename, setRename] = useState<{ title: string; revision: number }>()
   const [pinnedReview, setPinnedReview] = useState<string>()
@@ -361,15 +392,11 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
   const viewport = useRef<HTMLDivElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
   const stageSize = useElementSize(viewport)
-  const gesture = useRef<Gesture | null>(null)
-  const spaceDown = useRef(false)
   const skipNextFit = useRef(false)
   const selectedItem = board?.items.find(item => item.id === selected)
   const selectedThreads = board?.threads.filter(thread => thread.item_id === selected) ?? []
   const selectedItems = board?.items.filter(item => selection.includes(item.id)) ?? []
   const editing = session?.actor.role === 'admin' || session?.actor.role === 'editor'
-  const shownItems = board?.items.map(item => dragging?.[item.id] ? { ...item, ...dragging[item.id] } : item) ?? []
-  const itemsIndex = useMemo(() => new SpatialGrid(board?.items ?? [], 512), [board?.items])
   const availableBoards = boards.filter(item => item.id !== boardId).map(item => ({ value: 'board:' + item.id, label: item.title }))
   const artifacts = session?.manifest ? ['protocol', ...Object.keys(session.manifest.processes), ...Object.keys(session.manifest.diagrams)] : []
   useEffect(() => {
@@ -417,10 +444,6 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     setInspector(null)
     setSelected('')
     setSelection([])
-    setConnectionStart('')
-    setConnectPoint(undefined)
-    setMarquee(undefined)
-    setDragging(undefined)
     setFinding(false)
     setRename(undefined)
     setPinnedReview(undefined)
@@ -476,7 +499,9 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     return () => target.removeEventListener('wheel', wheel)
   }, [])
 
-  const chooseTool = (mode: Tool) => { setTool(mode); setConnectionStart(''); setConnectPoint(undefined) }
+  const chooseTool = (mode: Tool) => { setTool(mode) }
+  const insideCanvas = (event: globalThis.KeyboardEvent) =>
+    !!viewport.current?.contains(event.target as Node)
 
   // One controller the Menu and its trigger share, so `a` can open the menu
   // they render. A controlled `open` prop fights the menu's own dismissal in
@@ -493,15 +518,15 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     addMenuHandle.open({ focus: 'first', reason: 'shortcut', event })
   }, { description: 'Open Add', when: () => active && !!board && editing })
 
-  useShortcut('v', event => { event.preventDefault(); chooseTool('select') },
+  useShortcut('v', event => { if (insideCanvas(event)) return; event.preventDefault(); chooseTool('select') },
     { description: 'Select tool', when: () => active && !!board && !addOpen })
-  useShortcut('h', event => { event.preventDefault(); chooseTool('pan') },
+  useShortcut('h', event => { if (insideCanvas(event)) return; event.preventDefault(); chooseTool('pan') },
     { description: 'Pan tool', when: () => active && !!board && !addOpen })
-  useShortcut('c', event => { event.preventDefault(); chooseTool('connect') },
+  useShortcut('c', event => { if (insideCanvas(event)) return; event.preventDefault(); chooseTool('connect') },
     { description: 'Connect tool', when: () => active && !!board && editing && !addOpen })
-  useShortcut('m', event => { event.preventDefault(); setMinimapOpen(open => !open) },
+  useShortcut('m', event => { if (insideCanvas(event)) return; event.preventDefault(); setMinimapOpen(open => !open) },
     { description: 'Toggle minimap', when: () => active && !!board && !addOpen })
-  useShortcut('g', event => { event.preventDefault(); setSnapToGrid(snap => !snap) },
+  useShortcut('g', event => { if (insideCanvas(event)) return; event.preventDefault(); setSnapToGrid(snap => !snap) },
     { description: 'Toggle snap to grid', when: () => active && !!board && !addOpen })
 
   // While Add is open, its items answer their own letter, as the menu shows.
@@ -527,32 +552,12 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
 
   useEffect(() => {
     if (!active) return
-    const stop = () => { spaceDown.current = false; setSpaceHeld(false) }
-    const down = (event: globalThis.KeyboardEvent) => {
-      if (event.code !== 'Space' || event.repeat || addOpen || isInteractiveTarget(event.target)) return
-      if (event.defaultPrevented) return
-      event.preventDefault()
-      spaceDown.current = true
-      setSpaceHeld(true)
-    }
-    const up = (event: globalThis.KeyboardEvent) => { if (event.code === 'Space') stop() }
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    window.addEventListener('blur', stop)
-    return () => {
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('keyup', up)
-      window.removeEventListener('blur', stop)
-    }
-  }, [active, addOpen])
-
-  useEffect(() => {
-    if (!active) return
     const press = (event: globalThis.KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey) {
         const key = event.key.toLowerCase()
         if (key === 'd') {
           if (isEditableTarget(event.target)) return
+          if (viewport.current?.contains(event.target as Node)) return
           event.preventDefault()
           if (editing && selection.length && !addOpen && !event.repeat) void duplicateSelection()
           return
@@ -582,9 +587,21 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     setSelected('')
   }
 
-  async function duplicateSelection() {
-    if (!board || !editing || !selection.length) return
-    const originals = board.items.filter(item => selection.includes(item.id))
+  function handleHostSelectionChange(ids: string[]) {
+    setSelection(ids)
+    setSelected(ids.length === 1 ? ids[0] : '')
+    setInspector(null)
+  }
+
+  function handleSceneDispatch(actions: SceneAction[]) {
+    if (!editing || !board) return
+    for (const operation of sceneActionsToOperations(actions, board)) void apply(operation)
+  }
+
+  async function duplicateSelection(ids?: string[]) {
+    const wanted = ids ?? selection
+    if (!board || !editing || !wanted.length) return
+    const originals = board.items.filter(item => wanted.includes(item.id))
     if (!originals.length) return
     const taken = new Set(board.items.map(item => item.title))
     const created: string[] = []
@@ -608,25 +625,15 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     }
   }
 
-  // Opening from a click must not fit: the click lands in the frame that also
-  // shows the inspector, so a fit here would hide the card being inspected.
   function openItem(item: Card) {
-    if (tool === 'connect' && editing) {
-      if (!connectionStart) {
-        setConnectionStart(item.id)
-        setConnectPoint(undefined)
-        return
-      }
-      if (connectionStart === item.id) { setConnectionStart(''); setConnectPoint(undefined); return }
-      const from = connectionStart
-      setConnectionStart('')
-      setConnectPoint(undefined)
-      void apply({ kind: 'link_add', link: { id: uid(), from, to: item.id, label: '' } })
-      return
-    }
     setSelection([item.id])
     setInspector('item')
     setSelected(item.id)
+  }
+
+  function openItemById(id: string) {
+    const item = board?.items.find(candidate => candidate.id === id)
+    if (item) openItem(item)
   }
 
   async function createItem(kind: ItemKind) {
@@ -661,10 +668,6 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     }
   }
 
-  // Pointer presses open the inspector from the gesture that ends them (see
-  // finishGesture), so the click that follows a press must stay inert. Keyboard
-  // activation opens here instead: preventDefault consumes the keypress, so the
-  // native click never fires and one keypress opens the inspector exactly once.
   function activateByKey(event: KeyboardEvent<HTMLElement>, item: Card) {
     if (event.key !== 'Enter' && event.key !== ' ') {
       moveByKey(event, item)
@@ -672,150 +675,9 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     }
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
     event.preventDefault()
+    event.stopPropagation()
     if (event.shiftKey) toggleSelection(item.id)
     else openItem(item)
-  }
-
-  function startGesture(event: PointerEvent<HTMLElement>, item?: Card, resizing = false) {
-    if (event.button !== 0 && event.button !== 1) return
-    if (finding) setFinding(false)
-    const context = { pointer: event.pointerId, x: event.clientX, y: event.clientY, scale: camera.scale }
-    if (item) {
-      event.stopPropagation()
-      if (tool === 'connect') { event.preventDefault(); openItem(item); return }
-      if (resizing && editing && tool === 'select' && event.button === 0) {
-        if (!selection.includes(item.id)) {
-          setSelection([item.id])
-          setSelected(item.id)
-          setInspector(null)
-        }
-        gesture.current = { ...context, kind: 'resize', item }
-      } else if (tool === 'pan' || event.button === 1 || spaceDown.current) {
-        gesture.current = { ...context, kind: 'pan', camera }
-      } else if (tool === 'select' && event.button === 0 && (event.shiftKey || event.metaKey || event.ctrlKey)) {
-        event.preventDefault()
-        toggleSelection(item.id)
-        return
-      } else if (editing && tool === 'select' && event.button === 0) {
-        let activeItems: Card[]
-        if (selection.includes(item.id) && selection.length > 0) {
-          activeItems = board?.items.filter(candidate => selection.includes(candidate.id)) ?? [item]
-        } else {
-          setSelection([item.id])
-          setSelected(item.id)
-          setInspector(null)
-          activeItems = [item]
-        }
-        activeItems = [item, ...activeItems.filter(candidate => candidate.id !== item.id)]
-        gesture.current = { ...context, kind: 'move', items: activeItems }
-      } else {
-        openItem(item)
-        return
-      }
-    } else {
-      const background = event.target === event.currentTarget || (event.target as HTMLElement).classList.contains('board-world')
-      if (!background && event.button !== 1) return
-      if (event.button === 1 || tool === 'pan' || spaceDown.current) {
-        gesture.current = { ...context, kind: 'pan', camera }
-      } else if (tool === 'connect') {
-        setConnectionStart('')
-        setConnectPoint(undefined)
-        return
-      } else if (tool === 'select' && event.button === 0) {
-        const bounds = viewport.current?.getBoundingClientRect()
-        if (!bounds) return
-        gesture.current = { ...context, kind: 'marquee' }
-        setMarquee({ x: event.clientX - bounds.left, y: event.clientY - bounds.top, width: 0, height: 0 })
-      } else return
-    }
-    try { viewport.current?.setPointerCapture(event.pointerId) } catch { /* A released pointer can finish before capture. */ }
-  }
-
-  function moveGesture(event: PointerEvent<HTMLDivElement>) {
-    const current = gesture.current
-    if (!current || current.pointer !== event.pointerId) return
-    if (current.kind === 'pan') {
-      setCamera({ ...current.camera, x: current.camera.x + event.clientX - current.x,
-        y: current.camera.y + event.clientY - current.y })
-    } else if (current.kind === 'marquee') {
-      const bounds = viewport.current?.getBoundingClientRect()
-      if (!bounds) return
-      setMarquee(marqueeRect(
-        { x: current.x - bounds.left, y: current.y - bounds.top },
-        { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
-      ))
-    } else {
-      const patches = gesturePatches(current, event.clientX, event.clientY, snapToGrid)
-      if (patches) setDragging(patches)
-    }
-  }
-
-  function trackConnect(event: PointerEvent<HTMLDivElement>) {
-    if (tool !== 'connect' || !connectionStart) {
-      if (connectPoint) setConnectPoint(undefined)
-      return
-    }
-    const bounds = viewport.current?.getBoundingClientRect()
-    if (!bounds) return
-    setConnectPoint(screenToWorld(camera, event.clientX - bounds.left, event.clientY - bounds.top))
-  }
-
-  function finishGesture(event: PointerEvent<HTMLDivElement>, cancelled = false) {
-    const current = gesture.current
-    if (!current || current.pointer !== event.pointerId) return
-    gesture.current = null
-    if (cancelled) {
-      setDragging(undefined)
-      setMarquee(undefined)
-      return
-    }
-    if (current.kind === 'pan') return
-    if (current.kind === 'marquee') {
-      const bounds = viewport.current?.getBoundingClientRect()
-      const screen = bounds ? marqueeRect(
-        { x: current.x - bounds.left, y: current.y - bounds.top },
-        { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
-      ) : null
-      setMarquee(undefined)
-      const moved = Math.abs(event.clientX - current.x) + Math.abs(event.clientY - current.y) >= 4
-      if (moved && screen && screen.width > 0 && screen.height > 0) {
-        const start = screenToWorld(camera, screen.x, screen.y)
-        const end = screenToWorld(camera, screen.x + screen.width, screen.y + screen.height)
-        const ids = selectInMarquee(shownItems, {
-          x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y,
-        }, false, itemsIndex)
-        setSelection(ids)
-        setSelected(ids.length === 1 ? ids[0] : '')
-        setInspector(null)
-        setConnectionStart('')
-        setConnectPoint(undefined)
-      } else {
-        clearSelection()
-        setInspector(null)
-        setConnectionStart('')
-        setConnectPoint(undefined)
-      }
-      return
-    }
-    if (Math.abs(event.clientX - current.x) + Math.abs(event.clientY - current.y) < 4) {
-      setDragging(undefined)
-      // A stationary press on a card is a click: select it and open its details.
-      // A resize corner only ever resizes, so it never opens anything.
-      if (current.kind === 'move') openItem(current.items[0])
-      return
-    }
-    const patches = gesturePatches(current, event.clientX, event.clientY, snapToGrid)
-    if (!patches) return
-    const overlay = patches
-    setDragging(overlay)
-    const entries = current.kind === 'move' ? current.items : [current.item]
-    const jobs = entries.map(item => {
-      const patch = patches[item.id]
-      if (!patch) return Promise.resolve(undefined)
-      return apply({ kind: 'item_edit', item_id: item.id, patch,
-        expected: expectedFields(item, patch) })
-    })
-    void Promise.all(jobs).finally(() => setDragging(previous => previous === overlay ? undefined : previous))
   }
 
   function moveByKey(event: KeyboardEvent<HTMLElement>, item: Card) {
@@ -823,6 +685,7 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     const direction = movement[event.key]
     if (!direction || !editing) return
     event.preventDefault()
+    event.stopPropagation()
     const step = event.shiftKey ? 48 : 16
     const moving = selection.includes(item.id) && selectedItems.length > 1 ? selectedItems : [item]
     for (const target of moving) {
@@ -978,13 +841,6 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
 
   const boardSidebar = <BoardSidebar boards={boards} boardId={boardId} editing={!!editing}
     session={session} onSelect={workspace.select} onCreate={() => setCreating(true)} />
-  const cullOffscreen = shownItems.length > 120 && stageSize.width > 0 && stageSize.height > 0
-  const visibleIds = cullOffscreen
-    ? new Set(itemsIndex.query(viewportWorldRect(camera, stageSize.width, stageSize.height, 800))
-      .map(item => item.id)) : null
-  const renderedItems = visibleIds
-    ? shownItems.filter(item => visibleIds.has(item.id) || selection.includes(item.id) || dragging?.[item.id] !== undefined)
-    : shownItems
   const showSelectionBar = selection.length > 0 && (selection.length > 1 || inspector !== 'item')
   const compactStage = stageSize.width > 0 && stageSize.width < 760
   const showMinimap = !narrow && minimapOpen && stageSize.width >= 840 && !!board && board.items.length > 0
@@ -1068,98 +924,42 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
       }} />}
     <main className="board-space" data-compact={compactStage || undefined}>
       <section className="board-stage" aria-label="Sketch board" {...inertWhen(narrow && inspectorOpen)}>
-        <div className="board-canvas" ref={viewport} data-tool={tool} data-space={spaceHeld || undefined} hidden={narrow}
-          onPointerDown={event => startGesture(event)}
-          onPointerMove={event => { moveGesture(event); trackConnect(event) }}
-          onPointerLeave={() => { if (connectPoint) setConnectPoint(undefined) }}
-          onPointerUp={event => finishGesture(event)}
-          onPointerCancel={event => finishGesture(event, true)} tabIndex={0}
-          aria-label="Board canvas" style={{
-            backgroundPosition: `${camera.x}px ${camera.y}px`,
-            backgroundSize: `${Math.max(6, DOT_STEP * camera.scale)}px ${Math.max(6, DOT_STEP * camera.scale)}px`,
-          }} onKeyDown={event => {
-            if (event.key === 'Escape') {
-              chooseTool('select')
-              setInspector(null)
-              clearSelection()
-            }
-            if (event.currentTarget !== event.target) return
-            if (event.key === '+' || event.key === '=') { event.preventDefault(); zoom(1.2); return }
-            if (event.key === '-') { event.preventDefault(); zoom(1 / 1.2); return }
-            if (event.key === '0') { event.preventDefault(); fit(); return }
-            const pans: Record<string, [number, number]> = {
-              ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
-            }
-            const pan = pans[event.key]
-            if (pan) {
-              event.preventDefault()
-              const step = event.shiftKey ? 120 : 40
-              setCamera(view => panBy(view, pan[0] * step, pan[1] * step))
-            }
-          }}>
-          <div className="board-world" style={{ transform: `translate(${camera.x}px,${camera.y}px) scale(${camera.scale})` }}>
-            <BoardConnections items={shownItems} links={board?.links ?? []} selectedIds={selection}
-              connectionStart={connectionStart} connectPoint={connectPoint} />
-            {[...renderedItems].sort((a, b) => Number(b.kind === 'frame') - Number(a.kind === 'frame')).map(item => {
-              const comments = board?.threads.filter(thread => thread.item_id === item.id && !thread.resolved).length ?? 0
-              const linked = linkedBoardFor(item)
-              const summary = item.ref ? refSummary(item.ref, session, linked) : ''
-              const itemReviews = reviewsForItem(item.id)
-              const blockedReview = itemReviews.find(review => review.blocked)
-              const badgeReview = blockedReview ?? itemReviews[0]
-              const itemReviewLabel = blockedReview ? 'Blocked' : itemReviews.length ? 'In review' : ''
-              return <article key={item.id} data-kind={item.kind} className="board-card"
-                data-selected={selection.includes(item.id)}
-                data-from={connectionStart === item.id}
-                style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
-                onPointerDown={event => {
-                  const control = (event.target as HTMLElement).closest('button')
-                  if (control && !control.classList.contains('board-card-handle')) return
-                  startGesture(event, item)
-                }}>
-                {item.kind !== 'frame' && (['top', 'right', 'bottom', 'left'] as const).map(side =>
-                  <span key={side} className="board-port" data-side={side} aria-hidden="true" />)}
-                <Button className="board-card-handle" onKeyDown={event => activateByKey(event, item)} onClick={event => {
-                    if (event.detail === 0) openItem(item)
-                  }}
-                  aria-label={'Select ' + item.title}>
-                  <span className="board-card-icon" aria-hidden="true">
-                    <Icon name={item.kind === 'mermaid' ? 'diagram' : item.kind === 'link' ? 'external'
-                      : item.kind === 'note' ? 'note' : item.kind === 'frame' ? 'frame' : 'process'} size={14} />
-                  </span>
-                  <strong>{item.title}</strong>
-                  {comments > 0 && <small aria-label={`${comments} open threads`}>{comments}</small>}
-                </Button>
-                {item.kind === 'mermaid' && item.text.trim()
-                  ? <div className="board-mermaid-card"><Diagram source={item.text} /></div>
-                  : item.text && <CardBody text={item.text} />}
-                {!item.text && summary && <span className="board-card-meta" title={summary}>{summary}</span>}
-                {(() => {
-                  const artifactChip = artifactStatusChip(session, item, itemReviews.length > 0)
-                  const hasBadges = !!(linked?.review_status || item.ref?.startsWith('review:') || itemReviews.length || artifactChip)
-                  if (!hasBadges) return null
-                  return <div className="board-card-badges">
-                    {linked?.review_status && <span className="board-review-badge">{reviewStatusLabel(linked.review_status.status)}</span>}
-                    {item.ref?.startsWith('review:') && <span className="board-review-badge">Pinned review</span>}
-                    {itemReviews.length > 0 && <Button className="board-review-badge" data-blocked={blockedReview ? true : undefined}
-                      aria-label={`${itemReviewLabel}: ${badgeReview.title}`}
-                      onClick={() => openReviewPanel(itemReviews.length === 1 ? itemReviews[0].id : undefined)}>{itemReviewLabel}</Button>}
-                    {artifactChip && <span className="board-review-badge" data-artifact-state={artifactChip.toLowerCase().replace(' ', '-')}>{artifactChip}</span>}
-                  </div>
-                })()}
-                {item.ref && <Button className="board-card-link" disabled={item.ref.startsWith('artifact:') && !session?.manifest}
-                  onClick={() => openRef(item.ref!)}>{openRefLabel(item.ref)}</Button>}
-                {editing && tool === 'select' && selected === item.id && <Button className="board-resize"
-                  aria-label={'Resize ' + item.title} onPointerDown={event => startGesture(event, item, true)}>
-                  <span className="board-resize-grip" aria-hidden="true" /></Button>}
-              </article>
-            })}
-          </div>
-          {marquee && (marquee.width > 0 || marquee.height > 0) && <div className="board-marquee" aria-hidden="true" style={{
-            left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height,
-          }} />}
+        <div ref={viewport} className="board-host" style={{ position: 'absolute', inset: 0 }} hidden={narrow}>
+          {board && !narrow && <CanvasHost
+            board={board}
+            camera={camera}
+            onCameraChange={setCamera}
+            tool={tool}
+            snapToGrid={snapToGrid}
+            onDispatch={handleSceneDispatch}
+            onSelectionChange={handleHostSelectionChange}
+            selectedIds={selection}
+            onToolChange={setTool}
+            onSnapChange={setSnapToGrid}
+            onOpenItem={openItemById}
+            onDuplicateRequest={ids => { void duplicateSelection(ids) }}
+            onUndoRequest={() => {}}
+            onRedoRequest={() => {}}
+            onToggleMinimap={() => setMinimapOpen(open => !open)}
+            ids={uid}
+          >
+            <NodeOverlays
+              items={board.items}
+              camera={camera}
+              viewport={stageSize}
+              selectedIds={selection}
+              session={session}
+              threads={board.threads}
+              linkedBoardFor={linkedBoardFor}
+              reviewsForItem={reviewsForItem}
+              onOpenItem={openItem}
+              onCardKeyDown={activateByKey}
+              onOpenRef={openRef}
+              onOpenReview={reviewId => openReviewPanel(reviewId)}
+            />
+          </CanvasHost>}
         </div>
-        {showMinimap && board && <BoardMinimap items={shownItems} links={board.links} camera={camera}
+        {showMinimap && board && <Minimap items={board.items} links={board.links} camera={camera}
           viewport={stageSize} selectedIds={selection} onNavigate={centerOn} />}
         {showSelectionBar && board && !narrow && <div className="board-selection-bar" role="toolbar" aria-label="Selection actions">
           <span className="board-selection-count"><strong>{selection.length}</strong> selected</span>
@@ -1203,9 +1003,7 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
             const linked = linkedBoardFor(item)
             const summary = item.ref ? refSummary(item.ref, session, linked) : ''
             const itemReviews = reviewsForItem(item.id)
-            const blockedReview = itemReviews.find(review => review.blocked)
-            const badgeReview = blockedReview ?? itemReviews[0]
-            const itemReviewLabel = blockedReview ? 'Blocked' : itemReviews.length ? 'In review' : ''
+            const { blockedReview, badgeReview, label: itemReviewLabel } = reviewBadgeInfo(itemReviews)
             const chip = linked?.review_status
               ? reviewStatusLabel(linked.review_status.status)
               : artifactStatusChip(session, item, itemReviews.length > 0)
@@ -1247,7 +1045,7 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
           </div>}
         </div>}
         <div className="board-stage-status">
-          <div>{tool === 'connect' ? (connectionStart ? 'Select a destination' : 'Select a starting item') :
+          <div>{tool === 'connect' ? 'Drag from an item to connect it' :
             workspace.pending ? 'Saving…' : connection === 'offline' ? 'Reconnecting…' : board ? `Revision ${board.revision}` : ''}
           </div>
           {/* The canvas bar is hidden once the cards read as a list, so the

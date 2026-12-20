@@ -779,6 +779,154 @@ def _format_evidence(args, result, color):
     return design.json_bytes(result).decode().rstrip()
 
 
+def _format_store(result, color):
+    if result.get("error"):
+        lines = [_paint(f"Error: {result['error']}", "red", color)]
+        for conflict in result.get("conflicts") or []:
+            lines.append(
+                "  conflict:"
+                f" board={conflict.get('board', '-')}"
+                f" item={conflict.get('item', '-')}"
+                f" field={conflict.get('field', '-')}"
+                f" ours={conflict.get('ours')!r}"
+                f" theirs={conflict.get('theirs')!r}"
+            )
+        return "\n".join(lines)
+    if "fast_forward" in result:
+        boards = result.get("merged_board_ids") or result.get("board_ids") or []
+        head = (result.get("head") or "-")[:12]
+        action = "Fast-forwarded" if result.get("fast_forward") else "Merged"
+        return _paint(
+            f"{action} {result.get('source', '')} · head={head} · boards={len(boards)}",
+            "green",
+            color,
+        )
+    if "objects_copied" in result:
+        lines = [
+            _paint(
+                f"Synced {result.get('objects_copied', 0)} objects"
+                f" · refs moved={result.get('refs_moved', 0)}"
+                f" · refs skipped={result.get('refs_skipped', 0)}",
+                "green" if not result.get("conflicts") else "yellow",
+                color,
+            )
+        ]
+        for conflict in result.get("conflicts") or []:
+            lines.append(
+                f"  conflict: ref={conflict.get('ref', '-')}"
+                f" destination={conflict.get('destination')}"
+                f" source={conflict.get('source')}"
+            )
+        return "\n".join(lines)
+    if "examined" in result:
+        verb = "Would delete" if result.get("dry_run") else "Deleted"
+        return _paint(
+            f"{verb} {len(result.get('deleted') or [])} objects"
+            f" · examined={result.get('examined', 0)}"
+            f" · referenced={result.get('referenced', 0)}"
+            f" · kept_recent={len(result.get('kept_recent') or [])}"
+            f" · kept_no_delete={len(result.get('kept_no_delete') or [])}",
+            "yellow" if result.get("dry_run") else "green",
+            color,
+        )
+    if "snapshots" in result:
+        snapshots = result.get("snapshots") or []
+        if not snapshots:
+            return "No snapshots."
+        return _table(
+            ["DIGEST", "BRANCH", "CREATED", "ACTOR", "BOARDS", "MESSAGE"],
+            [
+                [
+                    item["digest"][:12],
+                    item.get("branch") or "main",
+                    item["created_at"],
+                    item["actor"],
+                    item["board_count"],
+                    item["message"],
+                ]
+                for item in snapshots
+            ],
+        )
+    if "branches" in result:
+        branches = result.get("branches") or []
+        if not branches:
+            return "No branches."
+        return _table(
+            ["BRANCH", "HEAD", "SNAPSHOTS", "CURRENT"],
+            [
+                [
+                    item["name"],
+                    (item.get("head") or "-")[:12],
+                    item.get("snapshot_count", 0),
+                    "current" if item.get("is_current") else "-",
+                ]
+                for item in branches
+            ],
+        )
+    if "scene_digest" in result and "board_id" in result:
+        return _paint(
+            f"Restored board {result['board_id']} to {result['scene_digest']} "
+            f"from snapshot {result.get('snapshot_digest', '')}",
+            "green",
+            color,
+        )
+    if "name" in result and "head" in result and "snapshot_count" in result:
+        verb = "Switched to" if "previous_branch" in result else "Created branch"
+        head = (result.get("head") or "-")[:12]
+        return _paint(
+            f"{verb} {result['name']} · head={head} · snapshots={result['snapshot_count']}",
+            "green",
+            color,
+        )
+    if "board_heads" in result:
+        parent = result.get("parent")
+        lines = [
+            _paint(f"Snapshot: {result['digest']}", "bold", color),
+            f"Created: {result['created_at']} · Actor: {result['actor']}",
+            f"Message: {result['message']}",
+            f"Branch: {result.get('branch') or 'main'} · Parent: {(parent or '-')[:12]}",
+            f"Boards: {result['board_count']}",
+        ]
+        heads = result.get("board_heads") or []
+        if heads:
+            lines.append("")
+            lines.append(
+                _table(
+                    ["BOARD", "TITLE", "REV", "DIGEST"],
+                    [
+                        [head["id"], head["title"], head["revision"], head["digest"][:12]]
+                        for head in heads
+                    ],
+                )
+            )
+        return "\n".join(lines)
+    if "digest" in result and "board_count" in result:
+        parent = result.get("parent")
+        return _paint(
+            f"Snapshot {result['digest']} · branch={result.get('branch') or 'main'}"
+            f" · parent={(parent or '-')[:12]} · boards={result['board_count']}"
+            f" · {result['created_at']}",
+            "green",
+            color,
+        )
+    labels = {
+        "planned": ("Migration planned", "cyan"),
+        "applied": ("Migration applied", "green"),
+        "verified": ("Store verified", "green"),
+        "failed": ("Store check failed", "red"),
+    }
+    label, role = labels.get(result.get("status"), ("Store", "bold"))
+    lines = [_paint(f"{label}: {result.get('destination', '')}", role, color)]
+    counts = result.get("counts") or {}
+    if counts:
+        lines.append(" · ".join(f"{key}={value}" for key, value in counts.items()))
+    failures = result.get("failures") or []
+    if failures:
+        lines.append(_paint("Failures:", "red", color))
+        lines.extend(f"  - {failure}" for failure in failures)
+    return "\n".join(lines)
+
+
 def render(args, result, *, color=False):
     if isinstance(result, str):
         return result
@@ -803,6 +951,8 @@ def render(args, result, *, color=False):
         return _format_config(result, color)
     if command == "doctor":
         return _format_doctor(result, color)
+    if command == "store":
+        return _format_store(result, color)
     if command == "dag":
         return _format_dag(result, color)
     if command in {"repro", "check"}:

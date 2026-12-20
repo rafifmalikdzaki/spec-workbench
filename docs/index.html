@@ -75,7 +75,7 @@
       <div class="container hero-inner">
         <a class="announce" href="#board">
           <span class="announce-tag">Announcing</span>
-          <span>Spec Workbench 0.1 — spatial boards, reviewable pipelines, and evidence in one local tool</span>
+          <span>Spec Workbench — spatial boards, a versioned object store, and evidence in one local tool</span>
           <span class="announce-arrow" aria-hidden="true">→</span>
         </a>
         <h1 id="hero-title">Research work,<br><em>with a paper trail.</em></h1>
@@ -152,7 +152,7 @@
           </div>
           <div class="stat">
             <dt>0</dt>
-            <dd><strong>Hosted dependencies</strong><span>for local review: Git and one SQLite file on loopback.</span></dd>
+            <dd><strong>Hosted dependencies</strong><span>for local review: Git, SQLite, and an object store on loopback.</span></dd>
           </div>
           <div class="stat">
             <dt>MIT</dt>
@@ -179,7 +179,7 @@
               <span class="tag tag-new">New engine</span>
             </div>
             <h3>A board that can keep up.</h3>
-            <p>Sketch a study with process cards, notes, Mermaid diagrams, frames, and links. Marquee-select, move a group, snap to the grid, duplicate, find, and steer by minimap. Every gesture becomes an idempotent operation.</p>
+            <p>Sketch a study with process cards, notes, Mermaid diagrams, frames, and links. Marquee-select, move a group, snap to the grid, duplicate, find, and steer by minimap. An in-house Canvas 2D engine draws shape-bound connectors while DOM overlays carry rich card bodies, and every gesture becomes an idempotent operation.</p>
             <ul class="key-list" aria-label="Canvas shortcuts">
               <li><kbd>V</kbd><kbd>H</kbd><kbd>C</kbd><span>tools</span></li>
               <li><kbd>Ctrl/⌘</kbd><kbd>F</kbd><span>find a card</span></li>
@@ -331,7 +331,7 @@
       <div class="container local-grid">
         <div class="local-copy" data-reveal>
           <span class="kicker kicker-light">Local-first by architecture</span>
-          <h2 id="trust-title">Your study stays a Git repo and one SQLite file.</h2>
+          <h2 id="trust-title">Your study stays a Git repo, with its store on your disk.</h2>
           <p>No account and no cloud dependency for local review. The server binds loopback, validates origin and token on writes, and serves the browser app under a strict same-origin CSP. When a team is ready to share, the same operations run behind an authenticating HTTPS proxy.</p>
           <div class="local-actions">
             <a class="button button-light" href="https://github.com/rafifmalikdzaki/spec-workbench/blob/main/docs/design/architecture.md" target="_blank" rel="noreferrer">Read the architecture</a>
@@ -341,7 +341,7 @@
         <ul class="trust-list" data-reveal>
           <li>
             <span class="trust-index">01</span>
-            <div><h3>Git + SQLite</h3><p>Design records, locks, and checkpoint tags live in Git. Boards, threads, and pinned reviews live in <code>.spec-workbench/boards.sqlite3</code>.</p></div>
+            <div><h3>Git + SQLite, then an object store</h3><p>Design records, locks, and checkpoint tags live in Git. Boards, threads, and pinned reviews live in <code>.spec-workbench/boards.sqlite3</code> by default, or in a versioned object store under <code>.spec-workbench/store/</code> after <code>spec store migrate</code>: content-addressed snapshots behind a small catalog, with branches, three-way merge, and sync from the CLI.</p></div>
           </li>
           <li>
             <span class="trust-index">02</span>
@@ -404,6 +404,7 @@ uv run spec serve --port 8790</code></pre>
               <li>Git-backed design manifest, lock, and checkpoints</li>
               <li>Web workbench with boards, Library, Pipeline, evidence, and traces</li>
               <li>CLI and OpenTUI client over the same store</li>
+              <li>Versioned board store: snapshots, branches, merge, sync, and garbage collection via <code>spec store</code></li>
               <li>GitHub App PR gate with design and review checks</li>
               <li>Optional team mode behind Caddy with HTTPS and roles</li>
             </ul>
@@ -426,7 +427,7 @@ uv run spec serve --port 8790</code></pre>
         <div class="faq-grid">
           <details class="faq-item">
             <summary>Is Spec Workbench a hosted service?</summary>
-            <p>No. Local mode runs on 127.0.0.1 and keeps boards in <code>.spec-workbench/boards.sqlite3</code>. A team can share the same server behind an authenticating reverse proxy with HTTPS and roles.</p>
+            <p>No. Local mode runs on 127.0.0.1 and keeps boards in <code>.spec-workbench/boards.sqlite3</code>, or in a migrated object store beside it (<code>.spec-workbench/store/</code>) with the same operations. A team can share the same server behind an authenticating reverse proxy with HTTPS and roles, and the object store also speaks the S3 API.</p>
           </details>
           <details class="faq-item">
             <summary>How is this different from Git plus DVC?</summary>

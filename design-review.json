@@ -1,10 +1,10 @@
 {
   "dispositions": {
-    "analysis": "No analysis semantics changed; the board changes presentation, navigation, and interaction only. Acceptance: just test, just build, just verify-ui.",
-    "architecture": "Refreshes the board surface around a full-bleed canvas with floating island chrome, paper cards with ports and edge routing, a spatial-index engine for marquee selection and large-board culling, grid snapping, multi-select/group drag and keyboard movement, duplicate and find, minimap projection, camera persistence, and responsive list mode. Board operations, storage schema, and review rules are unchanged. Acceptance: just lint, just test, just build, just verify-ui, desktop smoke.",
-    "metrics": "No metric computation changed; the board still reads existing artifact status and review state. Acceptance: just test, just build.",
-    "modeling": "No modeling inputs or outputs changed; board interaction and visual changes leave the manifest, impact report, and examples untouched. Acceptance: just test, just build."
+    "analysis": "No analysis behavior change in this unit. Listed as affected through the cumulative review path match since v0.1.0 and depends_on metrics.",
+    "architecture": "Phase 6 redesign integrated: catalog schema 3 sequence-orders board change history so revision collisions after branch switch or restore are impossible, with operation ids remaining unique per board; three-way branch merge over the snapshot parent chain with structured conflicts and no partial writes, fast-forward support, and local directory sync copying objects, snapshot rows, and ancestor-safe refs (destination change history and receipts are not copied yet); object store garbage collection with referenced-set computation, grace-period protection, and delete support on filesystem and S3 backends, exposed as spec store gc; canvas pointer targeting restored in real browsers by forwarding handle gestures to the controller, verified by the Playwright board walkthrough. Full gates on the integrated tree: Python 357 passed, web 195 passed, TUI tests pass, lint clean, package builds, all four browser walkthroughs pass. Carried limitations: sync does not copy cursors, change history, or receipts; layers, free-point connectors, keyboard connect, and server-backed undo remain local-only or absent in the canvas.",
+    "metrics": "No metrics behavior change in this unit. Listed as affected through the cumulative process design change since v0.1.0 and depends_on modeling.",
+    "modeling": "No modeling behavior change in this unit. Listed as affected only through depends_on architecture."
   },
-  "impact": "2f0385cea7938a554c72a6c81b7cfd4dfbf10b563b38cc4d6dd6fc5ca8c48a1a",
+  "impact": "21df282ff722b58990f0ad38662354dd2b2958f2ad751185647e5362b0a2fed8",
   "schema": 1
 }

@@ -1,14 +1,14 @@
 import { useRef, type PointerEvent } from 'react'
-import type { Camera, Card, Link } from './workspace'
+import type { Camera, Card, Link } from '../workspace'
 import {
   minimapProjection, projectMinimap, unprojectMinimap, viewportWorldRect, type Point,
-} from './boardEngine'
+} from '../boardEngine'
 
 const WIDTH = 164
 const HEIGHT = 108
 const PADDING = 7
 
-export function BoardMinimap({ items, links, camera, viewport, selectedIds, onNavigate }: {
+export function Minimap({ items, links, camera, viewport, selectedIds, onNavigate }: {
   items: Card[]
   links: Link[]
   camera: Camera

@@ -1,6 +1,5 @@
 """Shared application operations for the terminal and browser boards."""
 
-import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
@@ -8,8 +7,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import design, pipeline
+from .identifiers import PATH_IDENTIFIER as ID
 
-ID = re.compile(r"[A-Za-z0-9_.@-]{1,80}\Z")
 BOARD_ROOT = "/api/boards"
 REVIEW_ROOT = "/api/reviews"
 
@@ -34,6 +33,14 @@ def local_database(root):
     return Path(root) / ".spec-workbench" / "boards.sqlite3"
 
 
+def store_directory_for(database_path):
+    return Path(database_path).parent / "store"
+
+
+def store_catalog_for(database_path):
+    return store_directory_for(database_path) / "catalog.sqlite3"
+
+
 def require_editor(actor):
     if actor["role"] not in {"editor", "admin"}:
         raise WorkspaceError("An editor is required for this operation", 403)
@@ -43,24 +50,37 @@ class Workspace:
     """One board home. Operation semantics are shared by the CLI and HTTP adapters."""
 
     def __init__(self, database, tree=None, *, public_origin=None):
-        from .board_reviews import ReviewStore
-        from .boards import BoardStore
-
         database = Path(database)
-        database.parent.mkdir(parents=True, exist_ok=True)
-        mode = "shared" if public_origin else "local"
-        with closing(sqlite3.connect(database)) as connection, connection:
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS workspace_mode (id INTEGER PRIMARY KEY, mode TEXT)"
-            )
-            connection.execute(
-                "INSERT OR IGNORE INTO workspace_mode (id, mode) VALUES (1, ?)", (mode,)
-            )
-            saved = connection.execute("SELECT mode FROM workspace_mode WHERE id = 1").fetchone()
-            if saved[0] != mode:
-                raise WorkspaceError(f"This SQLite database belongs to a {saved[0]} workspace")
-        self.boards = BoardStore(database)
-        self.reviews = ReviewStore(database)
+        store_directory = store_directory_for(database)
+        self.store_directory = store_directory
+        if store_catalog_for(database).is_file():
+            from .review_service import ReviewService
+            from .workspace_service import WorkspaceService
+
+            self.boards = WorkspaceService(store_directory)
+            self.reviews = ReviewService(store_directory)
+            self.store_mode = "store"
+        else:
+            from .board_reviews import ReviewStore
+            from .boards import BoardStore
+
+            database.parent.mkdir(parents=True, exist_ok=True)
+            mode = "shared" if public_origin else "local"
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS workspace_mode (id INTEGER PRIMARY KEY, mode TEXT)"
+                )
+                connection.execute(
+                    "INSERT OR IGNORE INTO workspace_mode (id, mode) VALUES (1, ?)", (mode,)
+                )
+                saved = connection.execute(
+                    "SELECT mode FROM workspace_mode WHERE id = 1"
+                ).fetchone()
+                if saved[0] != mode:
+                    raise WorkspaceError(f"This SQLite database belongs to a {saved[0]} workspace")
+            self.boards = BoardStore(database)
+            self.reviews = ReviewStore(database)
+            self.store_mode = "legacy"
         self.tree = tree
         self.public_origin = public_origin
 

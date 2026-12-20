@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sqlite3
 import subprocess
 import sys
 from contextlib import suppress
@@ -16,12 +17,19 @@ from . import (
     design,
     evidence,
     manifest_edit,
+    migration,
     opener,
     pipeline,
     repro,
     review,
     scaffold,
 )
+from .storage.catalog import Catalog, CatalogError
+from .storage.gc import collect as collect_garbage
+from .storage.object_store import FilesystemObjectStore, ObjectStoreError
+from .storage.scene_store import SceneError, SceneStore
+from .sync import SyncError, sync_stores
+from .versioning import MergeConflict, MergeError, StoreVersioning, VersioningError
 
 _NON_TTY_JSON_COMMANDS = {
     "board",
@@ -34,6 +42,7 @@ _NON_TTY_JSON_COMMANDS = {
     "trace",
     "disposition",
     "checkpoint",
+    "store",
 }
 
 
@@ -159,6 +168,156 @@ def parser():
     verify_cmd.add_argument("--to", dest="head")
     verify_cmd.add_argument("--run-checks", action="store_true")
     verify_cmd.add_argument("--all-evidence", action="store_true")
+
+    store_cmd = sub.add_parser("store", parents=[common])
+    store_sub = store_cmd.add_subparsers(dest="store_command", required=True)
+    store_migrate = store_sub.add_parser("migrate", parents=[common])
+    store_migrate.add_argument(
+        "--from", dest="source", required=True, help="Legacy boards SQLite database"
+    )
+    store_migrate.add_argument(
+        "--to", dest="destination", required=True, help="New store destination directory"
+    )
+    store_migrate.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report the migration plan without writing the destination",
+    )
+    store_verify = store_sub.add_parser("verify", parents=[common])
+    store_verify.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Migrated store directory to verify",
+    )
+    store_snapshot = store_sub.add_parser("snapshot", parents=[common])
+    store_snapshot.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to snapshot",
+    )
+    store_snapshot.add_argument(
+        "-m", "--message", dest="message", required=True, help="Snapshot message"
+    )
+    store_snapshot.add_argument("--actor", default="cli", help="Actor recorded on the snapshot")
+    store_log = store_sub.add_parser("log", parents=[common])
+    store_log.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to list snapshots from",
+    )
+    store_log.add_argument("--limit", type=int, help="Maximum snapshots to list, newest first")
+    store_show = store_sub.add_parser("show", parents=[common])
+    store_show.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory holding the snapshot",
+    )
+    store_show.add_argument("digest", help="Workspace snapshot digest")
+    store_branch = store_sub.add_parser("branch", parents=[common])
+    store_branch.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_sub = store_branch.add_subparsers(dest="store_branch_command", required=True)
+    branch_create = branch_sub.add_parser("create", parents=[common])
+    branch_create.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_create.add_argument("name", help="Branch name to create")
+    branch_create.add_argument(
+        "--from",
+        dest="from_snapshot",
+        help="Snapshot digest to branch from; defaults to the current branch head",
+    )
+    branch_list = branch_sub.add_parser("list", parents=[common])
+    branch_list.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_switch = branch_sub.add_parser("switch", parents=[common])
+    branch_switch.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_switch.add_argument("name", help="Branch name to switch to")
+    store_restore = store_sub.add_parser("restore", parents=[common])
+    store_restore.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory holding the snapshot",
+    )
+    store_restore.add_argument("digest", help="Workspace snapshot digest to restore from")
+    store_restore.add_argument("board_id", help="Board to restore")
+    store_merge = store_sub.add_parser("merge", parents=[common])
+    store_merge.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to merge into",
+    )
+    store_merge.add_argument("branch", help="Branch to merge into the current branch")
+    store_merge.add_argument("--actor", default="cli", help="Actor recorded on the merge")
+    store_merge.add_argument(
+        "-m", "--message", dest="message", default=None, help="Merge snapshot message"
+    )
+    store_sync = store_sub.add_parser("sync", parents=[common])
+    store_sync.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Destination store directory",
+    )
+    store_sync.add_argument(
+        "--from",
+        dest="source",
+        required=True,
+        help="Source store directory to sync from",
+    )
+    store_gc = store_sub.add_parser("gc", parents=[common])
+    store_gc.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to collect",
+    )
+    store_gc.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report deletion candidates without deleting",
+    )
+    store_gc.add_argument(
+        "--grace-seconds",
+        dest="grace_seconds",
+        type=float,
+        default=3600,
+        help="Keep unreferenced objects younger than this age in seconds",
+    )
 
     stage_cmd = sub.add_parser("stage", parents=[common])
     stage_cmd.add_argument("process")
@@ -697,6 +856,470 @@ def _run_trace(working, args):
     return str(evidence.save_trace(working.root, json.loads(path.read_bytes())))
 
 
+def _store_result(
+    *,
+    source,
+    destination,
+    source_digest="",
+    dry_run=False,
+    status,
+    verified,
+    counts=None,
+    digests=None,
+    failures=None,
+    error=None,
+):
+    result = {
+        "source": source,
+        "destination": destination,
+        "source_digest": source_digest,
+        "dry_run": dry_run,
+        "status": status,
+        "verified": verified,
+        "counts": counts or {},
+        "digests": digests or {},
+        "failures": failures or [],
+    }
+    if error is not None:
+        result["error"] = error
+    return result
+
+
+def _run_store_migrate(args):
+    try:
+        report = migration.migrate(args.source, args.destination, apply=not args.dry_run)
+    except migration.MigrationError as exc:
+        return _store_result(
+            source=args.source,
+            destination=args.destination,
+            dry_run=args.dry_run,
+            status="error",
+            verified=False,
+            error=str(exc),
+        )
+    return report.to_dict()
+
+
+def _verify_store(destination):
+    dest = Path(destination)
+
+    def error_result(message):
+        return _store_result(
+            source="",
+            destination=str(dest),
+            status="error",
+            verified=False,
+            error=message,
+        )
+
+    if not dest.is_dir():
+        return error_result(f"Store not found: {dest}")
+    marker_path = dest / migration.MARKER
+    catalog_path = dest / "catalog.sqlite3"
+    if not marker_path.is_file() or not catalog_path.is_file():
+        return error_result(f"Not a migrated store: {dest}")
+    try:
+        marker = json.loads(marker_path.read_text())
+    except (OSError, ValueError) as exc:
+        return error_result(f"Completion marker {marker_path} is unreadable: {exc}")
+    if not isinstance(marker, dict):
+        return error_result(f"Completion marker {marker_path} is not a migration report")
+    counts_expected = marker.get("counts")
+    digests_expected = marker.get("digests")
+    boards_expected = digests_expected.get("boards") if isinstance(digests_expected, dict) else None
+    reviews_expected = (
+        digests_expected.get("reviews") if isinstance(digests_expected, dict) else None
+    )
+    if (
+        not isinstance(counts_expected, dict)
+        or any(not isinstance(value, int) for value in counts_expected.values())
+        or not isinstance(boards_expected, dict)
+        or not isinstance(reviews_expected, dict)
+        or any(not isinstance(value, str) for value in boards_expected.values())
+        or any(not isinstance(value, str) for value in reviews_expected.values())
+        or not isinstance(marker.get("source_digest"), str)
+    ):
+        return error_result(f"Completion marker {marker_path} is not a migration report")
+    source = marker.get("source") if isinstance(marker.get("source"), str) else ""
+    try:
+        store = SceneStore(FilesystemObjectStore(dest), Catalog(catalog_path))
+    except (OSError, sqlite3.Error, CatalogError) as exc:
+        return _store_result(
+            source=source,
+            destination=str(dest),
+            source_digest=marker["source_digest"],
+            status="failed",
+            verified=False,
+            counts=counts_expected,
+            digests=digests_expected,
+            failures=[f"catalog is unreadable: {exc}"],
+        )
+    failures = []
+    if marker.get("status") != "applied":
+        failures.append(f"completion marker status is {marker.get('status')!r}, expected 'applied'")
+    if marker.get("verified") is not True:
+        failures.append("completion marker does not record a verified migration")
+    try:
+        with store.catalog.read() as db:
+            refs = store.catalog.list_refs(db)
+            cursor = store.catalog.cursor(db, migration.CURSOR)
+            change_objects = {
+                board_id: [row["object"] for row in store.catalog.changes(db, board_id)]
+                for board_id in boards_expected
+            }
+            creation_receipts = store.catalog.receipts(db, migration.CREATE_SCOPE)
+            review_receipts = store.catalog.receipts(db, migration.OPERATION_SCOPE)
+            catalog_objects = db.execute("SELECT COUNT(*) FROM objects").fetchone()[0]
+    except (sqlite3.Error, CatalogError) as exc:
+        return _store_result(
+            source=source,
+            destination=str(dest),
+            source_digest=marker["source_digest"],
+            status="failed",
+            verified=False,
+            counts=counts_expected,
+            digests=digests_expected,
+            failures=[*failures, f"catalog is unreadable: {exc}"],
+        )
+    if cursor != marker["source_digest"]:
+        failures.append(
+            f"cursor {migration.CURSOR} records {cursor}, "
+            f"the completion marker records {marker['source_digest']}"
+        )
+    object_digests = set()
+    for board_id, digest in boards_expected.items():
+        ref_name = SceneStore.ref_name(board_id)
+        if refs.get(ref_name) != digest:
+            failures.append(
+                f"board {board_id}: ref points at {refs.get(ref_name)}, marker records {digest}"
+            )
+        object_digests.add(digest)
+        try:
+            problems = store.verify(digest)
+            object_digests.update(store.referenced_digests(digest))
+        except (ObjectStoreError, SceneError) as exc:
+            failures.append(f"board {board_id}: {exc}")
+        else:
+            failures.extend(f"board {board_id}: {problem}" for problem in problems)
+    for review_id, digest in reviews_expected.items():
+        ref_name = f"review:{review_id}"
+        if refs.get(ref_name) != digest:
+            failures.append(
+                f"review {review_id}: ref points at {refs.get(ref_name)}, marker records {digest}"
+            )
+        object_digests.add(digest)
+        try:
+            manifest = json.loads(store.objects.get(digest))
+            state_digest = manifest["parts"]["state"]["digest"]
+            object_digests.add(state_digest)
+            stored = json.loads(store.objects.get(state_digest))
+        except (ObjectStoreError, ValueError, KeyError, TypeError) as exc:
+            failures.append(f"review {review_id}: {exc}")
+            continue
+        snapshot = stored.get("snapshot") if isinstance(stored, dict) else None
+        pinned = snapshot.get("board") if isinstance(snapshot, dict) else None
+        pinned_id = pinned.get("id") if isinstance(pinned, dict) else None
+        if (
+            not isinstance(manifest, dict)
+            or not isinstance(stored, dict)
+            or manifest.get("board_id") != pinned_id
+            or manifest.get("digest") != stored.get("digest")
+        ):
+            failures.append(f"review {review_id}: manifest does not match the stored review")
+        if not isinstance(snapshot, dict):
+            failures.append(f"review {review_id}: stored state has no pinned snapshot")
+        else:
+            try:
+                recomputed = design.digest(snapshot)
+            except (TypeError, ValueError) as exc:
+                failures.append(f"review {review_id}: snapshot is not encodable ({exc})")
+            else:
+                if recomputed != stored.get("digest"):
+                    failures.append(
+                        f"review {review_id}: stored snapshot does not hash to its recorded digest"
+                    )
+    for name in sorted(refs):
+        kind, _, identifier = name.partition(":")
+        expected = None
+        if kind == "board":
+            expected = boards_expected
+        elif kind == "review":
+            expected = reviews_expected
+        if expected is not None and identifier not in expected:
+            failures.append(f"catalog ref {name} is not in the completion marker")
+    for digests in change_objects.values():
+        object_digests.update(digests)
+    for digest in sorted(object_digests):
+        try:
+            store.objects.get(digest)
+        except ObjectStoreError as exc:
+            failures.append(f"object {digest}: {exc}")
+    counts = {
+        "boards": sum(1 for name in refs if name.startswith("board:")),
+        "changes": sum(len(digests) for digests in change_objects.values()),
+        "reviews": sum(1 for name in refs if name.startswith("review:")),
+        "creation_receipts": len(creation_receipts),
+        "review_receipts": len(review_receipts),
+        "objects": catalog_objects,
+    }
+    for key, expected in counts_expected.items():
+        if key in counts and counts[key] != expected:
+            failures.append(f"count {key} is {counts[key]}, marker records {expected}")
+    failures = list(dict.fromkeys(failures))
+    verified = not failures
+    return _store_result(
+        source=source,
+        destination=str(dest),
+        source_digest=marker["source_digest"],
+        status="verified" if verified else "failed",
+        verified=verified,
+        counts=counts,
+        digests=digests_expected,
+        failures=failures,
+    )
+
+
+def _open_store_versioning(args):
+    destination = getattr(args, "destination", None)
+    if not destination:
+        return None, {"error": "A store directory is required (--to)", "destination": ""}
+    dest = Path(destination)
+    if not dest.is_dir() or not (dest / "catalog.sqlite3").is_file():
+        return None, {"error": f"Store not found: {dest}", "destination": str(dest)}
+    try:
+        return StoreVersioning(dest), None
+    except (OSError, sqlite3.Error, CatalogError) as exc:
+        return None, {"error": f"Store is unreadable: {dest}: {exc}", "destination": str(dest)}
+
+
+def _versioning_error(args, exc):
+    return {"error": str(exc), "destination": str(getattr(args, "destination", "") or "")}
+
+
+def _run_store_snapshot(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.snapshot(args.message, args.actor)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_log(args):
+    if args.limit is not None and args.limit < 1:
+        return {
+            "error": "Store log limit must be at least 1",
+            "destination": str(args.destination),
+        }
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        snapshots = service.list_snapshots()
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    snapshots = list(reversed(snapshots))
+    if args.limit is not None:
+        snapshots = snapshots[: args.limit]
+    return {
+        "destination": str(args.destination),
+        "snapshots": snapshots,
+        "count": len(snapshots),
+    }
+
+
+def _run_store_show(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.show_snapshot(args.digest)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_branch_create(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.create_branch(args.name, args.from_snapshot)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_branch_list(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        branches = service.list_branches()
+        current = service.current_branch()
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {
+        "destination": str(args.destination),
+        "branches": branches,
+        "count": len(branches),
+        "current_branch": current,
+    }
+
+
+def _run_store_branch_switch(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.switch_branch(args.name)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_branch(args):
+    if args.store_branch_command == "create":
+        return _run_store_branch_create(args)
+    if args.store_branch_command == "list":
+        return _run_store_branch_list(args)
+    if args.store_branch_command == "switch":
+        return _run_store_branch_switch(args)
+    raise design.DesignError(f"Unknown store branch command: {args.store_branch_command}")
+
+
+def _run_store_restore(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.restore_board(args.board_id, args.digest)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_merge(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return {**error, "conflicts": []}
+    try:
+        result = service.merge_branch(args.branch, args.actor, args.message)
+    except MergeConflict as exc:
+        return {
+            "error": str(exc),
+            "conflicts": exc.conflicts,
+            "destination": str(args.destination),
+            "branch": args.branch,
+            "status": "conflict",
+        }
+    except MergeError as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "destination": str(args.destination),
+            "branch": args.branch,
+            "status": "error",
+        }
+    except Exception as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "destination": str(args.destination),
+            "branch": args.branch,
+            "status": "error",
+        }
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_sync(args):
+    try:
+        report = sync_stores(args.source, args.destination)
+    except (SyncError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "source": str(args.source),
+            "destination": str(args.destination),
+            "objects_copied": 0,
+            "objects_present": 0,
+            "refs_moved": 0,
+            "refs_skipped": 0,
+        }
+    except Exception as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "source": str(args.source),
+            "destination": str(args.destination),
+            "objects_copied": 0,
+            "objects_present": 0,
+            "refs_moved": 0,
+            "refs_skipped": 0,
+        }
+    return {
+        **report.to_dict(),
+        "source": str(args.source),
+        "destination": str(args.destination),
+    }
+
+
+def _run_store_gc(args):
+    destination = Path(args.destination)
+    base = {
+        "destination": str(destination),
+        "examined": 0,
+        "referenced": 0,
+        "deleted": [],
+        "kept_recent": [],
+        "kept_no_delete": [],
+        "dry_run": bool(args.dry_run),
+    }
+    if not (destination / "catalog.sqlite3").is_file():
+        return {**base, "error": f"Not a store directory: {destination}"}
+    try:
+        report = collect_garbage(
+            destination, dry_run=args.dry_run, grace_seconds=args.grace_seconds
+        )
+    except (ValueError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return {**base, "error": str(exc)}
+    return {
+        **base,
+        "examined": report.examined,
+        "referenced": report.referenced,
+        "deleted": report.deleted,
+        "kept_recent": report.kept_recent,
+        "kept_no_delete": report.kept_no_delete,
+        "status": "dry-run" if report.dry_run else "collected",
+    }
+
+
+def _run_store(args):
+    if args.store_command == "migrate":
+        return _run_store_migrate(args)
+    if args.store_command == "verify":
+        return _verify_store(args.destination)
+    if args.store_command == "snapshot":
+        return _run_store_snapshot(args)
+    if args.store_command == "log":
+        return _run_store_log(args)
+    if args.store_command == "show":
+        return _run_store_show(args)
+    if args.store_command == "branch":
+        return _run_store_branch(args)
+    if args.store_command == "restore":
+        return _run_store_restore(args)
+    if args.store_command == "merge":
+        return _run_store_merge(args)
+    if args.store_command == "sync":
+        return _run_store_sync(args)
+    if args.store_command == "gc":
+        return _run_store_gc(args)
+    raise design.DesignError(f"Unknown store command: {args.store_command}")
+
+
 def _subcommands(node):
     for action in node._actions:
         if isinstance(action, argparse._SubParsersAction):
@@ -763,6 +1386,8 @@ def dispatch(args):
     if command == "serve":
         board_cli.serve(args)
         return None
+    if command == "store":
+        return _run_store(args)
     if command == "config":
         return _run_config(args)
     if command == "doctor":
@@ -911,6 +1536,15 @@ def _exit_code(args, result):
         return 2 if (changed or result.get("processes") or result.get("unmapped")) else 0
     if cmd == "diff" and getattr(args, "exit_code", False):
         return 2 if any(result.get("diffs", {}).values()) else 0
+    if cmd == "store" and isinstance(result, dict):
+        if result.get("error"):
+            return 2
+        if result.get("conflicts"):
+            return 2
+        if getattr(args, "store_command", None) in {"migrate", "verify"} and not result.get(
+            "verified"
+        ):
+            return 1
     if cmd in {"doctor", "verify", "repro", "check"} and isinstance(result, dict):
         key = "ok" if cmd == "doctor" else "passed"
         if key in result and not result[key]:

@@ -5,6 +5,9 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -84,3 +87,50 @@ class SharedAccess:
 
 def session_token(secret, actor):
     return hmac.new(secret, actor["id"].encode(), hashlib.sha256).hexdigest()
+
+
+def _ephemeral_secret():
+    return secrets.token_bytes(32)
+
+
+def _stored_server_secret(database):
+    row = None
+    try:
+        database = Path(database)
+        database.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(database, timeout=30, isolation_level=None)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS server_secrets "
+                    "(id INTEGER PRIMARY KEY CHECK (id = 1), secret BLOB NOT NULL)"
+                )
+                row = connection.execute(
+                    "SELECT secret FROM server_secrets WHERE id = 1"
+                ).fetchone()
+                if row is None:
+                    connection.execute(
+                        "INSERT OR IGNORE INTO server_secrets (id, secret) VALUES (1, ?)",
+                        (secrets.token_bytes(32),),
+                    )
+                    row = connection.execute(
+                        "SELECT secret FROM server_secrets WHERE id = 1"
+                    ).fetchone()
+                connection.execute("COMMIT")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
+    except (OSError, sqlite3.Error):
+        return None
+    secret = row[0] if row else None
+    if not isinstance(secret, (bytes, bytearray, memoryview)) or len(secret) != 32:
+        return None
+    return bytes(secret)
+
+
+def server_secret(database):
+    if database is None or str(database) == ":memory:":
+        return _ephemeral_secret()
+    stored = _stored_server_secret(database)
+    return stored if stored is not None else _ephemeral_secret()
