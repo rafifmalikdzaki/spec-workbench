@@ -1,10 +1,10 @@
 {
   "dispositions": {
     "analysis": "No analysis behavior change in this unit. Listed as affected through the cumulative review path match since v0.1.0 and depends_on metrics.",
-    "architecture": "Phase 3 redesign integrated: workspace snapshot service over catalog refs with spec store snapshot, log, and show commands (top-level checkpoint log untouched); pure canvas pointer and keyboard controller mirroring current BoardWorkspace gesture semantics, with committed actions reproducible through the scene reducer; S3-compatible object store backend using stdlib SigV4 signing, conditional writes, and corruption detection on read, tested against an in-process stub. Legacy CLI, HTTP, and web behavior remains authoritative until the cutover and React host slices.",
+    "architecture": "Phase 4 redesign integrated: catalog-backed ReviewService reusing the pure review state machine with migration-identical refs, part names, and receipt scopes, parity-tested against ReviewStore; React CanvasHost wiring the controller, renderer, DPR sizing, and keyboard split on a real canvas element; store branch refs, switching, and single-board restore with snapshot schema 2 parent pointers and schema 1 compatibility. Known limitation carried forward: board revisions are globally unique in the catalog changes table, so editing a board after switch or restore can collide with a revision already recorded under another branch; branch-aware revision recording is scoped to the merge slice. Legacy CLI, HTTP, and web paths remain authoritative until cutover.",
     "metrics": "No metrics behavior change in this unit. Listed as affected through the cumulative process design change since v0.1.0 and depends_on modeling.",
     "modeling": "No modeling behavior change in this unit. Listed as affected only through depends_on architecture."
   },
-  "impact": "323b9c5f77becfe50519acb8efb08cf11559c680e7349543f7ce0c4be8565dc6",
+  "impact": "f071a069db68eff06a00123db07dec8134166525906ca50217133b5438e8604c",
   "schema": 1
 }
