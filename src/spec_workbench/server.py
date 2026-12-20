@@ -15,7 +15,7 @@ from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 from . import design, evidence, pipeline, repro, review
-from .board_auth import local_actor, session_token
+from .board_auth import local_actor, server_secret, session_token
 from .board_workspace import Workspace, WorkspaceError, local_database
 
 
@@ -262,13 +262,14 @@ def make_server(
     root = Path(root if root is not None else tree.root)
     if access is not None and database is None:
         raise WorkspaceError("Choose a separate database when hosting a shared workspace")
+    database_path = database or local_database(root)
     workspace = Workspace(
-        database or local_database(root),
+        database_path,
         None if access else tree,
         public_origin=access.origin if access else None,
     )
     actor = local_actor(identity)
-    secret, write_lock = secrets.token_bytes(32), Lock()
+    secret, write_lock = server_secret(database_path), Lock()
     state = _ServerState(tree=tree, access=access, secret=secret)
 
     class Handler(BaseHTTPRequestHandler):
