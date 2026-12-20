@@ -16,10 +16,10 @@ proving commit is pending, whatever its branch claims.
 
 | Lane | Branch | Owning files | Status source |
 | --- | --- | --- | --- |
-| Identifiers | `feat/redesign-identifiers` | Stable ID generation and parsing for boards, nodes, operations, and objects under `src/spec_workbench/` plus their tests | Pending. The first commit on the lane branch that lands the identifier types and tests. |
-| Storage kernel | `feat/redesign-storage` | Catalog and object-store modules under `src/spec_workbench/`, the offline migration, and their tests. Owns the object interface below. | Pending. The first commit on the lane branch that lands the catalog, both backends behind one interface, and the migration with its verification. |
-| Persistent sessions | `feat/redesign-sessions` | Auth session persistence in the catalog, work-session objects, and browser draft recovery. Touches `src/spec_workbench/server.py`, `src/spec_workbench/board_auth.py`, and the web session and draft code. | Pending. The first commit on the lane branch that proves a session and a draft survive a restart. |
-| Canvas engine | `feat/redesign-canvas` | Scene graph, rendering, routing, hit-testing, and overlays. Owns `web/src/boardEngine.ts` and its successor modules plus their tests. | Pending. The first commit on the lane branch that lands the typed scene graph and engine tests. |
+| Identifiers | `feat/native-upgrade` | `src/spec_workbench/identifiers.py`, its tests, and the legacy validator wiring in `boards.py`, `board_review_validation.py`, and `board_workspace.py` | `db8e12c` adds the module and tests. `eb81622` routes the legacy validators through it. |
+| Storage kernel | `feat/plan1-kernel` | `src/spec_workbench/storage/` package, `src/spec_workbench/migration.py`, and their tests. Owns the object interface below. | Pending. The first commit on the lane branch that lands the object store, catalog, scene store, and migration with verification. |
+| Persistent sessions | `feat/persistent-sessions` | `src/spec_workbench/board_auth.py`, the session-secret wiring in `src/spec_workbench/server.py`, and `tests/test_persistent_sessions.py`. Browser draft recovery is a later slice, not this lane. | Pending. The first commit on the lane branch that proves a token survives a restart against the same database. |
+| Canvas engine | `feat/canvas-engine` | New files only under `web/src/canvas/`: typed scene model, pure reducer, and their tests. `web/src/boardEngine.ts` stays untouched until the renderer slice. | Pending. The first commit on the lane branch that lands the scene model, reducer, and passing web tests. |
 | Docs | `feat/redesign-adrs` | `docs/adr/0005-hybrid-catalog-object-store.md`, `docs/adr/0006-canvas-engine-and-shell.md`, and this file. No other files. | The commits on `feat/redesign-adrs` that add those three files. |
 
 ## Interface contracts
