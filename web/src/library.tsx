@@ -231,10 +231,24 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
   const filtered = !!search || status !== 'all' || kind !== 'all'
   const reset = () => { setQuery(''); setStatus('all'); setKind('all') }
   const diagramKinds = kinds(manifest)
+  const affectedCount = processes.filter(([id]) => affected(id) > 0).length
+  const reviewCount = processes.filter(([id]) => needsReview(id)).length
 
   return <div className="library">
     <header className="library-bar">
-      <span className="brand">Spec Workbench</span>
+      <div className="library-brand">
+        <span className="library-mark" aria-hidden="true"><i /><i /><i /></span>
+        <div>
+          <span className="brand">Spec Workbench</span>
+          <span className="library-subtitle">Research library</span>
+        </div>
+      </div>
+      {manifest && <div className="library-overview" aria-label="Repository overview">
+        <span className="library-stat"><b>{processes.length}</b> processes</span>
+        <span className="library-stat"><b>{diagrams.length}</b> diagrams</span>
+        <span className="library-stat" data-state={affectedCount ? 'attention' : undefined}><b>{affectedCount}</b> affected</span>
+        <span className="library-stat" data-state={reviewCount ? 'attention' : undefined}><b>{reviewCount}</b> need review</span>
+      </div>}
       {onOpenBoard && <Button className="library-board" onClick={onOpenBoard}>Back to boards</Button>}
     </header>
     <div className="library-filters">
@@ -251,7 +265,8 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
         data-selected={selected === 'protocol' || undefined}>
         <span className="library-eyebrow">Read this first</span>
         <strong>Research protocol</strong>
-        <span>How a study is designed, reviewed, and approved in this repository.</span>
+        <span className="library-protocol-desc">How a study is designed, reviewed, and approved in this repository.</span>
+        <span className="library-protocol-arrow" aria-hidden="true">→</span>
       </button>
       {/* Read-only flow of the same manifest, between the protocol and the
           grid. It draws every process whatever the filters show below it: it
@@ -270,14 +285,20 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
         {filtered && <Button onClick={reset}>Clear filters</Button>}
       </div>}
       {shownProcesses.length > 0 && <section className="library-section" aria-labelledby="library-processes">
-        <h2 id="library-processes">Processes</h2>
+        <div className="library-section-head">
+          <h2 id="library-processes">Processes</h2>
+          <span className="library-section-count">{shownProcesses.length} {shownProcesses.length === 1 ? 'process' : 'processes'}</span>
+        </div>
         <div className="library-grid library-grid-process">
           {shownProcesses.map(([id, process]) => <ProcessCard key={id} id={id} process={process}
             affected={affected(id)} review={needsReview(id)} selected={selected === id} open={() => onOpen(id)} />)}
         </div>
       </section>}
       {shownDiagrams.length > 0 && <section className="library-section" aria-labelledby="library-diagrams">
-        <h2 id="library-diagrams">Diagrams</h2>
+        <div className="library-section-head">
+          <h2 id="library-diagrams">Diagrams</h2>
+          <span className="library-section-count">{shownDiagrams.length} {shownDiagrams.length === 1 ? 'diagram' : 'diagrams'}</span>
+        </div>
         <div className="library-grid library-grid-diagram">
           {shownDiagrams.map(([id, diagram]) => <DiagramCard key={id} id={id} diagram={diagram}
             hash={previews?.[id] ?? ''} selected={selected === id} open={() => onOpen(id)} />)}

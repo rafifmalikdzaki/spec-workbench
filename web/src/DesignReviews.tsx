@@ -171,6 +171,7 @@ function ReviewEditor({ board, actor, existing, submit }: {
   const [error, setError] = useState('')
   const [owner, setOwner] = useState(existing?.snapshot.owner ?? actor.id)
   const [reviewerText, setReviewerText] = useState(existing?.snapshot.reviewers.join(', ') ?? '')
+  const [reviewerTouched, setReviewerTouched] = useState(false)
   const snapshot = existing?.snapshot
   const availableSelection = board.items.filter(item => selected.has(item.id))
   const reviewers = reviewerText.split(/[\s,]+/).filter(Boolean)
@@ -179,6 +180,7 @@ function ReviewEditor({ board, actor, existing, submit }: {
     : reviewers.includes(owner) ? 'The decision owner cannot also be a reviewer.'
     : new Set(reviewers).size !== reviewers.length ? 'Remove the duplicate reviewer.'
     : ''
+  const showReviewerProblem = !!reviewerProblem && (reviewerTouched || !!reviewerText.trim())
 
   async function pin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -202,63 +204,76 @@ function ReviewEditor({ board, actor, existing, submit }: {
   }
 
   return <form className="review-form" onSubmit={event => void pin(event)}>
-    <Field name="title"><FieldLabel>Review title</FieldLabel><Input required defaultValue={snapshot?.title} /></Field>
-    <Field name="objective"><FieldLabel>Objective</FieldLabel>
-      <FieldDescription>What the review must decide, in one sentence.</FieldDescription>
-      <Textarea required rows={2} defaultValue={snapshot?.objective} />
-    </Field>
-    <Field name="rationale"><FieldLabel>Rationale</FieldLabel>
-      <FieldDescription>Why this pins now. Optional.</FieldDescription>
-      <Textarea rows={2} defaultValue={snapshot?.rationale} />
-    </Field>
-    <Field name="owner"><FieldLabel>Decision owner ID</FieldLabel>
-      <FieldDescription>Who answers blockers. Must differ from the author and every reviewer.</FieldDescription>
-      <Input required value={owner} onValueChange={setOwner} />
-    </Field>
-    <Field name="reviewers" invalid={reviewerProblem ? true : undefined}><FieldLabel>Reviewer IDs</FieldLabel>
-      <FieldDescription>People who judge the checklist and sign off. Comma separated; cannot include you or the decision owner.</FieldDescription>
-      <Input required value={reviewerText} onValueChange={setReviewerText} placeholder="reviewer, second-reviewer" />
-      {reviewerProblem
-        ? <p className="field-hint" role="alert">{reviewerProblem}</p>
-        : <FieldDescription>For a second opinion locally, run another loopback session with `--identity NAME`.</FieldDescription>}
-    </Field>
-    <Field><FieldLabel>Review type</FieldLabel>
-      <Select value={kind} onValueChange={value => setKind(value === 'results' ? 'results' : 'design')}>
-        <SelectTrigger><SelectValue>{kind === 'results' ? 'Results review' : 'Design review'}</SelectValue></SelectTrigger>
-        <SelectContent><SelectItem value="design">Design review</SelectItem><SelectItem value="results">Results review</SelectItem></SelectContent>
-      </Select>
-    </Field>
-    <Field name="results">
-      <FieldLabel>{kind === 'results' ? 'Observed results' : 'Verification plan'}</FieldLabel>
-      <FieldDescription>{kind === 'results' ? 'What the evidence shows. Cite runs from the Evidence tab.' : 'How a reviewer confirms the claim holds.'}</FieldDescription>
-      <Textarea required rows={3} defaultValue={snapshot?.results} />
-    </Field>
-    <Field name="evidence"><FieldLabel>Evidence references, one per line</FieldLabel>
-      <FieldDescription>Run IDs or file paths, pinned by content hash. Required for a results review.</FieldDescription>
-      <Textarea rows={2} required={kind === 'results'} defaultValue={snapshot?.evidence.join('\n')} />
-    </Field>
-    <fieldset>
-      <legend>Board items to pin</legend>
-      {!board.items.length && <p>Add a board item before opening a review.</p>}
-      {board.items.map(item => <label key={item.id} className="review-choice">
-        <Checkbox aria-label={item.title || item.id} checked={selected.has(item.id)} onCheckedChange={checked => {
-          setSelected(current => {
-            const next = new Set(current)
-            if (checked) next.add(item.id)
-            else next.delete(item.id)
-            return next
-          })
-        }}><CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator></Checkbox>
-        {item.title || item.id}
-      </label>)}
-    </fieldset>
-    <Field name="checklist"><FieldLabel>Additional checklist items, one per line</FieldLabel>
-      <Textarea rows={2} defaultValue={snapshot?.checklist.filter(check => check.id.startsWith('custom-')).map(check => check.label).join('\n')} />
-    </Field>
+    <div className="review-form-row">
+      <Field name="title"><FieldLabel>Review title</FieldLabel><Input required defaultValue={snapshot?.title} placeholder="e.g. Leakage check for grouped split" /></Field>
+      <Field><FieldLabel>Review type</FieldLabel>
+        <Select value={kind} onValueChange={value => setKind(value === 'results' ? 'results' : 'design')}>
+          <SelectTrigger><SelectValue>{kind === 'results' ? 'Results review' : 'Design review'}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="design">Design review</SelectItem><SelectItem value="results">Results review</SelectItem></SelectContent>
+        </Select>
+      </Field>
+    </div>
+    <div className="review-form-row">
+      <Field name="objective"><FieldLabel>Objective</FieldLabel>
+        <FieldDescription>What the review must decide, in one sentence.</FieldDescription>
+        <Textarea required rows={2} defaultValue={snapshot?.objective} />
+      </Field>
+      <Field name="rationale"><FieldLabel>Rationale</FieldLabel>
+        <FieldDescription>Why this pins now. Optional.</FieldDescription>
+        <Textarea rows={2} defaultValue={snapshot?.rationale} />
+      </Field>
+    </div>
+    <div className="review-form-row">
+      <Field name="owner"><FieldLabel>Decision owner ID</FieldLabel>
+        <FieldDescription>Who answers blockers. Cannot also be a reviewer.</FieldDescription>
+        <Input required value={owner} onValueChange={setOwner} />
+      </Field>
+      <Field name="reviewers" invalid={showReviewerProblem ? true : undefined}><FieldLabel>Reviewer IDs</FieldLabel>
+        <FieldDescription>People who judge the checklist and sign off. Comma separated; cannot include you or the decision owner.</FieldDescription>
+        <Input required value={reviewerText} onValueChange={value => { setReviewerText(value); setReviewerTouched(true) }}
+          placeholder="reviewer, second-reviewer" />
+        {showReviewerProblem
+          ? <p className="field-hint" role="alert">{reviewerProblem}</p>
+          : <FieldDescription>For a second opinion locally, run another loopback session with `--identity NAME`.</FieldDescription>}
+      </Field>
+    </div>
+    <div className="review-form-row">
+      <Field name="results">
+        <FieldLabel>{kind === 'results' ? 'Observed results' : 'Verification plan'}</FieldLabel>
+        <FieldDescription>{kind === 'results' ? 'What the evidence shows. Cite runs from the Evidence tab.' : 'How a reviewer confirms the claim holds.'}</FieldDescription>
+        <Textarea required rows={2} defaultValue={snapshot?.results} />
+      </Field>
+      <Field name="evidence"><FieldLabel>Evidence references, one per line</FieldLabel>
+        <FieldDescription>Run IDs or file paths, pinned by content hash. Required for a results review.</FieldDescription>
+        <Textarea rows={2} required={kind === 'results'} defaultValue={snapshot?.evidence.join('\n')} />
+      </Field>
+    </div>
+    <div className="review-form-row">
+      <fieldset className="review-items">
+        <legend>Board items to pin</legend>
+        {!board.items.length && <p>Add a board item before opening a review.</p>}
+        <div className="review-items-list">
+          {board.items.map(item => <label key={item.id} className="review-choice">
+            <Checkbox aria-label={item.title || item.id} checked={selected.has(item.id)} onCheckedChange={checked => {
+              setSelected(current => {
+                const next = new Set(current)
+                if (checked) next.add(item.id)
+                else next.delete(item.id)
+                return next
+              })
+            }}><CheckboxIndicator aria-hidden="true">✓</CheckboxIndicator></Checkbox>
+            <span>{item.title || item.id}</span>
+          </label>)}
+        </div>
+      </fieldset>
+      <Field name="checklist"><FieldLabel>Additional checklist items, one per line</FieldLabel>
+        <Textarea rows={2} defaultValue={snapshot?.checklist.filter(check => check.id.startsWith('custom-')).map(check => check.label).join('\n')} />
+      </Field>
+    </div>
     {error && <p role="alert">{error}</p>}
-    <div className="actions">
-      <Button type="submit" disabled={busy || !availableSelection.length || !!reviewerProblem}>Pin and open review</Button>
-      <DialogClose>Cancel</DialogClose>
+    <div className="actions review-form-actions">
+      <Button type="submit" data-primary disabled={busy || !availableSelection.length || !!reviewerProblem}>Pin and open review</Button>
+      <DialogClose render={<Button />}>Cancel</DialogClose>
     </div>
   </form>
 }
@@ -506,9 +521,12 @@ function ReviewPanel({ boardId, token, actor, initialReviewId, active = true }: 
       if (open) loadBoard()
       else setPrevious(undefined)
     }}>
-      <DialogTrigger render={<Button />}>New design review</DialogTrigger>
+      <DialogTrigger render={<Button className="review-new" />}>New design review</DialogTrigger>
       <DialogContent className="dialog design-review-dialog">
-        <DialogTitle>{previous ? 'Open review revision' : 'Open design review'}</DialogTitle>
+        <div className="review-dialog-head">
+          <DialogTitle>{previous ? 'Open review revision' : 'Open design review'}</DialogTitle>
+          {error && !board && <Button onClick={loadBoard}>Refresh board items</Button>}
+        </div>
         {error && !board && <p role="alert">{error}</p>}
         {board ? <ReviewEditor board={board} actor={actor} existing={previous} submit={async payload => {
           const next = await send<Review>(listPath, payload)
@@ -520,8 +538,7 @@ function ReviewPanel({ boardId, token, actor, initialReviewId, active = true }: 
           }, ...result.filter(entry => entry.id !== next.id)])
           setCreating(false)
           setPrevious(undefined)
-        }} /> : <p>Loading board items…</p>}
-        <Button onClick={loadBoard}>Refresh board items</Button>
+        }} /> : <p className="review-loading">Loading board items…</p>}
       </DialogContent>
     </Dialog>}
     {error && <p role="alert">{error}</p>}
@@ -532,7 +549,7 @@ function ReviewPanel({ boardId, token, actor, initialReviewId, active = true }: 
     </li>)}</ul>
     {!reviews.length && !reviewId && <p>No reviews for this board.</p>}
     {visibleReview && <ReviewDetail key={visibleReview.id} review={visibleReview} actor={actor} apply={apply} busy={busy} />}
-    {canEdit && visibleReview?.snapshot.board.id === boardId && <Button onClick={() => {
+    {canEdit && visibleReview?.snapshot.board.id === boardId && <Button className="review-propose" onClick={() => {
       setPrevious(visibleReview)
       setCreating(true)
       loadBoard()

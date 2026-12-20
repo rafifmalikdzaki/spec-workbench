@@ -395,6 +395,27 @@ function inertWhen(condition: boolean) {
   return condition ? { inert: true, 'aria-busy': true } : {}
 }
 
+const openRefLabel = (ref: string) =>
+  ref.startsWith('board:') ? 'Open board' : ref.startsWith('review:') ? 'Open pinned review' : 'Open design artifact'
+
+const reviewStatusLabel = (status: string) =>
+  status === 'open' ? 'In review' : status === 'approved' ? 'Approved' : status.replaceAll('_', ' ')
+
+function refSummary(ref: string, session: Session | undefined, linked?: BoardSummary) {
+  if (ref.startsWith('board:')) {
+    return linked ? `${linked.kind === 'master' ? 'Master board' : 'Study board'} · revision ${linked.revision}` : 'Linked study board'
+  }
+  if (ref.startsWith('review:')) return 'Pinned design review'
+  if (!ref.startsWith('artifact:') || !session?.manifest) return ''
+  const id = ref.slice('artifact:'.length)
+  if (id === 'protocol') return 'Research protocol · docs/protocol.md'
+  const process = session.manifest.processes[id] as Record<string, unknown> | undefined
+  if (process) return typeof process.path === 'string' ? process.path : id
+  const diagram = session.manifest.diagrams[id] as Record<string, unknown> | undefined
+  if (diagram) return typeof diagram.path === 'string' ? diagram.path : id
+  return id
+}
+
 export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: (id?: string) => void; active?: boolean }) {
   const [launch] = useState(() => new URLSearchParams(window.location.search))
   const workspace = useWorkspace(launch.get('board'), active)
@@ -695,6 +716,11 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
     return board?.items.find(item => item.id === id)?.title ?? id
   }
 
+  function linkedBoardFor(item: Card) {
+    return board?.kind === 'master' && item.ref?.startsWith('board:')
+      ? boards.find(candidate => candidate.id === item.ref?.slice(6)) : undefined
+  }
+
   const inspectorTitle = inspector === 'item' ? (selectedItem ? kinds[selectedItem.kind] : 'Item') :
     inspector === 'activity' ? 'Activity' : 'Design review'
   const closeInspector = () => setInspector(null)
@@ -702,6 +728,17 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
   // differs, the content does not.
   const inspectorBody = board ? <>
     {inspector === 'item' && selectedItem && <>
+      {selectedItem.ref && (() => {
+        const summary = refSummary(selectedItem.ref, session, linkedBoardFor(selectedItem))
+        return <div className="board-inspector-ref">
+          <div>
+            <span>Linked resource</span>
+            <strong title={selectedItem.ref}>{summary || selectedItem.ref}</strong>
+          </div>
+          <Button disabled={selectedItem.ref.startsWith('artifact:') && !session?.manifest}
+            onClick={() => openRef(selectedItem.ref!)}>{openRefLabel(selectedItem.ref)}</Button>
+        </div>
+      })()}
       {selectedItem.kind === 'frame' && <Button onClick={() => fit([selectedItem])}>Fit to frame</Button>}
       <CardEditor key={selectedItem.id} item={selectedItem} options={references} unlocked={editing} reset={resetEditor} boardId={board.id}
         onEdit={(patch, expected) => apply({ kind: 'item_edit', item_id: selectedItem.id, patch, expected })} />
@@ -834,8 +871,8 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
             <BoardConnections items={shownItems} links={board?.links ?? []} />
             {[...shownItems].sort((a, b) => Number(b.kind === 'frame') - Number(a.kind === 'frame')).map(item => {
               const comments = board?.threads.filter(thread => thread.item_id === item.id && !thread.resolved).length ?? 0
-              const linked = board?.kind === 'master' && item.ref?.startsWith('board:')
-                ? boards.find(candidate => candidate.id === item.ref?.slice(6)) : undefined
+              const linked = linkedBoardFor(item)
+              const summary = item.ref ? refSummary(item.ref, session, linked) : ''
               const itemReviews = reviewsForItem(item.id)
               const blockedReview = itemReviews.find(review => review.blocked)
               const badgeReview = blockedReview ?? itemReviews[0]
@@ -855,19 +892,25 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
                 {item.kind === 'mermaid' && item.text.trim()
                   ? <div className="board-mermaid-card"><Diagram source={item.text} /></div>
                   : item.text && <CardBody text={item.text} />}
-                {linked?.review_status && <span className="board-review-badge">{linked.review_status.status.replaceAll('_', ' ')}</span>}
-                {item.ref?.startsWith('review:') && <span className="board-review-badge">Pinned review</span>}
-                {itemReviews.length > 0 && <Button className="board-review-badge" data-blocked={blockedReview ? true : undefined}
-                  aria-label={`${itemReviewLabel}: ${badgeReview.title}`}
-                  onClick={() => openReviewPanel(itemReviews.length === 1 ? itemReviews[0].id : undefined)}>{itemReviewLabel}</Button>}
-                {itemReviews.length === 0 && item.ref?.startsWith('artifact:') && (() => {
-                  const st = session?.artifact_status?.[item.ref.slice(9)]
-                  const chip = st?.review ? 'Review needed' : st?.affected ? 'Affected' : st?.repro_status === 'passed' ? 'Verified' : ''
-                  return chip ? <span className="board-review-badge" data-artifact-state={chip.toLowerCase().replace(' ', '-')}>{chip}</span> : null
+                {!item.text && summary && <span className="board-card-meta" title={summary}>{summary}</span>}
+                {(() => {
+                  const st = item.ref?.startsWith('artifact:') ? session?.artifact_status?.[item.ref.slice(9)] : undefined
+                  const artifactChip = itemReviews.length === 0 && st
+                    ? (st.review ? 'Review needed' : st.affected ? 'Affected' : st.repro_status === 'passed' ? 'Verified' : '')
+                    : ''
+                  const hasBadges = !!(linked?.review_status || item.ref?.startsWith('review:') || itemReviews.length || artifactChip)
+                  if (!hasBadges) return null
+                  return <div className="board-card-badges">
+                    {linked?.review_status && <span className="board-review-badge">{reviewStatusLabel(linked.review_status.status)}</span>}
+                    {item.ref?.startsWith('review:') && <span className="board-review-badge">Pinned review</span>}
+                    {itemReviews.length > 0 && <Button className="board-review-badge" data-blocked={blockedReview ? true : undefined}
+                      aria-label={`${itemReviewLabel}: ${badgeReview.title}`}
+                      onClick={() => openReviewPanel(itemReviews.length === 1 ? itemReviews[0].id : undefined)}>{itemReviewLabel}</Button>}
+                    {artifactChip && <span className="board-review-badge" data-artifact-state={artifactChip.toLowerCase().replace(' ', '-')}>{artifactChip}</span>}
+                  </div>
                 })()}
                 {item.ref && <Button className="board-card-link" disabled={item.ref.startsWith('artifact:') && !session?.manifest}
-                  onClick={() => openRef(item.ref!)}>{item.ref.startsWith('board:') ? 'Open board' :
-                    item.ref.startsWith('review:') ? 'Open pinned review' : 'Open design artifact'}</Button>}
+                  onClick={() => openRef(item.ref!)}>{openRefLabel(item.ref)}</Button>}
                 {editing && tool === 'select' && selected === item.id && <Button className="board-resize"
                   aria-label={'Resize ' + item.title} onPointerDown={event => startGesture(event, item, true)}>
                   <span aria-hidden="true">⌟</span></Button>}
@@ -894,16 +937,25 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
         {!board && <p className="board-empty">{connection === 'offline' ? 'Board unavailable' : 'Loading board…'}</p>}
         {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items" {...inertWhen(inspectorOpen)}>
           {board.items.filter(item => item.kind !== 'frame').map(item => {
+            const linked = linkedBoardFor(item)
+            const summary = item.ref ? refSummary(item.ref, session, linked) : ''
             const itemReviews = reviewsForItem(item.id)
             const blockedReview = itemReviews.find(review => review.blocked)
             const badgeReview = blockedReview ?? itemReviews[0]
             const itemReviewLabel = blockedReview ? 'Blocked' : itemReviews.length ? 'In review' : ''
+            const st = item.ref?.startsWith('artifact:') ? session?.artifact_status?.[item.ref.slice(9)] : undefined
+            const chip = linked?.review_status ? reviewStatusLabel(linked.review_status.status)
+              : itemReviews.length === 0 && st
+                ? (st.review ? 'Review needed' : st.affected ? 'Affected' : st.repro_status === 'passed' ? 'Verified' : '')
+                : ''
             return <li key={item.id}>
               <button onClick={() => openItem(item)} data-selected={selected === item.id}>
                 <strong>{item.title}</strong>
+                {summary && <span className="board-list-meta">{summary}</span>}
                 {item.kind === 'mermaid' && item.text.trim()
                   ? <span className="board-list-diagram"><Diagram source={item.text} /></span>
                   : item.text && <span>{item.text}</span>}
+                {chip && <span className="board-review-badge" data-artifact-state={chip.toLowerCase().replace(' ', '-')}>{chip}</span>}
               </button>
               {/* The badge is a sibling of the row, not a nested control: a press
                   has to open the review, never the item the row opens. */}
@@ -915,20 +967,23 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
             </li>
           })}
         </ul>}
-        {board && <div className="board-tools" ref={toolbar} aria-label="Canvas tools">
-          <SegmentedControl aria-label="Canvas mode" value={tool} onValueChange={value => chooseTool(value as Tool)}>
-            <SegmentedControlIndicator />
-            {(Object.keys(modes) as Tool[]).map(mode => <SegmentedControlItem key={mode} value={mode}
-              disabled={mode === 'connect' && !editing}>{modes[mode]}</SegmentedControlItem>)}
-          </SegmentedControl>
-        </div>}
-        {/* The create action sits beside the modes, not inside their bar: its
-            menu opens downward from here, and its height cannot grow the bar. */}
-        {board && <div className="board-add">
-          {editing && <Menu items={addMenu} controller={addMenuHandle} onOpenChange={open => setAddOpen(open)}
-            onAction={value => { void createItem(value as ItemKind) }}>
-            <MenuTrigger controller={addMenuHandle} aria-label="Add item" aria-keyshortcuts="A" className="board-add-trigger">+ Add</MenuTrigger>
-          </Menu>}
+        {board && <div className="board-toolbar" ref={toolbar}>
+          <div className="board-tools" aria-label="Canvas tools">
+            <SegmentedControl aria-label="Canvas mode" value={tool} onValueChange={value => chooseTool(value as Tool)}>
+              <SegmentedControlIndicator />
+              {(Object.keys(modes) as Tool[]).map(mode => <SegmentedControlItem key={mode} value={mode}
+                disabled={mode === 'connect' && !editing}>{modes[mode]}</SegmentedControlItem>)}
+            </SegmentedControl>
+          </div>
+          {/* The create action sits beside the modes, not inside their bar:
+              its menu opens downward from here, and its height cannot grow
+              the row. */}
+          {editing && <div className="board-add">
+            <Menu items={addMenu} controller={addMenuHandle} onOpenChange={open => setAddOpen(open)}
+              onAction={value => { void createItem(value as ItemKind) }}>
+              <MenuTrigger controller={addMenuHandle} aria-label="Add item" aria-keyshortcuts="A" className="board-add-trigger">+ Add</MenuTrigger>
+            </Menu>
+          </div>}
         </div>}
         <div className="board-stage-status">
           <div>{tool === 'connect' ? (connectionStart ? 'Select a destination' : 'Select a starting item') :

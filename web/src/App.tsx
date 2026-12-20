@@ -221,7 +221,7 @@ function ReviewDialog({ head, revisions, submit }: {
   // keeps the dialog open on its message in the page alert.
   const ready = Boolean(head) && VERSION.test(version) && !existing
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger render={<Button />}>Approve checkpoint</DialogTrigger>
+    <DialogTrigger render={<Button className="checkpoint-trigger" />}>Approve checkpoint</DialogTrigger>
     <DialogContent className="dialog">
       <DialogTitle>Approve the committed snapshot</DialogTitle>
       <p>Approval creates a checkpoint. Committing the design sources and the lock is a
@@ -429,11 +429,17 @@ export function App({ initialId, onOpenBoard }: {
     <main>
       <header className="header">
         <div className="header-document">
-          <Button className="library-back" onClick={() => open(undefined)}>← Library</Button>
-          <div>
+          <div className="header-crumbs">
+            <Button className="library-back" onClick={() => open(undefined)}>← Library</Button>
+            <span className="header-sep" aria-hidden="true">/</span>
             <div className="eyebrow">Research workspace</div>
+          </div>
+          <div>
             <h1>{id === 'protocol' ? 'Research protocol' : title(id)}</h1>
-            {record && <p className="subline">{record.path}{record.owner ? ' · Owner ' + record.owner : ''}</p>}
+            {record && <p className="subline">
+              <span className="doc-path">{record.path}</span>
+              {record.owner && <span className="doc-owner">Owner {record.owner}</span>}
+            </p>}
           </div>
         </div>
         <div className="revision-controls">
@@ -454,7 +460,7 @@ export function App({ initialId, onOpenBoard }: {
             <TabsTab key={name} value={name.toLowerCase()}>{name}</TabsTab>)}
         </TabsList>
         <TabsPanel value="design">
-          <div className="reading-controls">
+          <div className="reading-controls" data-mode={mode}>
             <SegmentedControl aria-label="Reading mode" value={mode} onValueChange={chooseMode}>
               <SegmentedControlIndicator />
               <SegmentedControlItem value="read">Read</SegmentedControlItem>
@@ -477,53 +483,76 @@ export function App({ initialId, onOpenBoard }: {
               </div>}
             </section>}
             <section aria-label="Design preview">
-              <h2>{record.kind === 'process' || record.kind === 'protocol' ? 'Document' : 'Diagram preview'}</h2>
+              <p className="preview-label">{record.kind === 'process' || record.kind === 'protocol' ? 'Document' : 'Diagram preview'}</p>
               {record.kind === 'process' || record.kind === 'protocol'
                 ? <Document source={draft} />
                 : <Diagram source={draft} nodes={report?.diagrams[id]} />}
-              {record.checks?.length ? <><h3>Acceptance checks</h3><List rows={record.checks} /></> : null}
+              {record.checks?.length ? <><h3 className="checks-title">Acceptance checks</h3><List rows={record.checks} /></> : null}
             </section>
           </div>}
         </TabsPanel>
         <TabsPanel value="impact">
           <h2>Design impact</h2>
           {report && <>
+            <div className="impact-summary">
+              <span><b>{Object.keys(report.processes).length}</b> affected</span>
+              <span><b>{report.unmapped.length}</b> unmapped</span>
+              <span className="impact-digest">Impact <code>{report.digest.slice(0, 16)}</code></span>
+            </div>
             {Object.keys(report.processes).length === 0 && !report.unmapped.length && <p>No research impact detected.</p>}
-            {Object.entries(report.processes).map(([key, reasons]) => <section className="card" key={key}>
-              <h3>{title(key)}</h3><p>Owner {session?.manifest?.processes[key]?.owner}</p>
-              <List rows={reasons} /><List rows={report.checks[key]} />
-              {report.dispositions[key] && <p>Disposition · {report.dispositions[key]}</p>}
-              {!historical && <Button onClick={() => { setDisposition(key); setReason('') }}>Record disposition for {title(key)}</Button>}
-            </section>)}
-            {!!report.unmapped.length && <section className="card"><h3>Unmapped changes</h3><List rows={report.unmapped} />
-              {report.dispositions.unmapped && <p>Disposition · {report.dispositions.unmapped}</p>}
-              {!historical && <Button onClick={() => { setDisposition('unmapped'); setReason('') }}>Record disposition for unmapped changes</Button>}
-            </section>}
-            {disposition && !historical && <section className="card">
+            <div className="impact-grid">
+              {Object.entries(report.processes).map(([key, reasons]) => <section className="card impact-card" key={key}>
+                <div className="impact-card-head">
+                  <div>
+                    <h3>{title(key)}</h3>
+                    <p className="impact-owner">Owner {session?.manifest?.processes[key]?.owner}</p>
+                  </div>
+                  <span className="impact-state" data-recorded={report.dispositions[key] ? true : undefined}>
+                    {report.dispositions[key] ? 'Disposition recorded' : 'Needs disposition'}
+                  </span>
+                </div>
+                <span className="impact-label">Reasons</span>
+                <List rows={reasons} />
+                {!!report.checks[key]?.length && <>
+                  <span className="impact-label">Checks</span>
+                  <List rows={report.checks[key]} />
+                </>}
+                {report.dispositions[key] && <p className="impact-disposition">{report.dispositions[key]}</p>}
+                {!historical && <Button onClick={() => { setDisposition(key); setReason('') }}>Record disposition for {title(key)}</Button>}
+              </section>)}
+              {!!report.unmapped.length && <section className="card impact-card">
+                <div className="impact-card-head"><h3>Unmapped changes</h3></div>
+                <span className="impact-label">Paths</span>
+                <List rows={report.unmapped} />
+                {report.dispositions.unmapped && <p className="impact-disposition">{report.dispositions.unmapped}</p>}
+                {!historical && <Button onClick={() => { setDisposition('unmapped'); setReason('') }}>Record disposition for unmapped changes</Button>}
+              </section>}
+            </div>
+            {disposition && !historical && <section className="card disposition-form">
               <Field><FieldLabel>Disposition for {title(disposition)}</FieldLabel>
                 <Textarea value={reason} onValueChange={setReason} />
               </Field>
-              <Button disabled={!reason.trim()} onClick={() => void post('/api/disposition', {
+              <Button data-primary disabled={!reason.trim()} onClick={() => void post('/api/disposition', {
                 process: disposition, reason, from: base, expected: report.digest,
               }).then(() => { setDisposition(''); setRefresh(value => value + 1); setNotice('Disposition recorded.') }).catch(() => {})}>Save disposition</Button>
             </section>}
             {!!Object.keys(report.stack).length && <section className="card"><h3>Tech stack changes</h3>
-              <dl>{Object.entries(report.stack).map(([key, value]) => <div key={key}>
+              <dl className="stack-change">{Object.entries(report.stack).map(([key, value]) => <div key={key}>
                 <dt>{key}</dt><dd>{JSON.stringify(value.before)} → {JSON.stringify(value.after)}</dd>
               </div>)}</dl>
             </section>}
-            <h3>Agent proposals</h3>
+            <h3 className="panel-section-title">Agent proposals</h3>
             {!report.proposals.length && <p>Use the research-design skill to bring an agent proposal into this review.</p>}
             {report.proposals.flatMap((proposal, group) => proposal.findings.map((finding, index) => {
               const diagram = session?.manifest?.diagrams[finding.target]
-              return <section className="card" key={group + ':' + index}>
+              return <section className="card proposal-card" key={group + ':' + index}>
                 <h4>{title(finding.target)} {proposal.stale && <small className="stale-tag">Stale</small>}</h4>
                 <p>{finding.explanation}</p>
                 <List rows={finding.citations.map(citation => citation.path + ':' + citation.line)} />
                 <p>Check · {finding.check}</p>
-                {finding.replacement && <div className="design-grid">
+                {finding.replacement && <div className="design-grid proposal-grid">
                   <ProposalCurrent id={finding.target} at={historical ? at : ''} diagram={!!diagram} />
-                  <section><h3>Proposed</h3>{diagram ? <Diagram source={finding.replacement} /> : <Document source={finding.replacement} />}</section>
+                  <section><p className="preview-label">Proposed</p>{diagram ? <Diagram source={finding.replacement} /> : <Document source={finding.replacement} />}</section>
                 </div>}
                 {!proposal.stale && !historical && finding.replacement && <Button data-agent-confirm="Apply proposed source edit"
                   disabled={!!unsaved} onClick={() => void post('/api/proposal/apply', {

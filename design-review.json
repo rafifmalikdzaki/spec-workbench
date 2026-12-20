@@ -1,10 +1,10 @@
 {
   "dispositions": {
-    "analysis": "No analysis semantics changed; history read model verified by board-history skill.",
-    "architecture": "Read-only requests reuse identical repository reads within one request scope; writes and design impact semantics are unchanged, measured in docs/performance.md.",
-    "metrics": "No metric computation changed; performance notes updated.",
-    "modeling": "No modeling inputs or results changed."
+    "analysis": "No analysis semantics changed; board history verified by uv run python skills/board-history/verify_history.py. Acceptance: just test.",
+    "architecture": "Batched pinned Git reads and request-scoped cache bound impact and status routes; repaired reading-room, board, and review-dialog layout, including mobile list overflow, linked-resource navigation, and refreshed visual hierarchy. Acceptance: just test, just build, Chromium walkthroughs, tests/test_read_scope.py, benchmark 5 runs 0 errors in docs/performance.md (measured synthetic).",
+    "metrics": "No metric computation changed; docs/performance.md records measured batch timings. Acceptance: just test, just build.",
+    "modeling": "No modeling inputs or results changed. Acceptance: just test."
   },
-  "impact": "e1065043b842d4701c078548c9ed77ea46a2097c3cee8ed81f3e6395062f76b7",
+  "impact": "be9a6107d23c2601f0067e9aba2e1dc09f56c1e199339740ffef6772de926fe9",
   "schema": 1
 }

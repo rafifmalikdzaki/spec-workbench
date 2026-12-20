@@ -47,13 +47,15 @@ except through their export button.
 A reader who opens the reading room with no document selected sees the Library.
 It contains, in order:
 
-1. A bar with the product name and a link back to boards.
-2. One search field and two filters: status (All / Affected / Review needed)
-   and kind (diagrams only).
-3. The protocol card, marked "Read this first".
+1. A bar with the product mark and name, repository overview counts for
+   processes, diagrams, affected, and review-needed, and a link back to boards.
+2. A filter strip with one search field, two filters (status: All / Affected /
+   Review needed; kind: diagrams only), and a result count matching the
+   visible cards.
+3. The protocol card, marked "Read this first", with an arrow affordance.
 4. The **Pipeline** (see below).
-5. The **Processes** grid.
-6. The **Diagrams** grid.
+5. The **Processes** grid, headed with its filtered count.
+6. The **Diagrams** grid, headed with its filtered count.
 
 Selecting any card opens that document in the existing document view, which
 keeps its revision controls, checkpoint control and dispositions exactly where
@@ -80,8 +82,11 @@ States: the card most recently opened carries the accent edge. A card is
 the comparison base is the same `base` the Impact tab uses (default `HEAD`,
 overridable by the existing "Compare from" control). A card is **review needed**
 when it is affected and has no recorded disposition for that base. The affected
-marker and the review badge share one row at the foot of the card; the counts
-line never wraps into them.
+marker and the review badge share one footer chip; the counts line never wraps
+into them. Linked board and artifact cards keep a persistent open action and
+show their repository path or linked board revision; the phone list surfaces
+the same linked metadata, artifact state, and open action through the item
+sheet.
 
 ### Data the Library reads
 

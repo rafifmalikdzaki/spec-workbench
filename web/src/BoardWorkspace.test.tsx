@@ -658,6 +658,30 @@ test('switching boards while a pinned review is open closes the panel (regressio
   expect(screen.queryByRole('button', { name: /· open$/ })?.getAttribute('aria-pressed')).not.toBe('true')
 })
 
+test('a linked artifact shows its repository path and opens from the inspector', async () => {
+  const linked: Card = { ...baseItem, id: 'linked', title: 'Linked model', text: '', ref: 'artifact:modeling' }
+  const board: Board = { ...master, items: [linked] }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/session') return respond({
+      token: 'token', board_mode: 'local', actor,
+      manifest: { processes: { modeling: { path: 'docs/design/modeling.md', owner: 'researcher' } }, diagrams: {} },
+    })
+    if (url === '/api/boards') return respond({ boards: [board] })
+    if (url.startsWith('/api/boards/master/changes?')) return respond({ revision: board.revision, changes: [] })
+    if (url === '/api/boards/master') return respond(board)
+    return respond({ error: 'Unexpected request' }, 404)
+  }))
+  const open = vi.fn()
+  render(<BoardWorkspace onOpenDesign={open} />)
+  const handle = await screen.findByRole('button', { name: 'Select Linked model' })
+  expect(handle.closest('article')?.textContent).toContain('docs/design/modeling.md')
+  fireEvent.click(handle)
+  const inspector = await screen.findByLabelText('Board details')
+  expect(within(inspector).getByText('docs/design/modeling.md')).toBeTruthy()
+  fireEvent.click(within(inspector).getByRole('button', { name: 'Open design artifact' }))
+  expect(open).toHaveBeenCalledWith('modeling')
+})
+
 test('tidy auto-layout and live artifact status chip work on boards with multiple cards', async () => {
   const secondItem: Card = {
     ...baseItem, id: 'prep', title: 'Preprocessing', x: 300, y: 150, ref: 'artifact:preprocessing',

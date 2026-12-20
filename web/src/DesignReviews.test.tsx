@@ -107,6 +107,7 @@ test('refuses to pin a review that names the author as its own reviewer', async 
   mockRequests()
   render(<DesignReviews boardId="study" token="token" actor={author} />)
   fireEvent.click(screen.getByRole('button', { name: 'New design review' }))
+  expect(screen.queryByRole('alert')).toBeNull()
   fireEvent.input(await screen.findByLabelText('Review title'), { target: { value: 'Self review' } })
   fireEvent.input(screen.getByLabelText('Objective'), { target: { value: 'Objective' } })
   fireEvent.input(screen.getByLabelText('Reviewer IDs'), { target: { value: 'author' } })
