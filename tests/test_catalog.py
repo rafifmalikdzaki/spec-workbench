@@ -126,7 +126,7 @@ def test_a_reused_operation_id_with_another_fingerprint_is_refused(catalog):
         ]
 
 
-def test_changes_are_ordered_by_revision_and_unique_per_board(catalog):
+def test_changes_are_ordered_by_sequence_with_unique_operation_ids(catalog):
     with catalog.transaction() as db:
         catalog.record_object(db, DIGEST["change"], 10)
         catalog.record_change(db, "b1", 1, "op1", "Lin", "first", "item-1", DIGEST["change"])
@@ -135,9 +135,15 @@ def test_changes_are_ordered_by_revision_and_unique_per_board(catalog):
         assert [row["revision"] for row in catalog.changes(db, "b1")] == [1, 2]
         assert [row["op_id"] for row in catalog.changes(db, "b1", since=1)] == ["op2"]
         assert catalog.changes(db, "b2") == []
+    # Schema v3: revisions may repeat on a branch after a rewind; insertion
+    # sequence defines history order, and operation ids stay unique per board.
     with catalog.transaction() as db:
-        with pytest.raises(sqlite3.IntegrityError):
-            catalog.record_change(db, "b1", 2, "op9", "Lin", "again", "item-3", DIGEST["change"])
+        catalog.record_change(db, "b1", 2, "op9", "Lin", "again", "item-3", DIGEST["change"])
+    with catalog.read() as db:
+        rows = catalog.changes(db, "b1")
+        assert [row["op_id"] for row in rows] == ["op1", "op2", "op9"]
+        assert [row["revision"] for row in rows] == [1, 2, 2]
+    with catalog.transaction() as db:
         with pytest.raises(sqlite3.IntegrityError):
             catalog.record_change(db, "b1", 3, "op1", "Lin", "again", "item-3", DIGEST["change"])
 

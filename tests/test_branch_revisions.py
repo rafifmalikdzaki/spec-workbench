@@ -3,8 +3,6 @@
 import sqlite3
 from contextlib import closing
 
-import pytest
-
 from spec_workbench.storage.catalog import SCHEMA_VERSION, Catalog
 from spec_workbench.versioning import CURRENT_BRANCH_CURSOR, StoreVersioning
 from spec_workbench.workspace_service import WorkspaceService
@@ -103,11 +101,15 @@ def test_catalog_migrates_v1_changes_onto_main(tmp_path):
         assert [row["op_id"] for row in catalog.changes(db, "b1", branch="feature")] == [
             "op-feature"
         ]
+    # Schema v3 removed revision uniqueness: a rewound branch may record the
+    # same revision again, and sequence order keeps the history coherent.
     with catalog.transaction() as db:
-        with pytest.raises(sqlite3.IntegrityError):
-            catalog.record_change(
-                db, "b1", 1, "op9", "Lin", "again", "item-4", CHANGE_DIGEST, branch="main"
-            )
+        catalog.record_change(
+            db, "b1", 1, "op9", "Lin", "again", "item-4", CHANGE_DIGEST, branch="main"
+        )
+    with catalog.read() as db:
+        main_rows = catalog.changes(db, "b1", branch="main")
+        assert [row["op_id"] for row in main_rows] == ["op1", "op2", "op9"]
 
     with catalog.transaction() as db:
         catalog.set_cursor(db, CURRENT_BRANCH_CURSOR, "feature")
