@@ -10,6 +10,7 @@ from .object_store import (
     ObjectStoreError,
     digest_bytes,
 )
+from .s3_object_store import S3ObjectStore
 from .scene_store import (
     SCENE_SCHEMA,
     SceneCorrupted,
@@ -23,6 +24,7 @@ from .scene_store import (
 __all__ = [
     "SCENE_SCHEMA",
     "SCHEMA_VERSION",
+    "S3ObjectStore",
     "Catalog",
     "CatalogError",
     "CatalogVersionError",
