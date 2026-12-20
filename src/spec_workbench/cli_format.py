@@ -782,6 +782,50 @@ def _format_evidence(args, result, color):
 def _format_store(result, color):
     if result.get("error"):
         return _paint(f"Error: {result['error']}", "red", color)
+    if "snapshots" in result:
+        snapshots = result.get("snapshots") or []
+        if not snapshots:
+            return "No snapshots."
+        return _table(
+            ["DIGEST", "CREATED", "ACTOR", "BOARDS", "MESSAGE"],
+            [
+                [
+                    item["digest"][:12],
+                    item["created_at"],
+                    item["actor"],
+                    item["board_count"],
+                    item["message"],
+                ]
+                for item in snapshots
+            ],
+        )
+    if "board_heads" in result:
+        lines = [
+            _paint(f"Snapshot: {result['digest']}", "bold", color),
+            f"Created: {result['created_at']} · Actor: {result['actor']}",
+            f"Message: {result['message']}",
+            f"Boards: {result['board_count']}",
+        ]
+        heads = result.get("board_heads") or []
+        if heads:
+            lines.append("")
+            lines.append(
+                _table(
+                    ["BOARD", "TITLE", "REV", "DIGEST"],
+                    [
+                        [head["id"], head["title"], head["revision"], head["digest"][:12]]
+                        for head in heads
+                    ],
+                )
+            )
+        return "\n".join(lines)
+    if "digest" in result and "board_count" in result:
+        return _paint(
+            f"Snapshot {result['digest']} · boards={result['board_count']}"
+            f" · {result['created_at']}",
+            "green",
+            color,
+        )
     labels = {
         "planned": ("Migration planned", "cyan"),
         "applied": ("Migration applied", "green"),

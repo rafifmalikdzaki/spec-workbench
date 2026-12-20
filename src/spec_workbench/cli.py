@@ -27,6 +27,7 @@ from . import (
 from .storage.catalog import Catalog, CatalogError
 from .storage.object_store import FilesystemObjectStore, ObjectStoreError
 from .storage.scene_store import SceneError, SceneStore
+from .versioning import StoreVersioning, VersioningError
 
 _NON_TTY_JSON_COMMANDS = {
     "board",
@@ -188,6 +189,36 @@ def parser():
         required=True,
         help="Migrated store directory to verify",
     )
+    store_snapshot = store_sub.add_parser("snapshot", parents=[common])
+    store_snapshot.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to snapshot",
+    )
+    store_snapshot.add_argument(
+        "-m", "--message", dest="message", required=True, help="Snapshot message"
+    )
+    store_snapshot.add_argument("--actor", default="cli", help="Actor recorded on the snapshot")
+    store_log = store_sub.add_parser("log", parents=[common])
+    store_log.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to list snapshots from",
+    )
+    store_log.add_argument("--limit", type=int, help="Maximum snapshots to list, newest first")
+    store_show = store_sub.add_parser("show", parents=[common])
+    store_show.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory holding the snapshot",
+    )
+    store_show.add_argument("digest", help="Workspace snapshot digest")
 
     stage_cmd = sub.add_parser("stage", parents=[common])
     stage_cmd.add_argument("process")
@@ -949,11 +980,76 @@ def _verify_store(destination):
     )
 
 
+def _open_store_versioning(args):
+    dest = Path(args.destination)
+    if not dest.is_dir() or not (dest / "catalog.sqlite3").is_file():
+        return None, {"error": f"Store not found: {dest}", "destination": str(dest)}
+    try:
+        return StoreVersioning(dest), None
+    except (OSError, sqlite3.Error, CatalogError) as exc:
+        return None, {"error": f"Store is unreadable: {dest}: {exc}", "destination": str(dest)}
+
+
+def _versioning_error(args, exc):
+    return {"error": str(exc), "destination": str(args.destination)}
+
+
+def _run_store_snapshot(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.snapshot(args.message, args.actor)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_log(args):
+    if args.limit is not None and args.limit < 1:
+        return {
+            "error": "Store log limit must be at least 1",
+            "destination": str(args.destination),
+        }
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        snapshots = service.list_snapshots()
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    snapshots = list(reversed(snapshots))
+    if args.limit is not None:
+        snapshots = snapshots[: args.limit]
+    return {
+        "destination": str(args.destination),
+        "snapshots": snapshots,
+        "count": len(snapshots),
+    }
+
+
+def _run_store_show(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.show_snapshot(args.digest)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
 def _run_store(args):
     if args.store_command == "migrate":
         return _run_store_migrate(args)
     if args.store_command == "verify":
         return _verify_store(args.destination)
+    if args.store_command == "snapshot":
+        return _run_store_snapshot(args)
+    if args.store_command == "log":
+        return _run_store_log(args)
+    if args.store_command == "show":
+        return _run_store_show(args)
     raise design.DesignError(f"Unknown store command: {args.store_command}")
 
 
@@ -1176,7 +1272,9 @@ def _exit_code(args, result):
     if cmd == "store" and isinstance(result, dict):
         if result.get("error"):
             return 2
-        if not result.get("verified"):
+        if getattr(args, "store_command", None) in {"migrate", "verify"} and not result.get(
+            "verified"
+        ):
             return 1
     if cmd in {"doctor", "verify", "repro", "check"} and isinstance(result, dict):
         key = "ok" if cmd == "doctor" else "passed"
