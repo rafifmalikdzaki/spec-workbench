@@ -1,6 +1,5 @@
 """Shared application operations for the terminal and browser boards."""
 
-import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
@@ -8,8 +7,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import design, pipeline
+from .identifiers import PATH_IDENTIFIER as ID
 
-ID = re.compile(r"[A-Za-z0-9_.@-]{1,80}\Z")
 BOARD_ROOT = "/api/boards"
 REVIEW_ROOT = "/api/reviews"
 

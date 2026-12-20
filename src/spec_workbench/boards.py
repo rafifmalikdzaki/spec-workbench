@@ -2,7 +2,6 @@
 
 import json
 import math
-import re
 import sqlite3
 from collections.abc import Callable, Collection
 from contextlib import closing
@@ -10,7 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-_IDENTIFIER = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+from .identifiers import IdentifierError, validate_identifier
+
 _KINDS = {"study", "master"}
 _ITEM_KINDS = {"note", "card", "mermaid", "frame", "link"}
 _DEFAULT_FIELDS = {
@@ -95,9 +95,10 @@ def _array(value, label: str) -> list:
 
 
 def _identifier(value, label: str) -> str:
-    if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
-        raise BoardInvalid(f"Invalid {label}")
-    return value
+    try:
+        return validate_identifier(value, label)
+    except IdentifierError as exc:
+        raise BoardInvalid(str(exc)) from exc
 
 
 def _choice(value, choices: Collection[str], label: str) -> str:

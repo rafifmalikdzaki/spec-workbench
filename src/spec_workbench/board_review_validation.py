@@ -1,8 +1,9 @@
 """Validation helpers, error types, and board-pinning rules for design reviews."""
 
-import re
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
+
+from .identifiers import IdentifierError, validate_identifier
 
 DEFAULT_CHECKS = (
     ("objective", "Clear objective"),
@@ -53,9 +54,10 @@ def _text(value, label, limit=4000, *, required=True):
 
 
 def _id(value, label):
-    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9_.@+-]{1,128}", value):
-        raise ReviewInvalid(f"{label} is not a valid identifier.")
-    return value
+    try:
+        return validate_identifier(value, label)
+    except IdentifierError as exc:
+        raise ReviewInvalid(f"{label} is not a valid identifier.") from exc
 
 
 def _texts(value, label, *, count=30, limit=1000):
