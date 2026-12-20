@@ -108,28 +108,32 @@ class SceneStore:
     def ref_name(board_id: str) -> str:
         return f"board:{board_id}"
 
-    def write_scene(self, board: Mapping) -> str:
+    def write_scene(self, board: Mapping, *, db=None) -> str:
         """Store ``board`` as an immutable scene and return its snapshot digest.
 
         Objects land before the catalog transaction, so an interrupted write
         leaves collectible orphans rather than a ref that resolves to nothing.
+        Pass ``db`` to index inside a transaction the caller already holds.
         """
         plan = plan_scene(board)
         self.objects.put_if_absent(plan.manifest)
         for part in plan.parts.values():
             self.objects.put_if_absent(part.data)
-        with self.catalog.transaction() as db:
-            self.catalog.record_object(db, plan.digest, len(plan.manifest))
-            for part in plan.parts.values():
-                self.catalog.record_object(db, part.digest, len(part.data))
-            self.catalog.record_snapshot(
-                db,
-                plan.digest,
-                "scene",
-                {key: part.digest for key, part in plan.parts.items()},
-            )
-            self.catalog.set_ref(db, self.ref_name(board["id"]), plan.digest)
+        if db is None:
+            with self.catalog.transaction() as db:
+                self._index(db, plan, board["id"])
+        else:
+            self._index(db, plan, board["id"])
         return plan.digest
+
+    def _index(self, db, plan: ScenePlan, board_id: str) -> None:
+        self.catalog.record_object(db, plan.digest, len(plan.manifest))
+        for part in plan.parts.values():
+            self.catalog.record_object(db, part.digest, len(part.data))
+        self.catalog.record_snapshot(
+            db, plan.digest, "scene", {key: part.digest for key, part in plan.parts.items()}
+        )
+        self.catalog.set_ref(db, self.ref_name(board_id), plan.digest)
 
     def load_scene(self, digest: str) -> dict:
         """Return the board document a scene digest resolves to."""
