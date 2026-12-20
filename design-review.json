@@ -1,10 +1,10 @@
 {
   "dispositions": {
     "analysis": "No analysis behavior change in this unit. Listed as affected through the cumulative review path match since v0.1.0 and depends_on metrics.",
-    "architecture": "Phase 4 redesign integrated: catalog-backed ReviewService reusing the pure review state machine with migration-identical refs, part names, and receipt scopes, parity-tested against ReviewStore; React CanvasHost wiring the controller, renderer, DPR sizing, and keyboard split on a real canvas element; store branch refs, switching, and single-board restore with snapshot schema 2 parent pointers and schema 1 compatibility. Known limitation carried forward: board revisions are globally unique in the catalog changes table, so editing a board after switch or restore can collide with a revision already recorded under another branch; branch-aware revision recording is scoped to the merge slice. Legacy CLI, HTTP, and web paths remain authoritative until cutover.",
+    "architecture": "Phase 5 redesign integrated: Workspace serves boards and reviews from WorkspaceService and ReviewService when a migrated store directory exists beside the legacy database, with session secret kept in the active catalog and legacy mode unchanged otherwise; catalog schema 2 scopes board changes by branch so edits after switch or restore no longer collide across branches; BoardWorkspace canvas replaced by CanvasHost with DOM overlays and extracted minimap, scene actions translated to workspace operations at the server boundary. Known carried limitations: same-branch restore-rewind then re-edit at a recorded revision still collides (scoped to the merge slice), layers and free-point connectors are local-only in the canvas, and BoardMinimap/BoardConnections orphan files await deletion.",
     "metrics": "No metrics behavior change in this unit. Listed as affected through the cumulative process design change since v0.1.0 and depends_on modeling.",
     "modeling": "No modeling behavior change in this unit. Listed as affected only through depends_on architecture."
   },
-  "impact": "f071a069db68eff06a00123db07dec8134166525906ca50217133b5438e8604c",
+  "impact": "ebdbb918663834d2263499551547c2c6d5827c966127828cb3b6b25fcb3c6cea",
   "schema": 1
 }
