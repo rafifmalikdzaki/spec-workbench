@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import design, evidence, pipeline, repro, review
 from .board_auth import local_actor, server_secret, session_token
-from .board_workspace import Workspace, WorkspaceError, local_database
+from .board_workspace import Workspace, WorkspaceError, local_database, store_catalog_for
 
 
 def require_field(mapping, name, source):
@@ -269,7 +269,10 @@ def make_server(
         public_origin=access.origin if access else None,
     )
     actor = local_actor(identity)
-    secret, write_lock = server_secret(database_path), Lock()
+    secret_database = (
+        store_catalog_for(database_path) if workspace.store_mode == "store" else database_path
+    )
+    secret, write_lock = server_secret(secret_database), Lock()
     state = _ServerState(tree=tree, access=access, secret=secret)
 
     class Handler(BaseHTTPRequestHandler):
