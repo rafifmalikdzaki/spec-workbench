@@ -42,7 +42,10 @@ export type Operation =
   | { kind: 'board_rename'; title: string; expected_revision: number }
 export type Edit = Extract<Operation, { kind: 'item_edit' }>
 export type Gesture = { pointer: number; x: number; y: number; scale: number } & (
-  { kind: 'pan'; camera: Camera } | { kind: 'move' | 'resize'; item: Card }
+  | { kind: 'pan'; camera: Camera }
+  | { kind: 'move'; items: Card[] }
+  | { kind: 'resize'; item: Card }
+  | { kind: 'marquee' }
 )
 export type Pending = { board: string; op_id: string; operation: Operation }
 export type QueueEntry = { command: Pending; waiters: ((board: Board | undefined) => void)[] }

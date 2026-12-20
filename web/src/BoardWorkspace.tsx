@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from '@ui-sdk/react/drawer'
@@ -15,17 +15,39 @@ import type { MenuData } from '@ui-sdk/core/menu'
 import { Diagram } from './App'
 import { readDraft, writeDraft } from './drafts'
 import { DesignReviews } from './DesignReviews'
+import { BoardConnections } from './BoardConnections'
+import { BoardFind } from './BoardFind'
+import { BoardMinimap } from './BoardMinimap'
 import { BoardSidebar } from './BoardSidebar'
 import { HelpDialog, NewBoard } from './BoardDialogs'
 import { Mosaic } from './Mosaic'
 import { artifactStatusChip, openRefLabel, refSummary, reviewStatusLabel } from './boardMeta'
+import {
+  clampScale, contentFits, DOT_STEP, fitCamera, itemPosition, marqueeRect, panBy, resizePatch, screenToWorld,
+  selectInMarquee, snapMoveDelta, SpatialGrid, viewportWorldRect, zoomAround, type Point,
+} from './boardEngine'
 import { Icon } from './icons'
 import { boardPath, expectedFields, useWorkspace } from './workspace'
-import type { Board, BoardSummary, Camera, Card, CardFields, Change, Edit, Failure, Gesture, Inspector, ItemKind, Link, Operation, Option, QueueEntry, ReviewItems, Session, Thread, Tool } from './workspace'
+import type { Board, BoardSummary, Camera, Card, CardFields, Change, Edit, Failure, Gesture, Inspector, ItemKind, Operation, Option, QueueEntry, ReviewItems, Session, Thread, Tool } from './workspace'
 import './board.css'
 
 const initialCamera = { x: 76, y: 71, scale: 1 }
 const uid = () => globalThis.crypto.randomUUID()
+const cameraKey = (id: string) => 'board-camera:' + id
+function readStoredCamera(id: string): Camera | null {
+  try {
+    const raw = window.sessionStorage.getItem(cameraKey(id))
+    if (!raw) return null
+    const value = JSON.parse(raw) as Partial<Camera>
+    if (typeof value.x !== 'number' || !Number.isFinite(value.x) ||
+      typeof value.y !== 'number' || !Number.isFinite(value.y) ||
+      typeof value.scale !== 'number' || !Number.isFinite(value.scale)) return null
+    return { x: value.x, y: value.y, scale: clampScale(value.scale) }
+  } catch { return null }
+}
+function storeCamera(id: string, camera: Camera) {
+  try { window.sessionStorage.setItem(cameraKey(id), JSON.stringify(camera)) } catch { /* storage unavailable */ }
+}
 const kinds: Record<ItemKind, string> = { card: 'Process', note: 'Note', mermaid: 'Mermaid', frame: 'Frame', link: 'Link' }
 const modes: Record<Tool, string> = { select: 'Select', pan: 'Pan', connect: 'Connect' }
 // One Add action for five kinds, so the bar holds one control for creating and
@@ -62,60 +84,49 @@ type DraftFields = Pick<CardFields, typeof draftKeys[number]>
 
 
 
-function geometry(gesture: Gesture, x: number, y: number) {
-  if (gesture.kind === 'pan') return null
+function gesturePatches(gesture: Gesture, x: number, y: number, snap: boolean): Record<string, Partial<CardFields>> | null {
+  if (gesture.kind === 'pan' || gesture.kind === 'marquee') return null
   const dx = (x - gesture.x) / gesture.scale
   const dy = (y - gesture.y) / gesture.scale
-  return gesture.kind === 'move'
-    ? { x: Math.round(gesture.item.x + dx), y: Math.round(gesture.item.y + dy) }
-    : { width: Math.max(160, Math.round(gesture.item.width + dx)),
-      height: Math.max(104, Math.round(gesture.item.height + dy)) }
-}
-
-function zoomAround(camera: Camera, scale: number, x: number, y: number) {
-  const nextScale = Math.min(2.5, Math.max(.25, scale))
-  const ratio = nextScale / camera.scale
-  return { x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio, scale: nextScale }
-}
-
-function itemBounds(items: Card[]) {
-  return {
-    minX: Math.min(...items.map(item => item.x)),
-    minY: Math.min(...items.map(item => item.y)),
-    maxX: Math.max(...items.map(item => item.x + item.width)),
-    maxY: Math.max(...items.map(item => item.y + item.height)),
+  if (gesture.kind === 'move') {
+    const lead = gesture.items[0]
+    const delta = snapMoveDelta(lead, dx, dy, snap)
+    return Object.fromEntries(gesture.items.map(item => [item.id, {
+      x: Math.round(item.x + delta.dx), y: Math.round(item.y + delta.dy),
+    }]))
   }
+  return { [gesture.item.id]: resizePatch(gesture.item, dx, dy, snap) }
 }
 
-function contentFits(bounds: DOMRect, items: Card[], toolbarHeight: number) {
-  const { minX, minY, maxX, maxY } = itemBounds(items)
-  return minX >= 24 && minY >= toolbarHeight + 30 && maxX <= bounds.width - 24 && maxY <= bounds.height - 48
+function isEditableTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable="true"]')
 }
 
-function fitCamera(bounds: DOMRect, items: Card[], toolbarHeight: number) {
-  const { minX, minY, maxX, maxY } = itemBounds(items)
-  const top = toolbarHeight + 30
-  const bottom = 48
-  // On a phone the exact fit shrinks cards below reading size, so the floor is
-  // higher there and the user pans the rest.
-  const floor = bounds.width < 600 ? .45 : .25
-  const scale = Math.max(floor, Math.min(1.5, (bounds.width - 96) / (maxX - minX),
-    (bounds.height - top - bottom) / (maxY - minY)))
-  return { scale, x: (bounds.width - scale * (minX + maxX)) / 2,
-    y: (bounds.height + top - bottom - scale * (minY + maxY)) / 2 }
+function isInteractiveTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false
+  return isEditableTarget(target) || !!target.closest(
+    'button, a, [role="button"], [role="radio"], [role="tab"], [role="menuitem"], [role="option"]',
+  )
 }
 
-function itemPosition(items: Card[], x: number, y: number, width: number, height: number) {
-  const gap = 24
-  const objects = items.filter(item => item.kind !== 'frame')
-  const candidates = [{ x, y }, ...objects.flatMap(item => [
-    { x: item.x - width - gap, y }, { x: item.x + item.width + gap, y },
-    { x, y: item.y - height - gap }, { x, y: item.y + item.height + gap },
-  ])]
-  return candidates.filter(point => objects.every(item => (
-    point.x + width + gap <= item.x || item.x + item.width + gap <= point.x ||
-    point.y + height + gap <= item.y || item.y + item.height + gap <= point.y
-  ))).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] ?? { x, y }
+function useElementSize(ref: RefObject<HTMLElement | null>) {
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const measure = () => {
+      const rect = node.getBoundingClientRect()
+      setSize(previous => previous.width === rect.width && previous.height === rect.height
+        ? previous : { width: rect.width, height: rect.height })
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
+    observer?.observe(node)
+    window.addEventListener('resize', measure)
+    return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
+  }, [ref])
+  return size
 }
 
 function Picker({ label, value, options, onChange, inline = false }: { label: string; value: string; options: Option[]; onChange: (value: string) => void; inline?: boolean }) {
@@ -274,36 +285,6 @@ function CardBody({ text }: { text: string }) {
   return <p ref={ref} data-clipped={clipped || undefined} title={clipped ? text : undefined}>{text}</p>
 }
 
-function BoardConnections({ items, links }: { items: Card[]; links: Link[] }) {
-  const marker = useId()
-  const anchors = new Map(items.map(item => [item.id, {
-    x: item.x + item.width / 2, y: item.y + item.height / 2, width: item.width, height: item.height,
-  }]))
-  return <svg className="board-wires" aria-hidden="true">
-    <defs><marker id={marker} viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-      <polygon points="0,0 8,4 0,8" />
-    </marker></defs>
-    {links.map(link => {
-      const source = anchors.get(link.from)
-      const target = anchors.get(link.to)
-      if (!source || !target) return null
-      const horizontal = Math.abs(target.x - source.x) > (source.width + target.width) / 2
-      const direction = horizontal ? Math.sign(target.x - source.x) : Math.sign(target.y - source.y)
-      const x1 = source.x + (horizontal ? direction * source.width / 2 : 0)
-      const x2 = target.x - (horizontal ? direction * (target.width / 2 + 3) : 0)
-      const y1 = source.y + (horizontal ? 0 : direction * source.height / 2)
-      const y2 = target.y - (horizontal ? 0 : direction * (target.height / 2 + 3))
-      const x = (x1 + x2) / 2
-      const y = (y1 + y2) / 2
-      const curve = horizontal ? `C${x},${y1} ${x},${y2}` : `C${x1},${y} ${x2},${y}`
-      return <g key={link.id}>
-        <path d={`M${x1},${y1} ${curve} ${x2},${y2}`} markerEnd={`url(#${marker})`} />
-        {link.label && <text x={x} y={y - 9}>{link.label}</text>}
-      </g>
-    })}
-  </svg>
-}
-
 function useNarrowViewport() {
   const query = '(max-width: 750px)'
   const [narrow, setNarrow] = useState(() => window.matchMedia?.(query).matches ?? false)
@@ -363,20 +344,32 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
   const [tool, setTool] = useState<Tool>('select')
   const [inspector, setInspector] = useState<Inspector>(null)
   const [selected, setSelected] = useState('')
+  const [selection, setSelection] = useState<string[]>([])
   const [connectionStart, setConnectionStart] = useState('')
   const [creating, setCreating] = useState(false)
-  const [dragging, setDragging] = useState<{ id: string; patch: Partial<CardFields> }>()
+  const [dragging, setDragging] = useState<Record<string, Partial<CardFields>>>()
+  const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number }>()
+  const [connectPoint, setConnectPoint] = useState<Point>()
+  const [snapToGrid, setSnapToGrid] = useState(true)
+  const [minimapOpen, setMinimapOpen] = useState(true)
+  const [finding, setFinding] = useState(false)
+  const [spaceHeld, setSpaceHeld] = useState(false)
   const [resetEditor, setResetEditor] = useState(0)
   const [rename, setRename] = useState<{ title: string; revision: number }>()
   const [pinnedReview, setPinnedReview] = useState<string>()
   const [add, setAdd] = useState<'menu' | 'sheet' | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
+  const stageSize = useElementSize(viewport)
   const gesture = useRef<Gesture | null>(null)
+  const spaceDown = useRef(false)
+  const skipNextFit = useRef(false)
   const selectedItem = board?.items.find(item => item.id === selected)
   const selectedThreads = board?.threads.filter(thread => thread.item_id === selected) ?? []
+  const selectedItems = board?.items.filter(item => selection.includes(item.id)) ?? []
   const editing = session?.actor.role === 'admin' || session?.actor.role === 'editor'
-  const shownItems = board?.items.map(item => dragging?.id === item.id ? { ...item, ...dragging.patch } : item) ?? []
+  const shownItems = board?.items.map(item => dragging?.[item.id] ? { ...item, ...dragging[item.id] } : item) ?? []
+  const itemsIndex = useMemo(() => new SpatialGrid(board?.items ?? [], 512), [board?.items])
   const availableBoards = boards.filter(item => item.id !== boardId).map(item => ({ value: 'board:' + item.id, label: item.title }))
   const artifacts = session?.manifest ? ['protocol', ...Object.keys(session.manifest.processes), ...Object.keys(session.manifest.diagrams)] : []
   useEffect(() => {
@@ -417,14 +410,31 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
   }
 
   useEffect(() => {
-    setCamera(initialCamera)
+    const saved = boardId ? readStoredCamera(boardId) : null
+    skipNextFit.current = !!saved
+    setCamera(saved ?? initialCamera)
     setTool('select')
     setInspector(null)
     setSelected('')
+    setSelection([])
     setConnectionStart('')
+    setConnectPoint(undefined)
+    setMarquee(undefined)
+    setDragging(undefined)
+    setFinding(false)
     setRename(undefined)
     setPinnedReview(undefined)
   }, [boardId])
+
+  useEffect(() => {
+    if (!active || !boardId) return
+    const timer = window.setTimeout(() => storeCamera(boardId, camera), 240)
+    return () => window.clearTimeout(timer)
+  }, [active, boardId, camera])
+
+  useEffect(() => {
+    if (narrow) setFinding(false)
+  }, [narrow])
 
   useEffect(() => {
     if (!board || followedLaunch.current) return
@@ -437,6 +447,7 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
       setInspector('reviews')
     } else if (item) {
       setSelected(item)
+      setSelection([item])
       setInspector('item')
     }
   }, [board, launch])
@@ -445,21 +456,27 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     const target = viewport.current
     if (!target) return
     function wheel(event: WheelEvent) {
-      if (!target || event.ctrlKey && event.deltaY === 0) return
+      if (!target) return
       event.preventDefault()
       const rect = target.getBoundingClientRect()
-      if (event.shiftKey) {
-        setCamera(view => ({ ...view, x: view.x - (event.deltaX || event.deltaY) }))
+      // Trackpad and wheel scroll pan the canvas; Ctrl/Cmd+wheel and pinch zoom
+      // around the pointer, matching the rest of the board's help sheet.
+      if (event.ctrlKey || event.metaKey) {
+        setCamera(view => zoomAround(view, view.scale * Math.exp(-event.deltaY * .0015),
+          event.clientX - rect.left, event.clientY - rect.top))
         return
       }
-      setCamera(view => zoomAround(view, view.scale * Math.exp(-event.deltaY * .0015),
-        event.clientX - rect.left, event.clientY - rect.top))
+      if (event.shiftKey) {
+        setCamera(view => panBy(view, -(event.deltaX || event.deltaY), 0))
+        return
+      }
+      setCamera(view => panBy(view, -event.deltaX, -event.deltaY))
     }
     target.addEventListener('wheel', wheel, { passive: false })
     return () => target.removeEventListener('wheel', wheel)
   }, [])
 
-  const chooseTool = (mode: Tool) => { setTool(mode); setConnectionStart('') }
+  const chooseTool = (mode: Tool) => { setTool(mode); setConnectionStart(''); setConnectPoint(undefined) }
 
   // One controller the Menu and its trigger share, so `a` can open the menu
   // they render. A controlled `open` prop fights the menu's own dismissal in
@@ -475,6 +492,17 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     event.preventDefault()
     addMenuHandle.open({ focus: 'first', reason: 'shortcut', event })
   }, { description: 'Open Add', when: () => active && !!board && editing })
+
+  useShortcut('v', event => { event.preventDefault(); chooseTool('select') },
+    { description: 'Select tool', when: () => active && !!board && !addOpen })
+  useShortcut('h', event => { event.preventDefault(); chooseTool('pan') },
+    { description: 'Pan tool', when: () => active && !!board && !addOpen })
+  useShortcut('c', event => { event.preventDefault(); chooseTool('connect') },
+    { description: 'Connect tool', when: () => active && !!board && editing && !addOpen })
+  useShortcut('m', event => { event.preventDefault(); setMinimapOpen(open => !open) },
+    { description: 'Toggle minimap', when: () => active && !!board && !addOpen })
+  useShortcut('g', event => { event.preventDefault(); setSnapToGrid(snap => !snap) },
+    { description: 'Toggle snap to grid', when: () => active && !!board && !addOpen })
 
   // While Add is open, its items answer their own letter, as the menu shows.
   // Capture runs before the menu's typeahead, which would otherwise focus a
@@ -497,17 +525,106 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     return () => window.removeEventListener('keydown', press, true)
   }, [active, addOpen, editing])
 
+  useEffect(() => {
+    if (!active) return
+    const stop = () => { spaceDown.current = false; setSpaceHeld(false) }
+    const down = (event: globalThis.KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat || addOpen || isInteractiveTarget(event.target)) return
+      if (event.defaultPrevented) return
+      event.preventDefault()
+      spaceDown.current = true
+      setSpaceHeld(true)
+    }
+    const up = (event: globalThis.KeyboardEvent) => { if (event.code === 'Space') stop() }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', stop)
+    }
+  }, [active, addOpen])
+
+  useEffect(() => {
+    if (!active) return
+    const press = (event: globalThis.KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey) {
+        const key = event.key.toLowerCase()
+        if (key === 'd') {
+          if (isEditableTarget(event.target)) return
+          event.preventDefault()
+          if (editing && selection.length && !addOpen && !event.repeat) void duplicateSelection()
+          return
+        }
+        if (key === 'f' && !event.shiftKey && !event.altKey) {
+          if (isEditableTarget(event.target)) return
+          if (!board?.items.length || narrow) return
+          event.preventDefault()
+          setFinding(true)
+          return
+        }
+      }
+    }
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [active, editing, selection, addOpen, board, narrow])
+
+  function toggleSelection(id: string) {
+    const next = selection.includes(id) ? selection.filter(item => item !== id) : [...selection, id]
+    setSelection(next)
+    setSelected(next.length === 1 ? next[0] : '')
+    setInspector(null)
+  }
+
+  function clearSelection() {
+    setSelection([])
+    setSelected('')
+  }
+
+  async function duplicateSelection() {
+    if (!board || !editing || !selection.length) return
+    const originals = board.items.filter(item => selection.includes(item.id))
+    if (!originals.length) return
+    const taken = new Set(board.items.map(item => item.title))
+    const created: string[] = []
+    for (const source of originals) {
+      const base = `${source.title.slice(0, 154)} copy`
+      let title = base
+      for (let index = 2; taken.has(title); index++) title = `${base} ${index}`
+      taken.add(title)
+      const id = uid()
+      const item = {
+        id, kind: source.kind, title, text: source.text, ref: source.ref,
+        x: source.x + 24, y: source.y + 24, width: source.width, height: source.height,
+      }
+      if (!await apply({ kind: 'item_add', item })) break
+      created.push(id)
+    }
+    if (created.length) {
+      setSelection(created)
+      setSelected(created.length === 1 ? created[0] : '')
+      setInspector(null)
+    }
+  }
+
   // Opening from a click must not fit: the click lands in the frame that also
   // shows the inspector, so a fit here would hide the card being inspected.
   function openItem(item: Card) {
     if (tool === 'connect' && editing) {
-      if (!connectionStart) { setConnectionStart(item.id); return }
-      if (connectionStart === item.id) { setConnectionStart(''); return }
+      if (!connectionStart) {
+        setConnectionStart(item.id)
+        setConnectPoint(undefined)
+        return
+      }
+      if (connectionStart === item.id) { setConnectionStart(''); setConnectPoint(undefined); return }
       const from = connectionStart
       setConnectionStart('')
+      setConnectPoint(undefined)
       void apply({ kind: 'link_add', link: { id: uid(), from, to: item.id, label: '' } })
       return
     }
+    setSelection([item.id])
     setInspector('item')
     setSelected(item.id)
   }
@@ -529,6 +646,7 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     }
     if (await apply({ kind: 'item_add', item })) {
       chooseTool('select')
+      setSelection([item.id])
       setSelected(item.id)
       // A new item is a reframe: it was placed for the whole canvas, so reveal
       // it. The inspector opens over part of that canvas, so measure the stage
@@ -554,19 +672,42 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     }
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
     event.preventDefault()
-    openItem(item)
+    if (event.shiftKey) toggleSelection(item.id)
+    else openItem(item)
   }
 
   function startGesture(event: PointerEvent<HTMLElement>, item?: Card, resizing = false) {
     if (event.button !== 0 && event.button !== 1) return
+    if (finding) setFinding(false)
     const context = { pointer: event.pointerId, x: event.clientX, y: event.clientY, scale: camera.scale }
     if (item) {
       event.stopPropagation()
       if (tool === 'connect') { event.preventDefault(); openItem(item); return }
-      if (editing && tool === 'select' && event.button === 0) {
-        gesture.current = { ...context, kind: resizing ? 'resize' : 'move', item }
-      } else if (tool === 'pan' || event.button === 1) {
+      if (resizing && editing && tool === 'select' && event.button === 0) {
+        if (!selection.includes(item.id)) {
+          setSelection([item.id])
+          setSelected(item.id)
+          setInspector(null)
+        }
+        gesture.current = { ...context, kind: 'resize', item }
+      } else if (tool === 'pan' || event.button === 1 || spaceDown.current) {
         gesture.current = { ...context, kind: 'pan', camera }
+      } else if (tool === 'select' && event.button === 0 && (event.shiftKey || event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        toggleSelection(item.id)
+        return
+      } else if (editing && tool === 'select' && event.button === 0) {
+        let activeItems: Card[]
+        if (selection.includes(item.id) && selection.length > 0) {
+          activeItems = board?.items.filter(candidate => selection.includes(candidate.id)) ?? [item]
+        } else {
+          setSelection([item.id])
+          setSelected(item.id)
+          setInspector(null)
+          activeItems = [item]
+        }
+        activeItems = [item, ...activeItems.filter(candidate => candidate.id !== item.id)]
+        gesture.current = { ...context, kind: 'move', items: activeItems }
       } else {
         openItem(item)
         return
@@ -574,8 +715,18 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     } else {
       const background = event.target === event.currentTarget || (event.target as HTMLElement).classList.contains('board-world')
       if (!background && event.button !== 1) return
-      if (tool === 'connect' && event.button !== 1) { setConnectionStart(''); return }
-      gesture.current = { ...context, kind: 'pan', camera }
+      if (event.button === 1 || tool === 'pan' || spaceDown.current) {
+        gesture.current = { ...context, kind: 'pan', camera }
+      } else if (tool === 'connect') {
+        setConnectionStart('')
+        setConnectPoint(undefined)
+        return
+      } else if (tool === 'select' && event.button === 0) {
+        const bounds = viewport.current?.getBoundingClientRect()
+        if (!bounds) return
+        gesture.current = { ...context, kind: 'marquee' }
+        setMarquee({ x: event.clientX - bounds.left, y: event.clientY - bounds.top, width: 0, height: 0 })
+      } else return
     }
     try { viewport.current?.setPointerCapture(event.pointerId) } catch { /* A released pointer can finish before capture. */ }
   }
@@ -586,34 +737,85 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     if (current.kind === 'pan') {
       setCamera({ ...current.camera, x: current.camera.x + event.clientX - current.x,
         y: current.camera.y + event.clientY - current.y })
+    } else if (current.kind === 'marquee') {
+      const bounds = viewport.current?.getBoundingClientRect()
+      if (!bounds) return
+      setMarquee(marqueeRect(
+        { x: current.x - bounds.left, y: current.y - bounds.top },
+        { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
+      ))
     } else {
-      const patch = geometry(current, event.clientX, event.clientY)
-      if (patch) setDragging({ id: current.item.id, patch })
+      const patches = gesturePatches(current, event.clientX, event.clientY, snapToGrid)
+      if (patches) setDragging(patches)
     }
+  }
+
+  function trackConnect(event: PointerEvent<HTMLDivElement>) {
+    if (tool !== 'connect' || !connectionStart) {
+      if (connectPoint) setConnectPoint(undefined)
+      return
+    }
+    const bounds = viewport.current?.getBoundingClientRect()
+    if (!bounds) return
+    setConnectPoint(screenToWorld(camera, event.clientX - bounds.left, event.clientY - bounds.top))
   }
 
   function finishGesture(event: PointerEvent<HTMLDivElement>, cancelled = false) {
     const current = gesture.current
     if (!current || current.pointer !== event.pointerId) return
     gesture.current = null
-    if (cancelled || current.kind === 'pan') {
+    if (cancelled) {
       setDragging(undefined)
+      setMarquee(undefined)
+      return
+    }
+    if (current.kind === 'pan') return
+    if (current.kind === 'marquee') {
+      const bounds = viewport.current?.getBoundingClientRect()
+      const screen = bounds ? marqueeRect(
+        { x: current.x - bounds.left, y: current.y - bounds.top },
+        { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
+      ) : null
+      setMarquee(undefined)
+      const moved = Math.abs(event.clientX - current.x) + Math.abs(event.clientY - current.y) >= 4
+      if (moved && screen && screen.width > 0 && screen.height > 0) {
+        const start = screenToWorld(camera, screen.x, screen.y)
+        const end = screenToWorld(camera, screen.x + screen.width, screen.y + screen.height)
+        const ids = selectInMarquee(shownItems, {
+          x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y,
+        }, false, itemsIndex)
+        setSelection(ids)
+        setSelected(ids.length === 1 ? ids[0] : '')
+        setInspector(null)
+        setConnectionStart('')
+        setConnectPoint(undefined)
+      } else {
+        clearSelection()
+        setInspector(null)
+        setConnectionStart('')
+        setConnectPoint(undefined)
+      }
       return
     }
     if (Math.abs(event.clientX - current.x) + Math.abs(event.clientY - current.y) < 4) {
       setDragging(undefined)
       // A stationary press on a card is a click: select it and open its details.
       // A resize corner only ever resizes, so it never opens anything.
-      if (current.kind === 'move') openItem(current.item)
+      if (current.kind === 'move') openItem(current.items[0])
       return
     }
-    const patch = geometry(current, event.clientX, event.clientY)
-    if (!patch) return
-    const overlay = { id: current.item.id, patch }
+    const patches = gesturePatches(current, event.clientX, event.clientY, snapToGrid)
+    if (!patches) return
+    const overlay = patches
     setDragging(overlay)
-    void apply({ kind: 'item_edit', item_id: current.item.id, patch,
-      expected: expectedFields(current.item, patch) })
-      .finally(() => setDragging(previous => previous === overlay ? undefined : previous))
+    const entries = current.kind === 'move' ? current.items : [current.item]
+    const jobs = entries.map(item => {
+      const patch = patches[item.id]
+      if (!patch) return Promise.resolve(undefined)
+      return apply({ kind: 'item_edit', item_id: item.id, patch,
+        expected: expectedFields(item, patch) })
+    })
+    void Promise.all(jobs).finally(() => setDragging(previous => previous === overlay ? undefined : previous))
   }
 
   function moveByKey(event: KeyboardEvent<HTMLElement>, item: Card) {
@@ -622,8 +824,11 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     if (!direction || !editing) return
     event.preventDefault()
     const step = event.shiftKey ? 48 : 16
-    const patch = { x: item.x + step * direction[0], y: item.y + step * direction[1] }
-    void apply({ kind: 'item_edit', item_id: item.id, patch, expected: expectedFields(item, patch) })
+    const moving = selection.includes(item.id) && selectedItems.length > 1 ? selectedItems : [item]
+    for (const target of moving) {
+      const patch = { x: target.x + step * direction[0], y: target.y + step * direction[1] }
+      void apply({ kind: 'item_edit', item_id: target.id, patch, expected: expectedFields(target, patch) })
+    }
   }
 
   function zoom(amount: number) {
@@ -632,10 +837,40 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     setCamera(view => zoomAround(view, view.scale * amount, bounds.width / 2, bounds.height / 2))
   }
 
+  const fitInsets = () => ({
+    top: 62,
+    bottom: Math.max(88, (toolbar.current?.offsetHeight ?? 44) + 46),
+    left: 48,
+    right: 48,
+  })
+
   function fit(items = board?.items) {
     const bounds = viewport.current?.getBoundingClientRect()
     if (!bounds || !items?.length) { setCamera(initialCamera); return }
-    setCamera(fitCamera(bounds, items, toolbar.current?.offsetHeight ?? 44))
+    setCamera(fitCamera({ width: bounds.width, height: bounds.height }, items, fitInsets()))
+  }
+
+  function centerOn(point: Point) {
+    const bounds = viewport.current?.getBoundingClientRect()
+    if (!bounds) return
+    setCamera(view => ({ ...view,
+      x: bounds.width / 2 - point.x * view.scale,
+      y: bounds.height / 2 - point.y * view.scale }))
+  }
+
+  function jumpToItem(item: Card) {
+    const bounds = viewport.current?.getBoundingClientRect()
+    setSelection([item.id])
+    setSelected(item.id)
+    setInspector(null)
+    setFinding(false)
+    if (!bounds) return
+    const scale = Math.max(camera.scale, .8)
+    setCamera({
+      scale,
+      x: bounds.width / 2 - (item.x + item.width / 2) * scale,
+      y: bounds.height / 2 - (item.y + item.height / 2) * scale,
+    })
   }
 
   const fittedBoard = useRef('')
@@ -645,8 +880,13 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
     if (!board?.items.length || !bounds || fittedBoard.current === board.id) return
     if (inspectorOpen || !workspace.takeFit()) return
     fittedBoard.current = board.id
-    if (contentFits(bounds, board.items, toolbar.current?.offsetHeight ?? 44)) return
-    setCamera(fitCamera(bounds, board.items, toolbar.current?.offsetHeight ?? 44))
+    if (skipNextFit.current) {
+      skipNextFit.current = false
+      return
+    }
+    const size = { width: bounds.width, height: bounds.height }
+    if (contentFits(size, board.items, fitInsets())) return
+    setCamera(fitCamera(size, board.items, fitInsets()))
   }, [board, inspectorOpen])
 
 
@@ -714,7 +954,10 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
             description: 'This removes the item and its connections from the board. Its discussion threads stay archived. This cannot be undone.',
             confirmLabel: 'Remove', cancelLabel: 'Cancel',
           })
-          if (yes && await apply({ kind: 'item_remove', item_id: selectedItem.id, expected_revision: board.revision })) setInspector(null)
+          if (yes && await apply({ kind: 'item_remove', item_id: selectedItem.id, expected_revision: board.revision })) {
+            setInspector(null)
+            clearSelection()
+          }
         }}>Remove item</Button>}
     </>}
     {inspector === 'item' && !selectedItem && <>
@@ -735,6 +978,16 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
 
   const boardSidebar = <BoardSidebar boards={boards} boardId={boardId} editing={!!editing}
     session={session} onSelect={workspace.select} onCreate={() => setCreating(true)} />
+  const cullOffscreen = shownItems.length > 120 && stageSize.width > 0 && stageSize.height > 0
+  const visibleIds = cullOffscreen
+    ? new Set(itemsIndex.query(viewportWorldRect(camera, stageSize.width, stageSize.height, 800))
+      .map(item => item.id)) : null
+  const renderedItems = visibleIds
+    ? shownItems.filter(item => visibleIds.has(item.id) || selection.includes(item.id) || dragging?.[item.id] !== undefined)
+    : shownItems
+  const showSelectionBar = selection.length > 0 && (selection.length > 1 || inspector !== 'item')
+  const compactStage = stageSize.width > 0 && stageSize.width < 760
+  const showMinimap = !narrow && minimapOpen && stageSize.width >= 840 && !!board && board.items.length > 0
 
   return <div className="board-app">
     <header className="board-header">
@@ -813,24 +1066,41 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
         workspace.resetFailure()
         setResetEditor(value => value + 1)
       }} />}
-    <main className="board-space">
+    <main className="board-space" data-compact={compactStage || undefined}>
       <section className="board-stage" aria-label="Sketch board" {...inertWhen(narrow && inspectorOpen)}>
-        <div className="board-canvas" ref={viewport} data-tool={tool} hidden={narrow} onPointerDown={event => startGesture(event)}
-          onPointerMove={moveGesture} onPointerUp={event => finishGesture(event)}
+        <div className="board-canvas" ref={viewport} data-tool={tool} data-space={spaceHeld || undefined} hidden={narrow}
+          onPointerDown={event => startGesture(event)}
+          onPointerMove={event => { moveGesture(event); trackConnect(event) }}
+          onPointerLeave={() => { if (connectPoint) setConnectPoint(undefined) }}
+          onPointerUp={event => finishGesture(event)}
           onPointerCancel={event => finishGesture(event, true)} tabIndex={0}
           aria-label="Board canvas" style={{
             backgroundPosition: `${camera.x}px ${camera.y}px`,
-            backgroundSize: `${Math.max(6, 23 * camera.scale)}px ${Math.max(6, 23 * camera.scale)}px`,
+            backgroundSize: `${Math.max(6, DOT_STEP * camera.scale)}px ${Math.max(6, DOT_STEP * camera.scale)}px`,
           }} onKeyDown={event => {
-            if (event.key === 'Escape') { chooseTool('select'); setInspector(null) }
+            if (event.key === 'Escape') {
+              chooseTool('select')
+              setInspector(null)
+              clearSelection()
+            }
             if (event.currentTarget !== event.target) return
-            if (event.key === '+' || event.key === '=') { event.preventDefault(); zoom(1.2) }
-            if (event.key === '-') { event.preventDefault(); zoom(1 / 1.2) }
-            if (event.key === '0') fit()
+            if (event.key === '+' || event.key === '=') { event.preventDefault(); zoom(1.2); return }
+            if (event.key === '-') { event.preventDefault(); zoom(1 / 1.2); return }
+            if (event.key === '0') { event.preventDefault(); fit(); return }
+            const pans: Record<string, [number, number]> = {
+              ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
+            }
+            const pan = pans[event.key]
+            if (pan) {
+              event.preventDefault()
+              const step = event.shiftKey ? 120 : 40
+              setCamera(view => panBy(view, pan[0] * step, pan[1] * step))
+            }
           }}>
           <div className="board-world" style={{ transform: `translate(${camera.x}px,${camera.y}px) scale(${camera.scale})` }}>
-            <BoardConnections items={shownItems} links={board?.links ?? []} />
-            {[...shownItems].sort((a, b) => Number(b.kind === 'frame') - Number(a.kind === 'frame')).map(item => {
+            <BoardConnections items={shownItems} links={board?.links ?? []} selectedIds={selection}
+              connectionStart={connectionStart} connectPoint={connectPoint} />
+            {[...renderedItems].sort((a, b) => Number(b.kind === 'frame') - Number(a.kind === 'frame')).map(item => {
               const comments = board?.threads.filter(thread => thread.item_id === item.id && !thread.resolved).length ?? 0
               const linked = linkedBoardFor(item)
               const summary = item.ref ? refSummary(item.ref, session, linked) : ''
@@ -839,10 +1109,17 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
               const badgeReview = blockedReview ?? itemReviews[0]
               const itemReviewLabel = blockedReview ? 'Blocked' : itemReviews.length ? 'In review' : ''
               return <article key={item.id} data-kind={item.kind} className="board-card"
-                data-selected={selected === item.id} data-from={connectionStart === item.id}
-                style={{ left: item.x, top: item.y, width: item.width, height: item.height }}>
-                <Button className="board-card-handle" onPointerDown={event => startGesture(event, item)}
-                  onKeyDown={event => activateByKey(event, item)} onClick={event => {
+                data-selected={selection.includes(item.id)}
+                data-from={connectionStart === item.id}
+                style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
+                onPointerDown={event => {
+                  const control = (event.target as HTMLElement).closest('button')
+                  if (control && !control.classList.contains('board-card-handle')) return
+                  startGesture(event, item)
+                }}>
+                {item.kind !== 'frame' && (['top', 'right', 'bottom', 'left'] as const).map(side =>
+                  <span key={side} className="board-port" data-side={side} aria-hidden="true" />)}
+                <Button className="board-card-handle" onKeyDown={event => activateByKey(event, item)} onClick={event => {
                     if (event.detail === 0) openItem(item)
                   }}
                   aria-label={'Select ' + item.title}>
@@ -874,11 +1151,35 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
                   onClick={() => openRef(item.ref!)}>{openRefLabel(item.ref)}</Button>}
                 {editing && tool === 'select' && selected === item.id && <Button className="board-resize"
                   aria-label={'Resize ' + item.title} onPointerDown={event => startGesture(event, item, true)}>
-                  <span aria-hidden="true">⌟</span></Button>}
+                  <span className="board-resize-grip" aria-hidden="true" /></Button>}
               </article>
             })}
           </div>
+          {marquee && (marquee.width > 0 || marquee.height > 0) && <div className="board-marquee" aria-hidden="true" style={{
+            left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height,
+          }} />}
         </div>
+        {showMinimap && board && <BoardMinimap items={shownItems} links={board.links} camera={camera}
+          viewport={stageSize} selectedIds={selection} onNavigate={centerOn} />}
+        {showSelectionBar && board && !narrow && <div className="board-selection-bar" role="toolbar" aria-label="Selection actions">
+          <span className="board-selection-count"><strong>{selection.length}</strong> selected</span>
+          <Button onClick={() => fit(selectedItems)}>Zoom to selection</Button>
+          {editing && <Button onClick={() => { void duplicateSelection() }}><Icon name="copy" size={14} />Duplicate</Button>}
+          <Button aria-label="Clear selection" title="Clear selection" onClick={() => {
+            clearSelection()
+            if (inspector === 'item') setInspector(null)
+          }}>×</Button>
+        </div>}
+        {board && !narrow && <div className="board-view-options" role="group" aria-label="Canvas view">
+          <Button aria-label="Find item" title="Find a card (Ctrl/⌘ F)" disabled={!board.items.length}
+            onClick={() => setFinding(true)}><Icon name="search" size={15} /></Button>
+          <Button aria-pressed={snapToGrid} aria-label="Snap to grid" title={snapToGrid ? 'Snap to grid on (G)' : 'Snap to grid off (G)'}
+            onClick={() => setSnapToGrid(snap => !snap)}><Icon name="grid" size={15} /></Button>
+          <Button aria-pressed={minimapOpen} aria-label="Minimap" title={minimapOpen ? 'Hide minimap (M)' : 'Show minimap (M)'}
+            onClick={() => setMinimapOpen(open => !open)}><Icon name="map" size={15} /></Button>
+        </div>}
+        {board && finding && !narrow && <BoardFind items={board.items} onSelect={jumpToItem}
+          onClose={() => setFinding(false)} />}
         {board && !board.items.length && <div className="board-empty">
           <div className="board-empty-art" aria-hidden="true"><Mosaic /></div>
           <h2>{board.kind === 'master' ? 'Map your studies' : 'Sketch the workflow'}</h2>
@@ -894,6 +1195,7 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
               </Button>
             )}
           </div>}
+          <p className="board-empty-hint">Press <kbd>A</kbd> to add · hold <kbd>Space</kbd> to pan · <kbd>Ctrl/⌘</kbd> + scroll to zoom</p>
         </div>}
         {!board && <p className="board-empty">{connection === 'offline' ? 'Board unavailable' : 'Loading board…'}</p>}
         {board && board.items.length > 0 && narrow && <ul className="board-list" aria-label="Board items" {...inertWhen(inspectorOpen)}>
@@ -908,7 +1210,7 @@ export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
               ? reviewStatusLabel(linked.review_status.status)
               : artifactStatusChip(session, item, itemReviews.length > 0)
             return <li key={item.id}>
-              <button onClick={() => openItem(item)} data-selected={selected === item.id}>
+              <button onClick={() => openItem(item)} data-selected={selection.includes(item.id) || selected === item.id}>
                 <strong>{item.title}</strong>
                 {summary && <span className="board-list-meta">{summary}</span>}
                 {item.kind === 'mermaid' && item.text.trim()

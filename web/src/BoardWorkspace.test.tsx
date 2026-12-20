@@ -709,3 +709,252 @@ test('tidy auto-layout and live artifact status chip work on boards with multipl
   fireEvent.click(tidy)
   await waitFor(() => expect(layoutCalled).toBe(true))
 })
+
+test('marquee selection selects intersecting cards and offers selection actions', async () => {
+  const second = { ...baseItem, id: 'second', title: 'Second card', x: 420, y: 150 }
+  mockWorkspace({ board: { ...master, items: [baseItem, second] } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('button', { name: 'Select Input validation' })
+  const canvas = screen.getByLabelText('Board canvas')
+  fireEvent.pointerDown(canvas, { button: 0, pointerId: 7, clientX: 100, clientY: 180 })
+  fireEvent.pointerMove(canvas, { pointerId: 7, clientX: 760, clientY: 400 })
+  expect(document.querySelector('.board-marquee')).toBeTruthy()
+  fireEvent.pointerUp(canvas, { pointerId: 7, clientX: 760, clientY: 400 })
+  await waitFor(() => expect(document.querySelectorAll('.board-card[data-selected="true"]').length).toBe(2))
+  expect(document.querySelector('.board-marquee')).toBeNull()
+  expect(screen.getByRole('toolbar', { name: 'Selection actions' }).textContent).toContain('2 selected')
+  expect(screen.queryByLabelText('Item title')).toBeNull()
+})
+
+test('shift selection extends with the keyboard and duplicate copies every selected card', async () => {
+  const second = { ...baseItem, id: 'second', title: 'Second card', x: 420, y: 150 }
+  let items = [baseItem, second]
+  let revision = 1
+  const seen: Record<string, unknown>[] = []
+  mockWorkspace({
+    board: { ...master, items },
+    operations: operation => {
+      seen.push(operation)
+      revision += 1
+      if (operation.kind === 'item_add') items = [...items, operation.item as Card]
+      return respond({ ...master, revision, items })
+    },
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const first = await screen.findByRole('button', { name: 'Select Input validation' })
+  const other = screen.getByRole('button', { name: 'Select Second card' })
+  first.focus()
+  fireEvent.keyDown(first, { key: 'Enter' })
+  await screen.findByLabelText('Item title')
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+  other.focus()
+  fireEvent.keyDown(other, { key: 'Enter', shiftKey: true })
+  await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Selection actions' }).textContent).toContain('2 selected'))
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+  await waitFor(() => expect(seen.filter(operation => operation.kind === 'item_add')).toHaveLength(2))
+  const added = seen.filter(operation => operation.kind === 'item_add').map(operation => operation.item as Card)
+  expect(added.map(item => item.title)).toEqual(['Input validation copy', 'Second card copy'])
+  expect(added[0]).toMatchObject({ kind: 'card', x: 94, y: 174 })
+  expect(added.every(item => !items.slice(0, 2).some(original => original.id === item.id))).toBe(true)
+  await waitFor(() => expect(document.querySelectorAll('.board-card').length).toBe(4))
+  expect(screen.getByRole('toolbar', { name: 'Selection actions' }).textContent).toContain('2 selected')
+})
+
+test('minimap renders, recenters the camera, and toggles from the view options', async () => {
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('button', { name: 'Select Input validation' })
+  const minimap = await screen.findByRole('button', { name: /Board minimap/ })
+  const before = cameraTransform()
+  fireEvent.pointerDown(minimap, { button: 0, pointerId: 3, clientX: 20, clientY: 20 })
+  fireEvent.pointerUp(minimap, { pointerId: 3, clientX: 20, clientY: 20 })
+  await waitFor(() => expect(cameraTransform()).not.toBe(before))
+  const toggle = screen.getByRole('button', { name: /^Minimap$/ })
+  expect(toggle.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(toggle)
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Board minimap/ })).toBeNull())
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+})
+
+test('pointer drags snap to the grid and the view option turns snapping off', async () => {
+  const seen: Record<string, any>[] = []
+  let items = [...master.items]
+  mockWorkspace({
+    operations: operation => {
+      seen.push(operation)
+      if (operation.kind === 'item_edit') {
+        const patch = operation.patch as Partial<Card>
+        items = items.map(item => item.id === operation.item_id ? { ...item, ...patch } : item)
+      }
+      return respond({ ...master, revision: master.revision + seen.length, items })
+    },
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const first = await screen.findByRole('button', { name: 'Select Input validation' })
+  press(first, { x: 200, y: 260, up: 230 })
+  await waitFor(() => expect(seen.some(operation => operation.kind === 'item_edit')).toBe(true))
+  expect(seen.find(operation => operation.kind === 'item_edit')?.patch).toEqual({ x: 104, y: 152 })
+  const toggle = screen.getByRole('button', { name: 'Snap to grid' })
+  expect(toggle.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  press(screen.getByRole('button', { name: 'Select Input validation' }), { x: 200, y: 260, up: 220 })
+  await waitFor(() => expect(seen.filter(operation => operation.kind === 'item_edit')).toHaveLength(2))
+  expect(seen.filter(operation => operation.kind === 'item_edit')[1].patch).toEqual({ x: 124, y: 152 })
+})
+
+test('keyboard shortcuts switch tools and toggle grid snapping', async () => {
+  mockWorkspace()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('button', { name: 'Select Input validation' })
+  const canvas = screen.getByLabelText('Board canvas')
+  canvas.focus()
+  fireEvent.keyDown(canvas, { key: 'h' })
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Pan' }).getAttribute('aria-checked')).toBe('true'))
+  fireEvent.keyDown(canvas, { key: 'v' })
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Select' }).getAttribute('aria-checked')).toBe('true'))
+  const grid = screen.getByRole('button', { name: 'Snap to grid' })
+  expect(grid.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.keyDown(canvas, { key: 'g' })
+  await waitFor(() => expect(grid.getAttribute('aria-pressed')).toBe('false'))
+})
+
+test('dragging one card in a marquee selection moves the whole selection', async () => {
+  const second = { ...baseItem, id: 'second', title: 'Second card', x: 420, y: 150 }
+  let items = [baseItem, second]
+  let revision = 1
+  const seen: Record<string, any>[] = []
+  mockWorkspace({
+    board: { ...master, items },
+    operations: operation => {
+      seen.push(operation)
+      revision += 1
+      if (operation.kind === 'item_edit') {
+        const patch = operation.patch as Partial<Card>
+        items = items.map(item => item.id === operation.item_id ? { ...item, ...patch } : item)
+      }
+      return respond({ ...master, revision, items })
+    },
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const first = await screen.findByRole('button', { name: 'Select Input validation' })
+  const secondHandle = screen.getByRole('button', { name: 'Select Second card' })
+  const canvas = screen.getByLabelText('Board canvas')
+  fireEvent.pointerDown(canvas, { button: 0, pointerId: 8, clientX: 100, clientY: 180 })
+  fireEvent.pointerMove(canvas, { pointerId: 8, clientX: 760, clientY: 400 })
+  fireEvent.pointerUp(canvas, { pointerId: 8, clientX: 760, clientY: 400 })
+  await waitFor(() => expect(document.querySelectorAll('.board-card[data-selected="true"]').length).toBe(2))
+  press(first, { x: 200, y: 260, up: 230 })
+  await waitFor(() => expect(seen.filter(operation => operation.kind === 'item_edit')).toHaveLength(2))
+  const patches = Object.fromEntries(seen.filter(operation => operation.kind === 'item_edit')
+    .map(operation => [operation.item_id, operation.patch]))
+  expect(patches).toEqual({ process: { x: 104, y: 152 }, second: { x: 454, y: 152 } })
+  expect(secondHandle).toBeTruthy()
+})
+
+test('dragging a card body moves the card while nested buttons keep their clicks', async () => {
+  const seen: Record<string, any>[] = []
+  let items: Card[] = [{ ...baseItem, ref: 'artifact:modeling' }]
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const board = { ...master, items }
+    if (url === '/api/session') return respond({ token: 'token', board_mode: 'local', actor, manifest: null })
+    if (url === '/api/boards') return respond({ boards: [board] })
+    if (url.startsWith('/api/boards/master/changes?')) return respond({ revision: board.revision, changes: [] })
+    if (url === '/api/boards/master') return respond(board)
+    if (url === '/api/boards/master/ops' && init?.body) {
+      const operation = JSON.parse(String(init.body)); seen.push(operation)
+      if (operation.kind === 'item_edit') {
+        const patch = operation.patch as Partial<Card>
+        items = items.map(item => ({ ...item, ...patch }))
+      }
+      return respond({ ...board, revision: board.revision + seen.length, items })
+    }
+    return respond({ error: 'Unexpected request' }, 404)
+  }))
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const handle = await screen.findByRole('button', { name: 'Select Input validation' })
+  const card = handle.closest('article')!
+  expect(card.className).toContain('board-card')
+  // A nested action is not a drag start.
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Open design artifact' }), {
+    button: 0, pointerId: 9, clientX: 300, clientY: 300,
+  })
+  expect(seen.filter(operation => operation.kind === 'item_edit')).toHaveLength(0)
+  press(card, { x: 200, y: 260, up: 230 })
+  await waitFor(() => expect(seen.some(operation => operation.kind === 'item_edit')).toBe(true))
+  expect(seen.find(operation => operation.kind === 'item_edit')?.patch).toEqual({ x: 104, y: 152 })
+})
+
+test('board find opens from the keyboard, filters cards, and centres the chosen card', async () => {
+  const far = { ...baseItem, id: 'far', title: 'Far card', x: 1600, y: 150 }
+  mockWorkspace({ board: { ...master, items: [baseItem, far] } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('button', { name: 'Select Input validation' })
+  fireEvent.keyDown(document.body, { key: 'f', ctrlKey: true })
+  const find = await screen.findByRole('search', { name: 'Find on board' })
+  const input = within(find).getByLabelText('Find item on board')
+  fireEvent.input(input, { target: { value: 'far' } })
+  const option = await within(find).findByRole('button', { name: 'Go to Far card' })
+  expect(within(find).queryByRole('button', { name: 'Go to Input validation' })).toBeNull()
+  const before = cameraTransform()
+  fireEvent.click(option)
+  await waitFor(() => expect(screen.queryByRole('search', { name: 'Find on board' })).toBeNull())
+  expect(document.querySelector('.board-card[data-selected="true"]')?.textContent).toContain('Far card')
+  expect(cameraTransform()).not.toBe(before)
+})
+
+test('large boards cull off-screen cards through the spatial index', async () => {
+  const many = Array.from({ length: 140 }, (_, index) => ({
+    ...baseItem, id: `item-${index}`, title: `Card ${index}`, x: index * 260, y: 0,
+  }))
+  mockWorkspace({ board: { ...master, items: many } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await waitFor(() => {
+    const rendered = document.querySelectorAll('.board-card').length
+    expect(rendered).toBeGreaterThan(0)
+    expect(rendered).toBeLessThan(140)
+  })
+  expect(screen.getByRole('button', { name: 'Find item' })).toBeTruthy()
+})
+
+test('remembers the board camera across remounts and skips auto-fit on restore', async () => {
+  const far = { ...baseItem, id: 'far', title: 'Far card', x: 1600, y: 150 }
+  mockWorkspace({ board: { ...master, items: [baseItem, far] } })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('button', { name: 'Select Input validation' })
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+  const zoomed = cameraTransform()
+  await new Promise(resolve => setTimeout(resolve, 320))
+  cleanup()
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  await screen.findByRole('button', { name: 'Select Input validation' })
+  await waitFor(() => expect(cameraTransform()).toBe(zoomed))
+})
+
+test('arrow keys move every card in a multi-selection', async () => {
+  const second = { ...baseItem, id: 'second', title: 'Second card', x: 420, y: 150 }
+  const seen: Record<string, any>[] = []
+  mockWorkspace({
+    board: { ...master, items: [baseItem, second] },
+    operations: operation => {
+      seen.push(operation)
+      return respond({ ...master, revision: master.revision + seen.length, items: [baseItem, second] })
+    },
+  })
+  render(<BoardWorkspace onOpenDesign={() => {}} />)
+  const first = await screen.findByRole('button', { name: 'Select Input validation' })
+  const other = screen.getByRole('button', { name: 'Select Second card' })
+  first.focus()
+  fireEvent.keyDown(first, { key: 'Enter' })
+  await screen.findByLabelText('Item title')
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
+  other.focus()
+  fireEvent.keyDown(other, { key: 'Enter', shiftKey: true })
+  await waitFor(() => expect(document.querySelectorAll('.board-card[data-selected="true"]').length).toBe(2))
+  first.focus()
+  fireEvent.keyDown(first, { key: 'ArrowRight' })
+  await waitFor(() => expect(seen.filter(operation => operation.kind === 'item_edit')).toHaveLength(2))
+  const patches = Object.fromEntries(seen.filter(operation => operation.kind === 'item_edit')
+    .map(operation => [operation.item_id, operation.patch]))
+  expect(patches).toEqual({ process: { x: 86, y: 150 }, second: { x: 436, y: 150 } })
+})

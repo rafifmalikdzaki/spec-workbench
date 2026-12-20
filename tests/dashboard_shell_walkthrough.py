@@ -94,6 +94,74 @@ def main():
             page.reload()
             expect(page.get_by_role("heading", name=STUDY, exact=True)).to_be_visible()
 
+            expect(page.locator(".board-minimap")).to_be_visible()
+            expect(page.locator(".board-view-options")).to_be_visible()
+            canvas = page.get_by_label("Board canvas")
+            canvas.focus()
+            page.keyboard.press("h")
+            expect(page.get_by_role("radio", name="Pan", exact=True)).to_be_checked()
+            page.keyboard.press("v")
+            expect(page.get_by_role("radio", name="Select", exact=True)).to_be_checked()
+            snap = page.get_by_role("button", name="Snap to grid", exact=True)
+            expect(snap).to_have_attribute("aria-pressed", "true")
+            snap.click()
+            expect(snap).to_have_attribute("aria-pressed", "false")
+            snap.click()
+
+            card = page.get_by_role("button", name="Select Temporal split", exact=True)
+            card.click()
+            page.get_by_role("button", name="Close details", exact=True).click()
+            bounds = card.bounding_box()
+            assert bounds
+            page.mouse.move(bounds["x"] - 30, bounds["y"] - 30)
+            page.mouse.down()
+            page.mouse.move(
+                bounds["x"] + bounds["width"] + 30,
+                bounds["y"] + bounds["height"] + 30,
+                steps=5,
+            )
+            page.mouse.up()
+            expect(page.locator('.board-card[data-selected="true"]')).to_have_count(1)
+            expect(page.get_by_role("toolbar", name="Selection actions")).to_contain_text(
+                "1 selected"
+            )
+            page.get_by_role("button", name="Duplicate", exact=True).click()
+            expect(
+                page.get_by_role("button", name="Select Temporal split copy", exact=True)
+            ).to_be_visible()
+            page.keyboard.press("Control+f")
+            find = page.get_by_role("search", name="Find on board", exact=True)
+            expect(find).to_be_visible()
+            find.get_by_label("Find item on board").fill("copy")
+            find.get_by_role("button", name="Go to Temporal split copy", exact=True).click()
+            expect(find).not_to_be_visible()
+
+            before = page.locator(".board-world").evaluate("e => e.style.transform")
+            mini = page.locator(".board-minimap").bounding_box()
+            assert mini
+            page.mouse.click(mini["x"] + mini["width"] * 0.2, mini["y"] + mini["height"] * 0.3)
+            page.wait_for_function(
+                "before => document.querySelector('.board-world').style.transform !== before",
+                arg=before,
+            )
+            canvas_box = canvas.bounding_box()
+            assert canvas_box
+            center_x = canvas_box["x"] + canvas_box["width"] * 0.7
+            center_y = canvas_box["y"] + canvas_box["height"] * 0.55
+            before = page.locator(".board-world").evaluate("e => e.style.transform")
+            page.mouse.move(center_x, center_y)
+            page.mouse.wheel(0, 120)
+            page.wait_for_function(
+                "before => document.querySelector('.board-world').style.transform !== before",
+                arg=before,
+            )
+            zoom = page.get_by_label("Zoom level")
+            zoom_before = zoom.inner_text()
+            page.keyboard.down("Control")
+            page.mouse.wheel(0, -180)
+            page.keyboard.up("Control")
+            expect(zoom).not_to_have_text(zoom_before)
+
             page.get_by_role("button", name="Open library", exact=True).click()
             expect(page.locator(".library")).to_be_visible()
             expect(page.locator(".reading-sidebar")).to_be_visible()

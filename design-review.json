@@ -1,10 +1,10 @@
 {
   "dispositions": {
-    "analysis": "No analysis semantics changed; the library, board shell, and document view only change presentation and navigation. Acceptance: just test, just build, just verify-ui.",
-    "architecture": "Workbench navigation adds a mod+k command palette, URL-persisted document tabs and board selection, a shared unsaved-draft leave guard, extracted sidebar and dialog helpers, clickable KPI filters, and the warm editorial visual system with the reusable mosaic. Repository and board data semantics are unchanged. Acceptance: just lint, just test, just build, just verify-ui, desktop smoke.",
-    "metrics": "No metric computation changed; KPI cards still project the existing impact report. Acceptance: just test, just build.",
-    "modeling": "No modeling inputs or results changed; the reading-room restyling and navigation changes leave the manifest and impact report untouched. Acceptance: just test, just build."
+    "analysis": "No analysis semantics changed; the board changes presentation, navigation, and interaction only. Acceptance: just test, just build, just verify-ui.",
+    "architecture": "Refreshes the board surface around a full-bleed canvas with floating island chrome, paper cards with ports and edge routing, a spatial-index engine for marquee selection and large-board culling, grid snapping, multi-select/group drag and keyboard movement, duplicate and find, minimap projection, camera persistence, and responsive list mode. Board operations, storage schema, and review rules are unchanged. Acceptance: just lint, just test, just build, just verify-ui, desktop smoke.",
+    "metrics": "No metric computation changed; the board still reads existing artifact status and review state. Acceptance: just test, just build.",
+    "modeling": "No modeling inputs or outputs changed; board interaction and visual changes leave the manifest, impact report, and examples untouched. Acceptance: just test, just build."
   },
-  "impact": "78a2fca8c10d69c1ba1e5d3e2eeee8159f7292018fe1141bb1750e014d53ea33",
+  "impact": "2f0385cea7938a554c72a6c81b7cfd4dfbf10b563b38cc4d6dd6fc5ca8c48a1a",
   "schema": 1
 }

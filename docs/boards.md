@@ -11,6 +11,20 @@ letter that picks it. Press `a` to open that menu, or `c`, `n`, `m`, `f`, `l`
 there to add that kind. For project sources, use **Design & Git** or link a card
 to a registered artifact.
 
+The canvas supports modern whiteboard navigation. Drag any card (not just its
+header) to move it; a selected group moves together. Drag empty canvas in
+Select mode for marquee selection, Shift-click or Shift-Enter to extend it,
+and use the selection bar for Zoom to selection, Duplicate, or Clear. `Ctrl/Cmd+D`
+duplicates the selection with unique `copy` titles, `Ctrl/Cmd+F` opens Find to
+filter, centre, and select a card, `V`/`H`/`C` switch tools, `M` toggles the
+minimap, `G` toggles 8px grid snapping, and `+`/`-`/`0` zoom, fit, and pan.
+Hold Space or the middle button to pan from anywhere, scroll or two-finger drag
+to pan, and use `Ctrl/Cmd` + scroll or pinch to zoom around the pointer.
+Connections choose facing card edges, show a live preview while choosing a
+destination, and highlight when either endpoint is selected. Each board
+remembers its camera in the browser session. On narrow screens the same cards
+render as a list with an Add sheet.
+
 The browser and CLI share `.spec-workbench/boards.sqlite3`. Local identities
 are self-attested. Pass `--identity NAME` before `serve`, `board`, or `review`
 to choose one. Alternate local reviewers can use the CLI or run another

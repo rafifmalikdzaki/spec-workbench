@@ -26,9 +26,12 @@ only place colour appears without carrying state.
 
 | Role | Token / selector | Value |
 |---|---|---|
-| Board chrome | `.board-app --workbench-chrome` | `#111110` |
-| Board canvas | `.board-app --workbench-bg` | `#171614` |
+| Board chrome | `.board-app --workbench-chrome` | `#10100f` |
+| Board canvas | `.board-app --workbench-bg` | `#151412` |
+| Board panel | `.board-app --workbench-panel` | `#1b1917` |
+| Board island | `.board-app --workbench-island` | `#1a1816` |
 | Board edge (structural) | `.board-app --workbench-edge` | `#34312c` |
+| Board hairline | `.board-app --workbench-hairline` | `#292622` |
 | Board text | `.board-app --workbench-text` | `#f0eee6` |
 | Board muted | `.board-app --workbench-muted` | `#a8a296` |
 | Board accent | `.board-app --workbench-accent` | `#d98b6f` |
@@ -76,6 +79,12 @@ one chrome tone, one accent family.
   mode resolves `light-dark()` to dark tokens on cream. Keep the pin.
 - `board.css` sets `color-scheme: dark` on `.board-app`. Do not add a light theme
   to the board; contrast changes happen through tokens, not through a second scheme.
+- The board canvas is full-bleed inside the shell. `board-space` is a `<main>`, so reset the global `main` padding and `max-width` or the canvas gets an unintended margin. Keep the floating-island system: mode switch and cream Add pill bottom-centre, view toggles (find, grid snap, minimap) top-right, zoom/Fit/Tidy pill bottom-right, minimap and revision status bottom-left, and the contextual selection bar above the tools. Below 760px of stage width (`data-compact`), move the toolbar and find island left and hide the revision chip so they never collide with zoom or view options; below 840px hide the minimap. Narrow list mode hides every canvas island.
+- Board cards are 12px paper islands with a 40px handle, kind-coloured icon tile, pill badges, pill link buttons, a 20px circular resize grip that appears only for the single selected card, and four clay connection ports that show on hover, selection, or Connect mode. The whole card drags except nested buttons; selected cards use the 2px clay outline. Frames are solid dark dashed containers behind cards, not translucent overlays.
+- Canvas chrome uses one 46px toolbar row and 34px rounded controls; focus rings stay clay. Do not add a second accent fill while a mode or selection is active.
+- Board find (`Ctrl/Cmd+F` or the view-options search button) opens a floating top-centre island that filters card titles and text, focuses the first match on Enter, and recentres with a minimum 0.8 zoom while selecting the card. In compact stages the island anchors left so it never collides with view options.
+- Canvas interactions live in `web/src/boardEngine.ts` as pure functions: world/screen conversion, zoom-around-pointer, fit insets, 8px grid snapping, uniform-grid spatial indexing for marquee selection and off-screen culling once a board passes 120 cards, direction-aware cubic link routing using facing card edges, and minimap projection. `BoardMinimap`, `BoardConnections`, `BoardWorkspace`, and the browser suite consume those functions; keep behaviour out of CSS where it needs tests.
+- Board pointer model: whole-card drag (selected group moves together with the pointer card as snap lead), marquee on empty canvas in Select mode, Space/middle-button pan from anywhere, pan-tool background pan, wheel/two-finger scroll pan, `Ctrl/Cmd`+wheel or pinch zoom to the pointer, Shift-click / Shift+Enter selection toggle, `Ctrl/Cmd+D` duplicate (unique `copy` titles), `Ctrl/Cmd+F` find, `A` Add, `V`/`H`/`C` tools, `M` minimap, `G` grid snap, arrow keys move cards 16px or 48px with Shift and move the whole selection when the focused card is part of it; focused canvas arrows pan the view. The empty board advertises the first three gestures. Each board remembers its camera in `sessionStorage` (`board-camera:<id>`) and restores it on return or reload without re-running the first fit.
 - `diff.css` restates every `--diff-*` colour from the paper palette: sage tints for additions, clay tints for deletions, clay focus ring. Do not add a second hue family there.
 - Components come from `@ui-sdk/react` entries. Do not add a second component
   library or copy styled components into the app.
@@ -97,7 +106,8 @@ one chrome tone, one accent family.
 - Any new colour pair ships only after a computed probe in both light and dark OS
   emulation. jsdom cannot see colour. Key measured pairs: `--paper-caption` on
   page 5.10:1, `--clay-strong` on surface 5.70:1, `--paper-rule` on page 3.57:1,
-  board muted on canvas 7.12:1, board control on chrome 4.09:1.
+  board muted on canvas 7.25:1, board control on canvas 3.99:1, board control on
+  chrome 4.13:1, board accent on canvas 6.90:1, island border on canvas 3.31:1.
 
 ## Banned by the critique
 
@@ -107,8 +117,30 @@ one chrome tone, one accent family.
 - Blue-slate surfaces (`#121a27`, `#d5e0f1`) or blue-grey wires (`#93adc9`). The
   mosaic's pastel blue (`#d9e5f2`) is a tile fill only, never a surface or wire.
 - Frosted or translucent cards over the canvas.
+- Docked toolbars or global `main` padding shrinking the canvas away from the shell chrome.
+- A minimap rendered from a separate store or a link route that does not choose a facing card edge.
 - Blueprint dot grid above 1px at full opacity.
 - `text-transform: capitalize` on rail items, which mangles identifiers
   (`leakage-scenario` becomes `Leakage Scenario`). Capitalise the first letter in
   code instead.
 - A primary button whose label is capitalised by CSS rather than written that way.
+
+## References
+
+The board canvas and interaction model borrow patterns, not branding, from
+current canvas tools:
+
+- tldraw, floating-island UI zones and viewport culling:
+  <https://tldraw.dev/sdk-features/ui-components>,
+  <https://tldraw.dev/sdk-features/performance>,
+  <https://tldraw.dev/sdk-features/culling>
+- Miro, board bars and canvas navigation controls:
+  <https://help.miro.com/hc/en-us/articles/360017730553-Toolbars>
+- FigJam, select/move/selection and keyboard accessibility:
+  <https://help.figma.com/hc/en-us/articles/1500004292221-Select-move-and-order-objects-in-FigJam>,
+  <https://www.figma.com/blog/introducing-keyboard-accessibility-features>
+- React Flow, visible-element rendering and smooth edge routing:
+  <https://reactflow.dev/api-reference/react-flow>,
+  <https://reactflow.dev/api-reference/utils/get-smooth-step-path>
+- Screenrove, canvas editor toolbar and panel patterns:
+  <https://screenrove.com/blog/canvas-editor-ui-design>

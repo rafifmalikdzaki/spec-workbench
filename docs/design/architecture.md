@@ -42,6 +42,11 @@ leave guard so an unsaved source draft cannot be dropped. Document selection,
 reading mode, and the active review tab live in the URL; board selection is
 written to `?board=`, and `mod+s` saves an active source draft.
 
+The board's camera, snapping, marquee queries, off-screen culling, edge routing,
+and minimap projection are pure functions in `web/src/boardEngine.ts`. Each
+board remembers its camera in session storage; board content and review state
+stay in SQLite behind validated operations.
+
 The PEP 517 Python package (`pyproject.toml` + `hatch_build.py`) compiles
 `web/dist` when Node.js is available and bundles those static assets into both
 sdist (`web/dist`) and wheels (`spec_workbench/_web_dist`). At runtime,

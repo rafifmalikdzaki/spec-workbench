@@ -47,10 +47,17 @@ export function HelpDialog() {
       <dl className="help-keys">
         <dt><kbd>+</kbd> <kbd>-</kbd></dt><dd>Zoom in and out</dd>
         <dt><kbd>0</kbd></dt><dd>Fit the board to the window</dd>
-        <dt><kbd>Shift</kbd> + wheel</dt><dd>Scroll the board sideways</dd>
-        <dt><kbd>Ctrl</kbd> + wheel</dt><dd>Zoom around the pointer; trackpad pinch works too</dd>
-        <dt>Arrow keys</dt><dd>Move the selected card 16px, or 48px with Shift</dd>
+        <dt>Scroll / two-finger drag</dt><dd>Pan the canvas</dd>
+        <dt><kbd>Ctrl/Cmd</kbd> + wheel</dt><dd>Zoom around the pointer; trackpad pinch works too</dd>
+        <dt><kbd>Space</kbd> + drag</dt><dd>Temporary Hand tool</dd>
+        <dt><kbd>V</kbd> <kbd>H</kbd> <kbd>C</kbd></dt><dd>Select, Hand, or Connect tool</dd>
+        <dt>Drag empty canvas</dt><dd>Marquee-select cards in Select mode</dd>
+        <dt>Shift + click or Shift + Enter</dt><dd>Add or remove a card from the selection</dd>
+        <dt><kbd>Ctrl/Cmd</kbd> + <kbd>D</kbd></dt><dd>Duplicate selected cards</dd>
+        <dt><kbd>Ctrl/Cmd</kbd> + <kbd>F</kbd></dt><dd>Find and centre a card on the board</dd>
+        <dt>Arrow keys</dt><dd>Move cards 16px, or 48px with Shift; with canvas focus, pan the view</dd>
         <dt><kbd>A</kbd></dt><dd>Open Add to choose an item to add</dd>
+        <dt><kbd>M</kbd> / <kbd>G</kbd></dt><dd>Toggle minimap / snap to grid</dd>
         <dt><kbd>Ctrl/Cmd</kbd> + <kbd>K</kbd></dt><dd>Search boards, processes, diagrams, and views</dd>
         <dt><kbd>Ctrl/Cmd</kbd> + <kbd>S</kbd></dt><dd>Save an active source draft in the reading room</dd>
         <dt>While Add is open</dt><dd><kbd>C</kbd> adds a process, <kbd>N</kbd> a note, <kbd>M</kbd> a Mermaid diagram, <kbd>F</kbd> a frame, <kbd>L</kbd> a link; Enter adds the highlighted one and <kbd>Esc</kbd> closes Add</dd>

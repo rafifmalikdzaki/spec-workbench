@@ -70,7 +70,14 @@ badges that open the review, without locking unpinned notes. The inspector's
 edit, which fields moved. A persistent left rail switches between Boards and the
 reading room, while the workspace sidebar lists every board beside the canvas.
 Press `Ctrl/Cmd+K` to open the workspace command palette for views, boards,
-processes, and diagrams.
+processes, and diagrams. The canvas fills the main pane with floating tool,
+view, zoom, and minimap islands: drag any card to move the selection,
+marquee-select on empty canvas, duplicate with `Ctrl/Cmd+D`, snap to an 8px
+grid, pan with Space-drag or two-finger scroll, zoom with `Ctrl/Cmd` plus
+scroll, and drag the minimap to recentre. Use `Ctrl/Cmd+F` to find and centre a
+card by title or text.
+Wires route between facing card edges,
+highlight when an endpoint is selected, and preview while choosing a target.
 
 ![Masterboard connecting study canvases](docs/screenshots/masterboard.png)
 

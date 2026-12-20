@@ -157,13 +157,46 @@ the exact text.
 ## Board
 
 The board is unchanged in role: freeform cards, connections, threads, and
-review snapshots. It gains nothing from this document.
+review snapshots. **Custom processes are created on the board, never in the
+Library.** A person who wants a stage that is not in the repository adds a
+board card of kind `card` and connects it. Promoting a board card into a
+repository file is a separate, deliberate act that writes a file and opens a
+pull request; it is out of scope here.
 
-**Custom processes are created on the board, never in the Library.** A person
-who wants a stage that is not in the repository adds a board card of kind
-`card` and connects it. Promoting a board card into a repository file is a
-separate, deliberate act that writes a file and opens a pull request; it is out
-of scope here.
+### Canvas engine and interaction
+
+The board canvas is full-bleed inside the shared shell. The interaction engine
+lives in `web/src/boardEngine.ts`: screen/world camera transforms,
+zoom-around-pointer, fit insets, 8px grid snapping, a uniform-grid spatial
+index for marquee selection and off-screen culling on boards above 120 items,
+direction-aware cubic link routing that chooses facing card edges, and minimap
+projection. The board also caches its camera per board in `sessionStorage` and
+restores it on return or reload while skipping the one-time fit. Rendering stays
+DOM cards plus one SVG wire layer so every card remains accessible and editable.
+
+The pointer model is modern canvas-first: whole-card drag (nested buttons still
+click), group drag from a multi-selection, marquee selection on empty canvas in
+Select mode, Space or middle-button pan from anywhere, wheel/two-finger scroll
+pan, `Ctrl/Cmd` + wheel or pinch zoom around the pointer, Shift-click or
+Shift-Enter to extend selection, and `Ctrl/Cmd+D` to duplicate selected cards
+with unique `copy` titles. The mode/add bar floats bottom-centre, view toggles
+(find, grid snap, minimap) sit top-right, zoom/Fit/Tidy sit bottom-right, the
+minimap and revision chip sit bottom-left, and a selection action bar appears
+above the tools with Zoom to selection, Duplicate, and Clear selection. Below
+760px of stage width the toolbar moves left and the revision chip hides; below
+840px the minimap hides. Narrow viewports keep the card list and Add sheet.
+
+Keyboard controls: `V` Select, `H` Pan, `C` Connect, `A` Add menu, `M` minimap,
+`G` grid snap, `Ctrl/Cmd+F` find and centre a card, `+`/`-` zoom, `0` fit,
+arrows move a focused card by 16px or 48px with Shift (and move the whole
+selection when the focused card is selected), and arrows on a focused canvas pan
+the view. The empty state names the first three pointer gestures. Each board
+remembers its camera in `sessionStorage` and restores it on reload or board
+switch without re-running the automatic first fit. Connections render as smooth
+wires with knockout label chips, clay highlighting when an endpoint is selected,
+and a dashed preview while choosing a destination; the four facing ports appear
+on hover, selection, or in Connect mode. The inspector stays a right-hand drawer
+on desktop and a bottom sheet on narrow screens.
 
 ## What is deliberately not built
 
@@ -197,6 +230,15 @@ of scope here.
    unchanged, and a stale `expected` hash is refused with the file unchanged.
 9. At 390 pixels the Library is one column, has no horizontal overflow, and
    every card is reachable by keyboard and opens with Enter.
+10. The board canvas fills the content area below its bars without global main
+    padding, and the floating tool, view, zoom, minimap, and status islands do
+    not overlap at 1440, 1024, 768, or 390 pixels.
+11. A marquee selects intersecting cards without background frames; dragging
+    any selected card moves the whole selection with the dragged card as the
+    8px snap lead; Duplicate / `Ctrl/Cmd+D` creates uniquely titled copies.
+12. The minimap reflects cards, links, selection, and the viewport and clicking
+    or dragging it recentres the camera; links route from facing edges and
+    highlight when either endpoint is selected.
 
 ## Open questions
 
