@@ -2,13 +2,16 @@
 
 import hashlib
 import json
+import os
 import sys
+import time
 
 import pytest
 
 from spec_workbench import cli
 from spec_workbench.board_reviews import ReviewStore
 from spec_workbench.boards import BoardStore
+from spec_workbench.storage.object_store import FilesystemObjectStore
 
 EDITOR = {"id": "Lin", "role": "editor", "verified": True}
 REVIEWER = {"id": "reviewer", "role": "member", "verified": True}
@@ -316,3 +319,43 @@ def test_store_accepts_board_global_flags_before_the_subcommand(
     assert code == 0
     assert "planned" in out
     assert not board_db.exists()
+
+
+def test_store_gc_dry_run_then_collects_only_old_orphans(legacy, destination, monkeypatch, capsys):
+    _apply(monkeypatch, capsys, legacy, destination)
+    objects = FilesystemObjectStore(destination)
+    orphan = objects.put(b"crash orphan")
+    fresh = objects.put(b"fresh orphan")
+    old = time.time() - 7200
+    os.utime(objects.path_for(orphan), (old, old))
+
+    code = _run(
+        monkeypatch,
+        "--json",
+        "store",
+        "gc",
+        "--to",
+        str(destination),
+        "--dry-run",
+    )
+    assert code == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["deleted"] == [orphan]
+    assert report["kept_recent"] == [fresh]
+    assert objects.exists(orphan)
+
+    code = _run(monkeypatch, "--json", "store", "gc", "--to", str(destination))
+    assert code == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["deleted"] == [orphan]
+    assert not objects.exists(orphan)
+    assert objects.exists(fresh)
+    assert report["referenced"] > 0
+
+
+def test_store_gc_rejects_a_missing_store(tmp_path, monkeypatch, capsys):
+    missing = tmp_path / "no-store"
+    code = _run(monkeypatch, "store", "gc", "--to", str(missing))
+    assert code == 2
+    assert "Not a store directory" in capsys.readouterr().out
+    assert not missing.exists()

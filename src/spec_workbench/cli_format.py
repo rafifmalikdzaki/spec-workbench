@@ -818,6 +818,17 @@ def _format_store(result, color):
                 f" source={conflict.get('source')}"
             )
         return "\n".join(lines)
+    if "examined" in result:
+        verb = "Would delete" if result.get("dry_run") else "Deleted"
+        return _paint(
+            f"{verb} {len(result.get('deleted') or [])} objects"
+            f" · examined={result.get('examined', 0)}"
+            f" · referenced={result.get('referenced', 0)}"
+            f" · kept_recent={len(result.get('kept_recent') or [])}"
+            f" · kept_no_delete={len(result.get('kept_no_delete') or [])}",
+            "yellow" if result.get("dry_run") else "green",
+            color,
+        )
     if "snapshots" in result:
         snapshots = result.get("snapshots") or []
         if not snapshots:

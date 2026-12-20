@@ -25,6 +25,7 @@ from . import (
     scaffold,
 )
 from .storage.catalog import Catalog, CatalogError
+from .storage.gc import collect as collect_garbage
 from .storage.object_store import FilesystemObjectStore, ObjectStoreError
 from .storage.scene_store import SceneError, SceneStore
 from .sync import SyncError, sync_stores
@@ -296,6 +297,26 @@ def parser():
         dest="source",
         required=True,
         help="Source store directory to sync from",
+    )
+    store_gc = store_sub.add_parser("gc", parents=[common])
+    store_gc.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to collect",
+    )
+    store_gc.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report deletion candidates without deleting",
+    )
+    store_gc.add_argument(
+        "--grace-seconds",
+        dest="grace_seconds",
+        type=float,
+        default=3600,
+        help="Keep unreferenced objects younger than this age in seconds",
     )
 
     stage_cmd = sub.add_parser("stage", parents=[common])
@@ -1245,6 +1266,36 @@ def _run_store_sync(args):
     }
 
 
+def _run_store_gc(args):
+    destination = Path(args.destination)
+    base = {
+        "destination": str(destination),
+        "examined": 0,
+        "referenced": 0,
+        "deleted": [],
+        "kept_recent": [],
+        "kept_no_delete": [],
+        "dry_run": bool(args.dry_run),
+    }
+    if not (destination / "catalog.sqlite3").is_file():
+        return {**base, "error": f"Not a store directory: {destination}"}
+    try:
+        report = collect_garbage(
+            destination, dry_run=args.dry_run, grace_seconds=args.grace_seconds
+        )
+    except (ValueError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return {**base, "error": str(exc)}
+    return {
+        **base,
+        "examined": report.examined,
+        "referenced": report.referenced,
+        "deleted": report.deleted,
+        "kept_recent": report.kept_recent,
+        "kept_no_delete": report.kept_no_delete,
+        "status": "dry-run" if report.dry_run else "collected",
+    }
+
+
 def _run_store(args):
     if args.store_command == "migrate":
         return _run_store_migrate(args)
@@ -1264,6 +1315,8 @@ def _run_store(args):
         return _run_store_merge(args)
     if args.store_command == "sync":
         return _run_store_sync(args)
+    if args.store_command == "gc":
+        return _run_store_gc(args)
     raise design.DesignError(f"Unknown store command: {args.store_command}")
 
 
