@@ -47,15 +47,20 @@ except through their export button.
 A reader who opens the reading room with no document selected sees the Library.
 It contains, in order:
 
-1. A bar with the product mark and name, repository overview counts for
-   processes, diagrams, affected, and review-needed, and a link back to boards.
-2. A filter strip with one search field, two filters (status: All / Affected /
+1. A shared left rail for Boards, Library, and Protocol, beside a paper
+   navigation sidebar listing Overview, the research protocol, processes,
+   diagrams, and review-needed dots.
+2. A content bar with the `Spec Workbench / Research library` breadcrumb and a
+   link back to boards.
+3. A filter strip with one search field, two filters (status: All / Affected /
    Review needed; kind: diagrams only), and a result count matching the
    visible cards.
-3. The protocol card, marked "Read this first", with an arrow affordance.
-4. The **Pipeline** (see below).
-5. The **Processes** grid, headed with its filtered count.
-6. The **Diagrams** grid, headed with its filtered count.
+4. An **Overview** row of four KPI cards for processes, diagrams, affected,
+   and review-needed.
+5. The protocol card, marked "Read this first", with an arrow affordance.
+6. The **Pipeline** (see below).
+7. The **Processes** grid, headed with its filtered count.
+8. The **Diagrams** grid, headed with its filtered count.
 
 Selecting any card opens that document in the existing document view, which
 keeps its revision controls, checkpoint control and dispositions exactly where

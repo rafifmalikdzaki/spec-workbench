@@ -67,7 +67,8 @@ embedded Mermaid diagrams, dependency wires, threaded discussions, and the
 included in a pinned snapshot carry clickable `"In review"` / `"Blocked"` status
 badges that open the review, without locking unpinned notes. The inspector's
 **Activity** feed reports what actually changed — the kind, the item, and, for an
-edit, which fields moved.
+edit, which fields moved. A persistent left rail switches between Boards and the
+reading room, while the workspace sidebar lists every board beside the canvas.
 
 ![Masterboard connecting study canvases](docs/screenshots/masterboard.png)
 
@@ -75,12 +76,13 @@ edit, which fields moved.
 
 ### Reading Room: Library, Pipeline DAG, and Document Views
 
-Opening **Design & Git** (`/?view=design`) lands on the **Library**. A
-**Research protocol** card leads the page, followed by a read-only, clickable
-top-to-bottom **Pipeline** DAG (highlighting affected and review-needed stages),
-then a process card grid and a diagram grid with lazy-rendered live Mermaid
-thumbnails. Opening a document switches to `Read` / `Edit` modes (the choice is
-kept in the URL); `Read` hides the source editor and centres the document.
+Opening **Design & Git** (`/?view=design`) lands on the **Library**. The shared
+left rail sits beside a paper navigation sidebar, four overview KPI cards, a
+**Research protocol** card, a read-only, clickable top-to-bottom **Pipeline**
+DAG (highlighting affected and review-needed stages), a process card grid and a
+diagram grid with lazy-rendered live Mermaid thumbnails. Opening a document
+switches to `Read` / `Edit` modes (the choice is kept in the URL); `Read` hides
+the source editor and centres the document.
 
 ![Reading room Library and top-to-bottom Pipeline DAG](docs/screenshots/library-pipeline.png)
 

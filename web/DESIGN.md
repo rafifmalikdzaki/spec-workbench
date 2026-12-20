@@ -33,6 +33,9 @@ one chrome tone, one accent.
 ## Rules
 
 - `@layer ui-sdk` stays at the top of `style.css`. Never inline shared state colours.
+- The shared shell is a 68px dark rail on the left for surface switches (`aria-current="page"`), then a 218px contextual sidebar. The reading sidebar is paper and lists overview, protocol, processes, and diagrams from the manifest/report; the board sidebar is dark chrome and lists workspaces from `Workspace.boards`. Neither owns data. Hide contextual sidebars at 1100px and the rail at 900px, where each surface's existing navigator takes over.
+- Icons come from the local `web/src/icons.tsx` set (24px grid, 1.8 stroke, `currentColor`, always `aria-hidden`). Do not add an icon dependency or mix Unicode glyphs into primary navigation.
+- Overview KPIs are paper cards with a 30px number, a caption, and one icon tile; attention uses the existing ochre tint. Keep them as projections of the same report, not new state.
 - `style.css` pins `color-scheme: light` on `.layout` and maps `--ui-*` there.
   `web.css` sets `color-scheme: light dark` on `:root`, so without the pin OS dark
   mode resolves `light-dark()` to dark tokens on cream. Keep the pin.

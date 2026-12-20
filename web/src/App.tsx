@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { readDraft, writeDraft } from './drafts'
 import { title } from './labels'
+import { Icon, type IconName } from './icons'
 import { HistoryPanel } from './HistoryPanel'
 import type { DiffStats } from './DiffView'
 import { Library, clearPreviews, diagramHashes, type Manifest } from './library'
@@ -204,6 +205,52 @@ function Choice({ label, value, choices, change }: {
       <SelectContent>{choices.map(choice => <SelectItem key={choice} value={choice}>{choice}</SelectItem>)}</SelectContent>
     </Select>
   </Field>
+}
+
+// The reading sidebar is a projection of the same manifest and report as the
+// Library. Navigation goes through open(), so unsaved-source guards stay central.
+function LibraryNavigation({ manifest, selected, report, open }: {
+  manifest?: Manifest
+  selected?: string
+  report?: Report
+  open: (id?: string) => void
+}) {
+  const processes = Object.keys(manifest?.processes ?? {})
+  const diagrams = Object.keys(manifest?.diagrams ?? {})
+  const needsReview = (id: string) => (report?.processes[id]?.length ?? 0) > 0 && !report?.dispositions[id]
+  return <aside className="reading-sidebar" aria-label="Library navigation">
+    <div className="sidebar-kicker">Research library</div>
+    <nav className="sidebar-section" aria-label="Reading views">
+      <button type="button" className="sidebar-item" aria-label="Library overview"
+        aria-current={!selected ? 'page' : undefined} onClick={() => open(undefined)}>
+        <span className="sidebar-icon" aria-hidden="true"><Icon name="library" size={15} /></span><span>Overview</span>
+      </button>
+      <button type="button" className="sidebar-item" aria-label="Open research protocol"
+        aria-current={selected === 'protocol' ? 'page' : undefined} onClick={() => open('protocol')}>
+        <span className="sidebar-icon" aria-hidden="true"><Icon name="protocol" size={15} /></span><span>Research protocol</span>
+      </button>
+    </nav>
+    <section className="sidebar-section">
+      <div className="sidebar-heading"><span>Processes</span><small>{processes.length}</small></div>
+      {processes.map(id => <button type="button" key={id} className="sidebar-item"
+        aria-label={`Open ${title(id)}`} aria-current={selected === id ? 'page' : undefined}
+        onClick={() => open(id)}>
+        <span className="sidebar-icon" aria-hidden="true"><Icon name="process" size={13} /></span>
+        <span className="sidebar-item-label">{title(id)}</span>
+        {needsReview(id) && <i className="sidebar-dot" aria-hidden="true" />}
+      </button>)}
+    </section>
+    <section className="sidebar-section">
+      <div className="sidebar-heading"><span>Diagrams</span><small>{diagrams.length}</small></div>
+      {diagrams.map(id => <button type="button" key={id} className="sidebar-item"
+        aria-label={`Open ${title(id)}`} aria-current={selected === id ? 'page' : undefined}
+        onClick={() => open(id)}>
+        <span className="sidebar-icon" aria-hidden="true"><Icon name="diagram" size={14} /></span>
+        <span className="sidebar-item-label">{title(id)}</span>
+      </button>)}
+    </section>
+    {!manifest && <p className="sidebar-loading">Reading the design manifest…</p>}
+  </aside>
 }
 
 // The server refuses any other shape (design.VERSION), so the dialog refuses it first.
@@ -417,15 +464,22 @@ export function App({ initialId, onOpenBoard }: {
   const previews = diagramHashes(session?.manifest)
   // The pipeline's export confirm is a `confirm()` overlay, and the overlay host
   // that renders it is mounted once, here, for the whole reading room.
-  if (!id) return <>
-    {error && <p className="error" role="alert">{error}{' '}
-      <Button onClick={() => { setError(''); setRefresh(value => value + 1) }}>Retry</Button></p>}
-    <Library manifest={session?.manifest} previews={previews} report={report} selected={lastOpened}
-      onOpen={open} onOpenBoard={onOpenBoard} token={session?.token} />
+  const navigation = <LibraryNavigation manifest={session?.manifest} selected={id} report={report} open={open} />
+  if (!id) return <div className="reading-shell">
+    {navigation}
+    <div className="reading-main">
+      {error && <p className="error" role="alert">{error}{' '}
+        <Button onClick={() => { setError(''); setRefresh(value => value + 1) }}>Retry</Button></p>}
+      <Library manifest={session?.manifest} previews={previews} report={report} selected={lastOpened}
+        onOpen={open} onOpenBoard={onOpenBoard} token={session?.token} />
+    </div>
     <OverlayHost />
-  </>
+  </div>
 
-  return <div className="layout">
+  return <div className="reading-shell">
+    {navigation}
+    <div className="reading-main">
+      <div className="layout">
     <main>
       <header className="header">
         <div className="header-document">
@@ -456,8 +510,11 @@ export function App({ initialId, onOpenBoard }: {
       {notice && <p role="status">{notice}</p>}
       <Tabs value={tab} onValueChange={value => { if (value) selectTab(value) }}>
         <TabsList aria-label="Review views" className="tabs-list">
-          {['Design', 'Impact', 'History', 'Stack', 'Evidence', 'Traces'].map(name =>
-            <TabsTab key={name} value={name.toLowerCase()}>{name}</TabsTab>)}
+          {([
+            ['Design', 'design'], ['Impact', 'impact'], ['History', 'history'],
+            ['Stack', 'stack'], ['Evidence', 'evidence'], ['Traces', 'traces'],
+          ] as [string, IconName][]).map(([name, icon]) =>
+            <TabsTab key={name} value={name.toLowerCase()}><Icon name={icon} size={15} />{name}</TabsTab>)}
         </TabsList>
         <TabsPanel value="design">
           <div className="reading-controls" data-mode={mode}>
@@ -633,6 +690,8 @@ export function App({ initialId, onOpenBoard }: {
         </TabsPanel>
       </Tabs>
     </main>
+      </div>
+    </div>
   </div>
 }
 

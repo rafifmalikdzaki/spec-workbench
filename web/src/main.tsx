@@ -4,6 +4,7 @@ import '@ui-sdk/core/web.css'
 import './style.css'
 import { App } from './App'
 import { BoardWorkspace } from './BoardWorkspace'
+import { Icon } from './icons'
 
 function surfaceFromUrl(): string | null | undefined {
   const params = new URLSearchParams(location.search)
@@ -46,13 +47,38 @@ function Workbench() {
     writeSurface(null)
     setArtifact(null)
   }
-  return <>
-    <div hidden={artifact !== null}>
-      <BoardWorkspace onOpenDesign={openDesign} active={artifact === null} />
+  return <div className="workbench-shell">
+    <aside className="app-rail" aria-label="Workbench surfaces">
+      <span className="app-rail-brand" aria-hidden="true"><i /><i /><i /></span>
+      <nav className="app-rail-nav">
+        <button type="button" className="rail-button" aria-label="Open boards"
+          aria-current={artifact === null ? 'page' : undefined} onClick={openBoard}>
+          <span className="rail-icon" aria-hidden="true"><Icon name="boards" size={19} /></span><small>Boards</small>
+        </button>
+        <button type="button" className="rail-button" aria-label="Open library"
+          aria-current={artifact !== null && artifact !== 'protocol' ? 'page' : undefined}
+          onClick={() => openDesign()}>
+          <span className="rail-icon" aria-hidden="true"><Icon name="library" size={19} /></span><small>Library</small>
+        </button>
+        <button type="button" className="rail-button" aria-label="Read research protocol"
+          aria-current={artifact === 'protocol' ? 'page' : undefined}
+          onClick={() => openDesign('protocol')}>
+          <span className="rail-icon" aria-hidden="true"><Icon name="protocol" size={19} /></span><small>Protocol</small>
+        </button>
+      </nav>
+      <a className="rail-link" href="https://github.com/rafifmalikdzaki/spec-workbench"
+        target="_blank" rel="noreferrer" aria-label="GitHub repository">
+        <span className="rail-icon" aria-hidden="true"><Icon name="external" size={18} /></span><small>GitHub</small>
+      </a>
+    </aside>
+    <div className="workbench-body">
+      <div hidden={artifact !== null}>
+        <BoardWorkspace onOpenDesign={openDesign} active={artifact === null} />
+      </div>
+      {artifact !== null && (artifact ? <App key={artifact} initialId={artifact} onOpenBoard={openBoard} />
+        : <App onOpenBoard={openBoard} />)}
     </div>
-    {artifact !== null && (artifact ? <App key={artifact} initialId={artifact} onOpenBoard={openBoard} />
-      : <App onOpenBoard={openBoard} />)}
-  </>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(<Workbench />)

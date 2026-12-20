@@ -1,10 +1,10 @@
 {
   "dispositions": {
     "analysis": "No analysis semantics changed; board history verified by uv run python skills/board-history/verify_history.py. Acceptance: just test.",
-    "architecture": "Batched pinned Git reads and request-scoped cache bound impact and status routes; repaired reading-room, board, and review-dialog layout, including mobile list overflow, linked-resource navigation, and refreshed visual hierarchy. Acceptance: just test, just build, Chromium walkthroughs, tests/test_read_scope.py, benchmark 5 runs 0 errors in docs/performance.md (measured synthetic).",
-    "metrics": "No metric computation changed; docs/performance.md records measured batch timings. Acceptance: just test, just build.",
+    "architecture": "Shared workbench rail and contextual board/reading sidebars derive from existing URL, workspace, manifest, and report state; KPI overview cards, local SVG icons, responsive fallback, and refreshed screenshots change presentation only. Acceptance: just test, just build, just verify-ui, Chromium walkthroughs.",
+    "metrics": "No metric computation changed; KPI cards read the existing impact report. Acceptance: just test, just build.",
     "modeling": "No modeling inputs or results changed. Acceptance: just test."
   },
-  "impact": "be9a6107d23c2601f0067e9aba2e1dc09f56c1e199339740ffef6772de926fe9",
+  "impact": "47c92b46d98cd0983a07b202ba458ab268257a1b3e29fcfe0449429715c6c68f",
   "schema": 1
 }

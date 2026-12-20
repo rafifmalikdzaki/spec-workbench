@@ -3,6 +3,7 @@ import { Button } from '@ui-sdk/react/button'
 import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { title } from './labels'
+import { Icon } from './icons'
 import { Diagram } from './App'
 import { Pipeline } from './Pipeline'
 import './library.css'
@@ -237,23 +238,18 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
   return <div className="library">
     <header className="library-bar">
       <div className="library-brand">
-        <span className="library-mark" aria-hidden="true"><i /><i /><i /></span>
-        <div>
-          <span className="brand">Spec Workbench</span>
-          <span className="library-subtitle">Research library</span>
-        </div>
+        <span className="brand">Spec Workbench</span>
+        <span className="library-crumb" aria-hidden="true">/</span>
+        <span className="library-subtitle">Research library</span>
       </div>
-      {manifest && <div className="library-overview" aria-label="Repository overview">
-        <span className="library-stat"><b>{processes.length}</b> processes</span>
-        <span className="library-stat"><b>{diagrams.length}</b> diagrams</span>
-        <span className="library-stat" data-state={affectedCount ? 'attention' : undefined}><b>{affectedCount}</b> affected</span>
-        <span className="library-stat" data-state={reviewCount ? 'attention' : undefined}><b>{reviewCount}</b> need review</span>
-      </div>}
       {onOpenBoard && <Button className="library-board" onClick={onOpenBoard}>Back to boards</Button>}
     </header>
     <div className="library-filters">
-      <Input className="library-search" type="search" aria-label="Search the library" placeholder="Search processes and diagrams"
-        value={query} onValueChange={value => setQuery(value)} />
+      <div className="library-search-wrap">
+        <span className="library-search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
+        <Input className="library-search" type="search" aria-label="Search the library" placeholder="Search processes and diagrams"
+          value={query} onValueChange={value => setQuery(value)} />
+      </div>
       <Filter label="Status" value={status} onChange={value => setStatus(value as typeof status)}
         options={[{ value: 'all', label: 'All' }, { value: 'affected', label: 'Affected' }, { value: 'review', label: 'Review needed' }]} />
       <Filter label="Diagram kind" value={kind} onChange={setKind}
@@ -261,6 +257,15 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
       <output className="library-result" aria-live="polite">{total} {total === 1 ? 'result' : 'results'}</output>
     </div>
     <main className="library-main">
+      {manifest && <section className="library-overview-section">
+        <h2 className="library-overview-title">Overview</h2>
+        <div className="library-overview" aria-label="Repository overview">
+          <span className="library-stat"><span className="library-stat-icon" aria-hidden="true"><Icon name="protocol" size={16} /></span><b>{processes.length}</b> processes</span>
+          <span className="library-stat"><span className="library-stat-icon" aria-hidden="true"><Icon name="diagram" size={16} /></span><b>{diagrams.length}</b> diagrams</span>
+          <span className="library-stat" data-state={affectedCount ? 'attention' : undefined}><span className="library-stat-icon" aria-hidden="true"><Icon name="impact" size={16} /></span><b>{affectedCount}</b> affected</span>
+          <span className="library-stat" data-state={reviewCount ? 'attention' : undefined}><span className="library-stat-icon" aria-hidden="true"><Icon name="review" size={16} /></span><b>{reviewCount}</b> need review</span>
+        </div>
+      </section>}
       <button type="button" className="library-protocol" onClick={() => onOpen('protocol')} aria-label="Research protocol"
         data-selected={selected === 'protocol' || undefined}>
         <span className="library-eyebrow">Read this first</span>

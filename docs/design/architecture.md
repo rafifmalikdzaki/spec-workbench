@@ -31,6 +31,11 @@ reads in one request scope; write routes stay outside that scope. The cache is
 per-request via a context variable and resets after the request, while pinned
 snapshots resolve watched files with one `ls-tree` and one `cat-file` pair.
 
+The shared presentation shell reads the URL surface choice only. Contextual
+sidebars project existing state: the reading sidebar reads the manifest and
+impact report, and the board sidebar reads the workspace board list. Narrow
+viewports hide those sidebars and keep the surface navigators and item lists.
+
 The PEP 517 Python package (`pyproject.toml` + `hatch_build.py`) compiles
 `web/dist` when Node.js is available and bundles those static assets into both
 sdist (`web/dist`) and wheels (`spec_workbench/_web_dist`). At runtime,

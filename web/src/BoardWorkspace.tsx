@@ -16,6 +16,7 @@ import type { MenuData } from '@ui-sdk/core/menu'
 import { Diagram } from './App'
 import { readDraft, writeDraft } from './drafts'
 import { DesignReviews } from './DesignReviews'
+import { Icon } from './icons'
 import { boardPath, expectedFields, useWorkspace } from './workspace'
 import type { Board, BoardSummary, Camera, Card, CardFields, Change, Edit, Failure, Gesture, Inspector, ItemKind, Link, Operation, Option, QueueEntry, ReviewItems, Session, Thread, Tool } from './workspace'
 import './board.css'
@@ -786,29 +787,57 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
       boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} active={active} />}
   </> : null
 
+  // The board list is another projection of workspace state, not a second store.
+  const boardSidebar = <aside className="board-sidebar" aria-label="Board list">
+    <div className="sidebar-kicker">Workspace</div>
+    {editing && <Button className="board-sidebar-new" aria-label="New board"
+      onClick={() => setCreating(true)}><Icon name="plus" size={14} />New board</Button>}
+    <section className="sidebar-section">
+      <div className="sidebar-heading"><span>Boards</span><small>{boards.length}</small></div>
+      <nav className="board-sidebar-nav">
+        {boards.map(item => <button type="button" key={item.id} className="sidebar-item"
+          aria-label={`Open board ${item.title}`} aria-current={item.id === boardId ? 'page' : undefined}
+          onClick={() => workspace.select(item.id)}>
+          <span className="sidebar-icon" aria-hidden="true"><Icon name={item.kind === 'master' ? 'boards' : 'folder'} size={15} /></span>
+          <span className="sidebar-item-label">{item.title}</span>
+          {item.review_status?.status === 'open' && <i className="sidebar-dot" aria-hidden="true" />}
+          <small className="board-sidebar-revision" title={`Revision ${item.revision}`}>{item.revision}</small>
+        </button>)}
+      </nav>
+    </section>
+    <div className="sidebar-foot">SQLite · {session?.board_mode === 'shared' ? 'Shared' : 'Local'} workspace</div>
+  </aside>
+
   return <div className="board-app">
     <header className="board-header">
       <div className="board-identity">
-        <span className="board-mark" aria-hidden="true"><i /><i /><i /></span>
-        <span>Spec Workbench</span>
-      </div>
-      <div className="board-heading">
-        <h1>{board?.title ?? boards.find(item => item.id === boardId)?.title ?? 'Boards'}</h1>
+        <span className="board-crumb-icon" aria-hidden="true"><Icon name="boards" size={16} /></span>
+        <span className="board-product">Spec Workbench</span>
+        <span className="board-crumb-sep" aria-hidden="true">/</span>
+        <div className="board-heading">
+          <h1>{board?.title ?? boards.find(item => item.id === boardId)?.title ?? 'Boards'}</h1>
+        </div>
       </div>
       <div className="board-header-actions">
         <span className="board-session" title={session?.actor.id}>
           <i data-connection={connection} aria-hidden="true" />{session?.board_mode === 'shared' ? 'Shared' : 'Local'}
         </span>
         {board && editing && <Button onClick={() => setRename({ title: board.title, revision: board.revision })}>Rename</Button>}
-        {session?.manifest && <Button onClick={() => onOpenDesign()}>Design &amp; Git</Button>}
+        {session?.manifest && <Button onClick={() => onOpenDesign()}><Icon name="design" size={15} />Design &amp; Git</Button>}
         <HelpDialog />
       </div>
     </header>
+    <div className="board-frame">
+      {boardSidebar}
+      <div className="board-main">
     <div className="board-navigation">
+      <div className="board-view-label">
+        <span>{board?.kind === 'master' ? 'Study map' : 'Study board'}</span>
+        {board && <small>{board.items.length} {board.items.length === 1 ? 'item' : 'items'} · Revision {board.revision}</small>}
+      </div>
       <div className="board-navigation-main">
         {boards.length > 0 && <Picker inline label="Board" value={boardId}
           options={boards.map(choice => ({ value: choice.id, label: choice.title }))} onChange={workspace.select} />}
-        {editing && <Button onClick={() => setCreating(!creating)}>New board</Button>}
       </div>
       <div className="board-review-actions">
         {board && <>
@@ -818,12 +847,16 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
               ? setInspector(null) : openReviewPanel(openReviews.length === 1 ? currentReview.id : undefined)}>
             {openReviews.length === 1 ? `${currentReview.title} · ${currentReview.status.replaceAll('_', ' ')}` : `${openReviews.length} open reviews`}
           </Button>}
-          <Button aria-pressed={inspector === 'activity'} onClick={() => setInspector(inspector === 'activity' ? null : 'activity')}>Activity</Button>
+          <Button aria-pressed={inspector === 'activity'} onClick={() => setInspector(inspector === 'activity' ? null : 'activity')}>
+            <Icon name="activity" size={15} />Activity
+          </Button>
           <Button aria-pressed={inspector === 'reviews'} onClick={() => {
             setPinnedReview(undefined)
             setInspector(inspector === 'reviews' && !pinnedReview ? null : 'reviews')
-          }}>Design review</Button>
-          <Button render={<a href={boardPath(board.id) + '/export'} download />}>Export board</Button>
+          }}><Icon name="review" size={15} />Design review</Button>
+          <Button render={<a href={boardPath(board.id) + '/export'} download />}>
+            <Icon name="export" size={15} />Export board
+          </Button>
         </>}
       </div>
     </div>
@@ -1024,6 +1057,8 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
         {inspectorBody}
       </aside>}
     </main>
+      </div>
+    </div>
     <OverlayHost />
   </div>
 }

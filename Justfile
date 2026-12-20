@@ -32,3 +32,8 @@ desktop-build: desktop-sidecar
 
 desktop-smoke:
     uv run python tests/desktop_smoke.py
+
+verify-ui:
+    uv run --with playwright python tests/browser_walkthrough.py
+    uv run --with playwright python tests/board_browser_walkthrough.py
+    uv run --with playwright python tests/dashboard_shell_walkthrough.py
