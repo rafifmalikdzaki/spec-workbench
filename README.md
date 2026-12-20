@@ -15,6 +15,13 @@ Everything runs from one `spec` CLI and one loopback server (`spec serve`): the
 browser workbench, the OpenTUI client, and scripted CI workflows share the same
 store semantics and report schemas.
 
+
+The open-source product page lives at [`docs/index.html`](docs/index.html) and
+publishes to GitHub Pages at
+<https://rafifmalikdzaki.github.io/spec-workbench/> through
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) when Pages is set
+to deploy from GitHub Actions.
+
 ---
 
 ## Why Spec Workbench? (Four-Tool Convergence)
