@@ -1,30 +1,56 @@
-"""Atomic board editing, comment history and field-level conflict detection."""
+"""Atomic board editing, comment history and field-level conflict detection.
+
+Pure board logic lives in :mod:`spec_workbench.board_domain`. This module
+keeps the SQLite persistence that owns board documents, operation receipts,
+and change history, and delegates every reducer to the domain module. The
+public names below are re-exported from the domain module so existing imports
+keep working with identical types.
+"""
 
 import json
-import math
 import sqlite3
-from collections.abc import Callable, Collection
 from contextlib import closing
-from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
 
-from .identifiers import IdentifierError, validate_identifier
+from . import board_domain
+from .board_domain import (
+    OPERATION_KINDS,
+    BoardConflict,
+    BoardError,
+    BoardForbidden,
+    BoardInvalid,
+    BoardNotFound,
+    choice,
+    encode_json,
+    identifier,
+    public_board,
+    require_array,
+    require_object,
+    revision_value,
+    validate_actor,
+)
 
-_KINDS = {"study", "master"}
-_ITEM_KINDS = {"note", "card", "mermaid", "frame", "link"}
-_DEFAULT_FIELDS = {
-    "kind": "note",
-    "title": "",
-    "text": "",
-    "x": 0,
-    "y": 0,
-    "width": 260,
-    "height": 160,
-    "ref": None,
-}
-_ROLES = {"admin", "editor", "member"}
-_COMMENT_OPERATIONS = {"thread_add", "thread_reply", "thread_resolve"}
+__all__ = [
+    "BoardConflict",
+    "BoardError",
+    "BoardForbidden",
+    "BoardInvalid",
+    "BoardNotFound",
+    "BoardStore",
+]
+
+# Private aliases keep the names this module carried before the extraction
+# available to anything that reached for them.
+_public = public_board
+_json = encode_json
+_object = require_object
+_array = require_array
+_identifier = identifier
+_choice = choice
+_revision = revision_value
+_actor = validate_actor
+_OPERATIONS = board_domain.OPERATIONS
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS board_states (
     id TEXT PRIMARY KEY,
@@ -45,308 +71,6 @@ CREATE TABLE IF NOT EXISTS board_changes (
     UNIQUE (board_id, operation_id)
 );
 """
-
-
-class BoardError(ValueError):
-    """Board validation or application failed."""
-
-
-class BoardInvalid(BoardError):
-    """The supplied operation or board is malformed."""
-
-
-class BoardNotFound(BoardError):
-    """The requested board or board entity does not exist."""
-
-
-class BoardForbidden(BoardError):
-    """The actor cannot perform the requested operation."""
-
-
-class BoardConflict(BoardError):
-    """The operation conflicts with a newer edit or an existing identifier."""
-
-    def __init__(self, message: str, current: dict):
-        super().__init__(message)
-        self.current = _public(current)
-
-
-def _public(board: dict) -> dict:
-    return {key: value for key, value in board.items() if not key.startswith("_")}
-
-
-def _json(value) -> str:
-    try:
-        return json.dumps(value, ensure_ascii=True, allow_nan=False, sort_keys=True)
-    except (TypeError, ValueError, RecursionError) as exc:
-        raise BoardInvalid("Expected JSON-compatible board data") from exc
-
-
-def _object(value, label: str) -> dict:
-    if not isinstance(value, dict):
-        raise BoardInvalid(f"Expected {label} object")
-    return value
-
-
-def _array(value, label: str) -> list:
-    if not isinstance(value, list):
-        raise BoardInvalid(f"Expected {label} array")
-    return value
-
-
-def _identifier(value, label: str) -> str:
-    try:
-        return validate_identifier(value, label)
-    except IdentifierError as exc:
-        raise BoardInvalid(str(exc)) from exc
-
-
-def _choice(value, choices: Collection[str], label: str) -> str:
-    if not isinstance(value, str) or value not in choices:
-        raise BoardInvalid(f"Invalid {label}")
-    return value
-
-
-def _string(value, label: str, *, limit: int = 100_000, required: bool = False) -> str:
-    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
-        raise BoardInvalid(f"Invalid {label}")
-    return value
-
-
-def _revision(value, label: str) -> int:
-    if type(value) is not int or value < 0:
-        raise BoardInvalid(f"Invalid {label}")
-    return value
-
-
-def _actor(value) -> dict:
-    value = _object(value, "actor")
-    if type(value.get("verified")) is not bool:
-        raise BoardInvalid("Expected actor verification state")
-    return {
-        "id": _string(value.get("id"), "actor identity", limit=240, required=True),
-        "role": _choice(value.get("role"), _ROLES, "actor role"),
-        "verified": value["verified"],
-    }
-
-
-def _timestamp() -> str:
-    return datetime.now(UTC).isoformat()
-
-
-def _lookup(board: dict, collection: str, key: str) -> dict:
-    for entity in board[collection]:
-        if entity["id"] == key:
-            return entity
-    raise BoardNotFound(f"No {collection[:-1]} with ID {key!r}")
-
-
-def _reserve(board: dict, collection: str, key: str) -> None:
-    if key in board.get(f"_retired_{collection}", []) or any(
-        entity["id"] == key for entity in board[collection]
-    ):
-        raise BoardConflict(f"ID {key!r} has already been used in {collection}", board)
-
-
-def _board_cas(board: dict, operation: dict) -> None:
-    expected = _revision(operation.get("expected_revision"), "expected board revision")
-    if expected != board["revision"]:
-        raise BoardConflict("The board changed after this operation was prepared", board)
-
-
-def _field(key: str, value):
-    if key == "kind":
-        return _choice(value, _ITEM_KINDS, "item kind")
-    if key in {"title", "text"}:
-        return _string(value, key, limit=240 if key == "title" else 100_000)
-    if key == "ref":
-        return None if value is None else _string(value, "item reference", limit=500)
-    # Bounding the numeric wire format prevents integer or floating point overflow
-    # when either the browser or SQLite deserializes untrusted state.
-    if type(value) not in (float, int) or abs(value) > 1e12 or not math.isfinite(value):
-        raise BoardInvalid(f"Invalid item {key}")
-    if key in {"width", "height"} and value <= 0:
-        raise BoardInvalid(f"Item {key} must be positive")
-    return value
-
-
-def _normalized_item(item: dict, item_id: str, revision: int) -> dict:
-    return {
-        "id": item_id,
-        **{key: _field(key, item.get(key, default)) for key, default in _DEFAULT_FIELDS.items()},
-        "versions": dict.fromkeys(_DEFAULT_FIELDS, revision),
-    }
-
-
-def _item_add(board, operation, actor, timestamp):
-    item = _object(operation.get("item"), "item")
-    key = _identifier(item.get("id"), "item ID")
-    _reserve(board, "items", key)
-    board["items"].append(_normalized_item(item, key, board["revision"] + 1))
-    return key
-
-
-def _item_edit(board, operation, actor, timestamp):
-    key = _identifier(operation.get("item_id"), "item ID")
-    item = _lookup(board, "items", key)
-    patch = _object(operation.get("patch"), "item patch")
-    expected = _object(operation.get("expected"), "expected versions")
-    if not patch or set(patch) - _DEFAULT_FIELDS.keys() or set(patch) != set(expected):
-        raise BoardInvalid("Provide exactly one expected version for each patched item field")
-    for field, version in expected.items():
-        if _revision(version, f"expected {field} version") != item["versions"][field]:
-            raise BoardConflict(f"Item field {field!r} was changed by another edit", board)
-    for field, value in patch.items():
-        item[field] = _field(field, value)
-        item["versions"][field] = board["revision"] + 1
-    return key
-
-
-def _item_remove(board, operation, actor, timestamp):
-    _board_cas(board, operation)
-    key = _identifier(operation.get("item_id"), "item ID")
-    board["items"].remove(_lookup(board, "items", key))
-    board["_retired_items"].append(key)
-    for link in board["links"][:]:
-        if key in (link["from"], link["to"]):
-            board["links"].remove(link)
-            board["_retired_links"].append(link["id"])
-    return key
-
-
-def _link_add(board, operation, actor, timestamp):
-    link = _object(operation.get("link"), "link")
-    key = _identifier(link.get("id"), "link ID")
-    _reserve(board, "links", key)
-    source = _identifier(link.get("from"), "source item ID")
-    target = _identifier(link.get("to"), "target item ID")
-    _lookup(board, "items", source)
-    _lookup(board, "items", target)
-    board["links"].append(
-        {"id": key, "from": source, "to": target, "label": _string(link.get("label", ""), "label")}
-    )
-    return key
-
-
-def _link_remove(board, operation, actor, timestamp):
-    key = _identifier(operation.get("link_id"), "link ID")
-    board["links"].remove(_lookup(board, "links", key))
-    board["_retired_links"].append(key)
-    return key
-
-
-def _comment(key: str, body, actor: dict, timestamp: str) -> dict:
-    return {
-        "id": key,
-        "body": _string(body, "comment", required=True),
-        "actor": actor,
-        "created_at": timestamp,
-    }
-
-
-def _thread_add(board, operation, actor, timestamp):
-    key = _identifier(operation.get("thread_id"), "thread ID")
-    item = _identifier(operation.get("item_id"), "item ID")
-    _reserve(board, "threads", key)
-    _lookup(board, "items", item)
-    board["threads"].append(
-        {
-            "id": key,
-            "item_id": item,
-            "resolved": False,
-            "comments": [_comment(key, operation.get("body"), actor, timestamp)],
-        }
-    )
-    return key
-
-
-def _thread_reply(board, operation, actor, timestamp):
-    key = _identifier(operation.get("thread_id"), "thread ID")
-    thread = _lookup(board, "threads", key)
-    comment = _identifier(operation.get("comment_id"), "comment ID")
-    if any(record["id"] == comment for record in thread["comments"]):
-        raise BoardConflict(f"Comment ID {comment!r} has already been used in this thread", board)
-    thread["comments"].append(_comment(comment, operation.get("body"), actor, timestamp))
-    return key
-
-
-def _same_actor(first: dict, second: dict) -> bool:
-    return (first["id"], first["verified"]) == (second["id"], second["verified"])
-
-
-def _thread_resolve(board, operation, actor, timestamp):
-    key = _identifier(operation.get("thread_id"), "thread ID")
-    thread = _lookup(board, "threads", key)
-    if actor["role"] == "member" and not _same_actor(actor, thread["comments"][0]["actor"]):
-        raise BoardForbidden("Only the thread author or a board editor can change its resolution")
-    if type(operation.get("resolved")) is not bool:
-        raise BoardInvalid("Expected thread resolution state")
-    thread["resolved"] = operation["resolved"]
-    return key
-
-
-def _board_rename(board, operation, actor, timestamp):
-    _board_cas(board, operation)
-    board["title"] = _string(operation.get("title"), "board title", limit=240, required=True)
-    return board["id"]
-
-
-_OPERATIONS: dict[str, Callable[[dict, dict, dict, str], str]] = {
-    "item_add": _item_add,
-    "item_edit": _item_edit,
-    "item_remove": _item_remove,
-    "link_add": _link_add,
-    "link_remove": _link_remove,
-    "thread_add": _thread_add,
-    "thread_reply": _thread_reply,
-    "thread_resolve": _thread_resolve,
-    "board_rename": _board_rename,
-}
-
-
-def _new_board(title: str, kind: str) -> dict:
-    return {
-        "id": uuid4().hex,
-        "title": _string(title, "board title", limit=240, required=True),
-        "kind": _choice(kind, _KINDS, "board kind"),
-        "revision": 0,
-        "items": [],
-        "links": [],
-        "threads": [],
-        "_retired_items": [],
-        "_retired_links": [],
-    }
-
-
-def _import_thread(board: dict, thread: dict) -> None:
-    thread = _object(thread, "thread")
-    key = _identifier(thread.get("id"), "thread ID")
-    item = _identifier(thread.get("item_id"), "item ID")
-    _reserve(board, "threads", key)
-    if not any(record["id"] == item for record in board["items"]):
-        if item not in board["_retired_items"]:
-            board["_retired_items"].append(item)
-    resolved = thread.get("resolved")
-    comments = _array(thread.get("comments"), "comments")
-    if type(resolved) is not bool or not comments:
-        raise BoardInvalid("A comment thread requires comments and a resolution state")
-    imported = []
-    for record in comments:
-        comment = _object(record, "comment")
-        comment_id = _identifier(comment.get("id"), "comment ID")
-        if any(existing["id"] == comment_id for existing in imported):
-            raise BoardInvalid(f"Duplicate imported comment ID {comment_id!r}")
-        actor = _actor(comment.get("actor"))
-        actor["verified"] = False
-        timestamp = _string(comment.get("created_at"), "comment timestamp", limit=50, required=True)
-        try:
-            datetime.fromisoformat(timestamp)
-        except ValueError as exc:
-            raise BoardInvalid("Invalid comment timestamp") from exc
-        imported.append(_comment(comment_id, comment.get("body"), actor, timestamp))
-    board["threads"].append(
-        {"id": key, "item_id": item, "resolved": resolved, "comments": imported}
-    )
 
 
 class BoardStore:
@@ -389,26 +113,11 @@ class BoardStore:
         return _public(board)
 
     def create_board(self, title: str, kind: str = "study") -> dict:
-        return self._insert(_new_board(title, kind))
+        return self._insert(board_domain.new_board(title, kind))
 
     def import_board(self, snapshot: dict) -> dict:
         """Copy a snapshot into a new board without inheriting approval or verification."""
-        snapshot = _object(snapshot, "board")
-        old_id = _identifier(snapshot.get("id"), "source board ID")
-        board = _new_board(snapshot.get("title"), snapshot.get("kind"))
-        for value in _array(snapshot.get("items"), "items"):
-            item = _object(value, "item")
-            key = _identifier(item.get("id"), "item ID")
-            _reserve(board, "items", key)
-            clean = _normalized_item(item, key, 0)
-            if clean["ref"] == f"board:{old_id}":
-                clean["ref"] = f"board:{board['id']}"
-            board["items"].append(clean)
-        for value in _array(snapshot.get("links"), "links"):
-            _link_add(board, {"link": value}, {}, "")
-        for value in _array(snapshot.get("threads"), "threads"):
-            _import_thread(board, value)
-        return self._insert(board, importing=True)
+        return self._insert(board_domain.import_snapshot(snapshot), importing=True)
 
     def list_boards(self) -> list[dict]:
         with closing(self._connect()) as db:
@@ -429,24 +138,21 @@ class BoardStore:
         board_id = board["id"]
         operation = _object(operation, "operation")
         key = _identifier(operation.get("op_id"), "operation ID")
-        kind = _choice(operation.get("kind"), _OPERATIONS.keys(), "operation kind")
+        _kind = _choice(operation.get("kind"), OPERATION_KINDS, "operation kind")
         encoded = _json(operation)
         previous = db.execute(
             "SELECT operation, actor FROM board_changes WHERE board_id = ? AND operation_id = ?",
             (board_id, key),
         ).fetchone()
         if previous is not None:
-            if previous["operation"] != encoded or not _same_actor(
+            if previous["operation"] != encoded or not board_domain.same_actor(
                 actor, json.loads(previous["actor"])
             ):
                 raise BoardConflict(f"Operation ID {key!r} is already in use", board)
             return board
 
-        if actor["role"] == "member" and kind not in _COMMENT_OPERATIONS:
-            raise BoardForbidden("Editing the board requires an editor role")
-        timestamp = _timestamp()
-        target = _OPERATIONS[kind](board, operation, actor, timestamp)
-        board["revision"] += 1
+        timestamp = board_domain.now_timestamp()
+        board, target = board_domain.apply_operation(board, actor, operation, timestamp)
         db.execute(
             """INSERT INTO board_changes
                (board_id, revision, operation_id, operation, actor, created_at, target)
