@@ -115,7 +115,8 @@ export function NodeOverlays({
             <Icon name={item.kind === 'mermaid' ? 'diagram' : item.kind === 'link' ? 'external'
               : item.kind === 'note' ? 'note' : item.kind === 'frame' ? 'frame' : 'process'} size={14} />
           </span>
-          <strong>{item.title}</strong>
+          {/* The canvas draws the visible title; this copy is the keyboard and AT name. */}
+          <strong style={{ color: 'transparent' }}>{item.title}</strong>
           {comments > 0 && <small aria-label={`${comments} open threads`}>{comments}</small>}
         </Button>
         {!isFrame && (item.kind === 'mermaid' && item.text.trim()
