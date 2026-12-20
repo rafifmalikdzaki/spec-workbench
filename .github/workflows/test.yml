@@ -78,6 +78,7 @@ jobs:
       - run: uv run --no-project --with playwright playwright install --with-deps chromium
       - run: PYTHONPATH="$PWD/src" uv run --no-project --with playwright --with pyyaml python tests/browser_walkthrough.py
       - run: PYTHONPATH="$PWD/src" uv run --no-project --with playwright --with pyyaml python tests/board_browser_walkthrough.py
+      - run: uv run --no-project --with playwright python tests/product_page_walkthrough.py
   tui:
     runs-on: ubuntu-latest
     timeout-minutes: 10
