@@ -1,10 +1,10 @@
 {
   "dispositions": {
     "analysis": "No analysis behavior change in this unit. Listed as affected through the cumulative review path match since v0.1.0 and depends_on metrics.",
-    "architecture": "Canonical identifiers module added and legacy board, review, and workspace validators routed through it, with behavior preserved by the board and review suites. ADR 0005 and ADR 0006 record the approved storage and canvas decisions for the redesign lanes.",
+    "architecture": "Redesign lanes integrated: canonical identifiers routed through legacy validators; persistent session secret stored in the workspace database so tokens survive restart; typed canvas scene model and pure reducer added under web/src/canvas with round-trip and invariant tests. ADR 0005 and ADR 0006 record the approved storage and canvas decisions. Behavior of existing board, review, and auth suites preserved.",
     "metrics": "No metrics behavior change in this unit. Listed as affected through the cumulative process design change since v0.1.0 and depends_on modeling.",
     "modeling": "No modeling behavior change in this unit. Listed as affected only through depends_on architecture."
   },
-  "impact": "d7eeb8463cec5ca59555d11370afff93e56b3876a271bfacf873e99285992616",
+  "impact": "6c0deb69960a671b68fb91a89a39bf0c5aa89ce2a2607773cb9f015205413483",
   "schema": 1
 }
