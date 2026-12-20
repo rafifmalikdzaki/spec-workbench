@@ -219,6 +219,56 @@ def parser():
         help="Store directory holding the snapshot",
     )
     store_show.add_argument("digest", help="Workspace snapshot digest")
+    store_branch = store_sub.add_parser("branch", parents=[common])
+    store_branch.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_sub = store_branch.add_subparsers(dest="store_branch_command", required=True)
+    branch_create = branch_sub.add_parser("create", parents=[common])
+    branch_create.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_create.add_argument("name", help="Branch name to create")
+    branch_create.add_argument(
+        "--from",
+        dest="from_snapshot",
+        help="Snapshot digest to branch from; defaults to the current branch head",
+    )
+    branch_list = branch_sub.add_parser("list", parents=[common])
+    branch_list.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_switch = branch_sub.add_parser("switch", parents=[common])
+    branch_switch.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        default=argparse.SUPPRESS,
+        help="Store directory holding the branches",
+    )
+    branch_switch.add_argument("name", help="Branch name to switch to")
+    store_restore = store_sub.add_parser("restore", parents=[common])
+    store_restore.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory holding the snapshot",
+    )
+    store_restore.add_argument("digest", help="Workspace snapshot digest to restore from")
+    store_restore.add_argument("board_id", help="Board to restore")
 
     stage_cmd = sub.add_parser("stage", parents=[common])
     stage_cmd.add_argument("process")
@@ -981,7 +1031,10 @@ def _verify_store(destination):
 
 
 def _open_store_versioning(args):
-    dest = Path(args.destination)
+    destination = getattr(args, "destination", None)
+    if not destination:
+        return None, {"error": "A store directory is required (--to)", "destination": ""}
+    dest = Path(destination)
     if not dest.is_dir() or not (dest / "catalog.sqlite3").is_file():
         return None, {"error": f"Store not found: {dest}", "destination": str(dest)}
     try:
@@ -991,7 +1044,7 @@ def _open_store_versioning(args):
 
 
 def _versioning_error(args, exc):
-    return {"error": str(exc), "destination": str(args.destination)}
+    return {"error": str(exc), "destination": str(getattr(args, "destination", "") or "")}
 
 
 def _run_store_snapshot(args):
@@ -1039,6 +1092,66 @@ def _run_store_show(args):
     return {**result, "destination": str(args.destination)}
 
 
+def _run_store_branch_create(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.create_branch(args.name, args.from_snapshot)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_branch_list(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        branches = service.list_branches()
+        current = service.current_branch()
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {
+        "destination": str(args.destination),
+        "branches": branches,
+        "count": len(branches),
+        "current_branch": current,
+    }
+
+
+def _run_store_branch_switch(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.switch_branch(args.name)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
+def _run_store_branch(args):
+    if args.store_branch_command == "create":
+        return _run_store_branch_create(args)
+    if args.store_branch_command == "list":
+        return _run_store_branch_list(args)
+    if args.store_branch_command == "switch":
+        return _run_store_branch_switch(args)
+    raise design.DesignError(f"Unknown store branch command: {args.store_branch_command}")
+
+
+def _run_store_restore(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return error
+    try:
+        result = service.restore_board(args.board_id, args.digest)
+    except (VersioningError, ObjectStoreError, OSError, sqlite3.Error, CatalogError) as exc:
+        return _versioning_error(args, exc)
+    return {**result, "destination": str(args.destination)}
+
+
 def _run_store(args):
     if args.store_command == "migrate":
         return _run_store_migrate(args)
@@ -1050,6 +1163,10 @@ def _run_store(args):
         return _run_store_log(args)
     if args.store_command == "show":
         return _run_store_show(args)
+    if args.store_command == "branch":
+        return _run_store_branch(args)
+    if args.store_command == "restore":
+        return _run_store_restore(args)
     raise design.DesignError(f"Unknown store command: {args.store_command}")
 
 
