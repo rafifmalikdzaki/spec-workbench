@@ -779,6 +779,27 @@ def _format_evidence(args, result, color):
     return design.json_bytes(result).decode().rstrip()
 
 
+def _format_store(result, color):
+    if result.get("error"):
+        return _paint(f"Error: {result['error']}", "red", color)
+    labels = {
+        "planned": ("Migration planned", "cyan"),
+        "applied": ("Migration applied", "green"),
+        "verified": ("Store verified", "green"),
+        "failed": ("Store check failed", "red"),
+    }
+    label, role = labels.get(result.get("status"), ("Store", "bold"))
+    lines = [_paint(f"{label}: {result.get('destination', '')}", role, color)]
+    counts = result.get("counts") or {}
+    if counts:
+        lines.append(" · ".join(f"{key}={value}" for key, value in counts.items()))
+    failures = result.get("failures") or []
+    if failures:
+        lines.append(_paint("Failures:", "red", color))
+        lines.extend(f"  - {failure}" for failure in failures)
+    return "\n".join(lines)
+
+
 def render(args, result, *, color=False):
     if isinstance(result, str):
         return result
@@ -803,6 +824,8 @@ def render(args, result, *, color=False):
         return _format_config(result, color)
     if command == "doctor":
         return _format_doctor(result, color)
+    if command == "store":
+        return _format_store(result, color)
     if command == "dag":
         return _format_dag(result, color)
     if command in {"repro", "check"}:
