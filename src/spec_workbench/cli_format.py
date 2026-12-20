@@ -781,7 +781,43 @@ def _format_evidence(args, result, color):
 
 def _format_store(result, color):
     if result.get("error"):
-        return _paint(f"Error: {result['error']}", "red", color)
+        lines = [_paint(f"Error: {result['error']}", "red", color)]
+        for conflict in result.get("conflicts") or []:
+            lines.append(
+                "  conflict:"
+                f" board={conflict.get('board', '-')}"
+                f" item={conflict.get('item', '-')}"
+                f" field={conflict.get('field', '-')}"
+                f" ours={conflict.get('ours')!r}"
+                f" theirs={conflict.get('theirs')!r}"
+            )
+        return "\n".join(lines)
+    if "fast_forward" in result:
+        boards = result.get("merged_board_ids") or result.get("board_ids") or []
+        head = (result.get("head") or "-")[:12]
+        action = "Fast-forwarded" if result.get("fast_forward") else "Merged"
+        return _paint(
+            f"{action} {result.get('source', '')} · head={head} · boards={len(boards)}",
+            "green",
+            color,
+        )
+    if "objects_copied" in result:
+        lines = [
+            _paint(
+                f"Synced {result.get('objects_copied', 0)} objects"
+                f" · refs moved={result.get('refs_moved', 0)}"
+                f" · refs skipped={result.get('refs_skipped', 0)}",
+                "green" if not result.get("conflicts") else "yellow",
+                color,
+            )
+        ]
+        for conflict in result.get("conflicts") or []:
+            lines.append(
+                f"  conflict: ref={conflict.get('ref', '-')}"
+                f" destination={conflict.get('destination')}"
+                f" source={conflict.get('source')}"
+            )
+        return "\n".join(lines)
     if "snapshots" in result:
         snapshots = result.get("snapshots") or []
         if not snapshots:

@@ -15,10 +15,12 @@ is a ref move inside one catalog transaction and never writes new objects.
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .board_domain import DEFAULT_FIELDS
 from .identifiers import is_identifier
 from .storage.catalog import Catalog
 from .storage.object_store import (
@@ -68,6 +70,26 @@ class InvalidBranchName(VersioningError):
 
 class BoardNotInSnapshot(VersioningError):
     """The requested board is not pinned in the requested snapshot."""
+
+
+class MergeError(VersioningError):
+    """A branch merge could not run."""
+
+
+class MergeBranchNotFound(MergeError, BranchNotFound):
+    """The branch named for a merge does not exist."""
+
+
+class MergeConflict(MergeError):
+    """A three-way merge found conflicts and wrote nothing."""
+
+    def __init__(self, message: str, conflicts: list[dict]):
+        super().__init__(message)
+        self.conflicts = conflicts
+        self.conflict_list = conflicts
+
+
+_MISSING = object()
 
 
 def _valid_branch_name(value) -> bool:
@@ -322,6 +344,518 @@ class StoreVersioning:
             "scene_digest": scene_digest,
             "digest": scene_digest,
         }
+
+    def merge_branch(self, name: str, actor_id: str, message: str | None = None) -> dict:
+        _validate_branch_name(name)
+        if not isinstance(actor_id, str) or not actor_id.strip():
+            raise MergeError("A merge needs an actor")
+        if message is not None and (not isinstance(message, str) or not message.strip()):
+            raise MergeError("A merge message must not be empty")
+        with self.catalog.read() as db:
+            current = self._current_branch(db)
+            if name not in self._known_branches(db):
+                raise MergeBranchNotFound(f"Unknown branch: {name!r}")
+            ours_head = self._branch_head(db, current)
+            theirs_head = self._branch_head(db, name)
+            ours_manifest = (
+                {} if ours_head is None else dict(self._load_snapshot(db, ours_head)["boards"])
+            )
+            theirs_manifest = (
+                {} if theirs_head is None else dict(self._load_snapshot(db, theirs_head)["boards"])
+            )
+            live_boards = {
+                ref_name.removeprefix("board:"): digest
+                for ref_name, digest in self.catalog.list_refs(db, "board:").items()
+            }
+        if name == current:
+            raise MergeError(f"Cannot merge branch {name!r} into itself")
+        if theirs_head is None and ours_head is None:
+            return {
+                "fast_forward": True,
+                "branch": name,
+                "source": name,
+                "source_branch": name,
+                "current_branch": current,
+                "target_branch": current,
+                "head": None,
+                "digest": None,
+                "snapshot": None,
+                "snapshot_digest": None,
+                "boards": [],
+                "board_ids": [],
+                "merged_board_ids": [],
+                "merged_boards": [],
+                "board_digests": {},
+            }
+        if theirs_head is None:
+            raise MergeError(f"Branch {name!r} has no snapshot to merge")
+        ours_ancestors = self._ancestors(ours_head)
+        theirs_ancestors = self._ancestors(theirs_head)
+        if ours_head is None or ours_head in theirs_ancestors:
+            with self.catalog.transaction() as db:
+                for board_id in sorted(set(ours_manifest) - set(theirs_manifest)):
+                    db.execute("DELETE FROM refs WHERE name = ?", (SceneStore.ref_name(board_id),))
+                for board_id, digest in sorted(theirs_manifest.items()):
+                    self.catalog.set_ref(db, SceneStore.ref_name(board_id), digest)
+                self.catalog.set_ref(db, _branch_ref(current), theirs_head)
+                self.catalog.set_ref(db, LATEST_REF, theirs_head)
+            merged_ids = sorted(theirs_manifest)
+            return {
+                "fast_forward": True,
+                "branch": name,
+                "source": name,
+                "source_branch": name,
+                "current_branch": current,
+                "target_branch": current,
+                "head": theirs_head,
+                "digest": theirs_head,
+                "snapshot": theirs_head,
+                "snapshot_digest": theirs_head,
+                "boards": merged_ids,
+                "board_ids": merged_ids,
+                "merged_board_ids": merged_ids,
+                "merged_boards": merged_ids,
+                "board_digests": dict(theirs_manifest),
+            }
+        ours_ancestor_set = set(ours_ancestors)
+        lca = next((digest for digest in theirs_ancestors if digest in ours_ancestor_set), None)
+        if lca is None:
+            raise MergeError(f"Branches {current!r} and {name!r} have no common ancestor")
+        with self.catalog.read() as db:
+            base_manifest = dict(self._load_snapshot(db, lca)["boards"])
+        ours_map = dict(ours_manifest)
+        ours_map.update(live_boards)
+        conflicts: list[dict] = []
+        final_digests: dict[str, str | None] = {}
+        merged_scenes: dict[str, dict] = {}
+        for board_id in sorted(set(base_manifest) | set(ours_map) | set(theirs_manifest)):
+            base_digest = base_manifest.get(board_id)
+            ours_digest = ours_map.get(board_id)
+            theirs_digest = theirs_manifest.get(board_id)
+            if ours_digest == theirs_digest:
+                final_digests[board_id] = ours_digest
+            elif ours_digest == base_digest:
+                final_digests[board_id] = theirs_digest
+            elif theirs_digest == base_digest:
+                final_digests[board_id] = ours_digest
+            elif base_digest is not None and (ours_digest is None or theirs_digest is None):
+                conflicts.append(
+                    {
+                        "board": board_id,
+                        "field": "delete-vs-edit",
+                        "ours": None
+                        if ours_digest is None
+                        else copy.deepcopy(self.scenes.load_scene(ours_digest)),
+                        "theirs": None
+                        if theirs_digest is None
+                        else copy.deepcopy(self.scenes.load_scene(theirs_digest)),
+                    }
+                )
+                final_digests[board_id] = ours_digest
+            else:
+                ours_board = self.scenes.load_scene(ours_digest)
+                theirs_board = self.scenes.load_scene(theirs_digest)
+                if base_digest is None:
+                    base_board = {
+                        "id": board_id,
+                        "title": _MISSING,
+                        "kind": _MISSING,
+                        "revision": 0,
+                        "items": [],
+                        "links": [],
+                        "threads": [],
+                        "_retired_items": [],
+                        "_retired_links": [],
+                    }
+                else:
+                    base_board = self.scenes.load_scene(base_digest)
+                merged_scenes[board_id] = self._merge_board_dicts(
+                    base_board, ours_board, theirs_board, board_id, conflicts
+                )
+        if conflicts:
+            raise MergeConflict(
+                f"Merge of {name!r} into {current!r} has {len(conflicts)} conflict(s)", conflicts
+            )
+        final_digests_all = dict(final_digests)
+        with self.catalog.transaction() as db:
+            for board_id in sorted(merged_scenes):
+                digest = self.scenes.write_scene(merged_scenes[board_id], db=db)
+                final_digests_all[board_id] = digest
+            for board_id in sorted(final_digests_all):
+                digest = final_digests_all[board_id]
+                if digest is None:
+                    db.execute("DELETE FROM refs WHERE name = ?", (SceneStore.ref_name(board_id),))
+                else:
+                    self.catalog.set_ref(db, SceneStore.ref_name(board_id), digest)
+        snapshot_result = self.snapshot(
+            message if message is not None else f"Merge branch {name}", actor_id
+        )
+        merged_ids = sorted(
+            board_id for board_id, digest in final_digests_all.items() if digest is not None
+        )
+        return {
+            "fast_forward": False,
+            "branch": name,
+            "source": name,
+            "source_branch": name,
+            "current_branch": current,
+            "target_branch": current,
+            "head": snapshot_result["digest"],
+            "digest": snapshot_result["digest"],
+            "snapshot": snapshot_result["digest"],
+            "snapshot_digest": snapshot_result["digest"],
+            "snapshot_info": snapshot_result,
+            "parent": ours_head,
+            "boards": merged_ids,
+            "board_ids": merged_ids,
+            "merged_board_ids": merged_ids,
+            "merged_boards": merged_ids,
+            "board_digests": {
+                board_id: digest
+                for board_id, digest in final_digests_all.items()
+                if digest is not None
+            },
+        }
+
+    def _ancestors(self, head: str | None) -> list[str]:
+        ancestors = []
+        seen = set()
+        digest = head
+        while digest is not None and digest not in seen:
+            seen.add(digest)
+            ancestors.append(digest)
+            digest = self._manifest(digest)["parent"]
+        return ancestors
+
+    def _merge_board_dicts(self, base, ours, theirs, board_id, conflicts):
+        merged = copy.deepcopy(ours)
+        merged["id"] = board_id
+        merged["title"] = self._scalar_merge(
+            base.get("title", _MISSING),
+            ours.get("title", _MISSING),
+            theirs.get("title", _MISSING),
+            board_id,
+            conflicts,
+            field="title",
+        )
+        merged["kind"] = self._scalar_merge(
+            base.get("kind", _MISSING),
+            ours.get("kind", _MISSING),
+            theirs.get("kind", _MISSING),
+            board_id,
+            conflicts,
+            field="kind",
+        )
+        merged["revision"] = max(int(ours.get("revision", 0)), int(theirs.get("revision", 0))) + 1
+        merged["items"] = self._merge_items(base, ours, theirs, board_id, conflicts)
+        merged["links"] = self._merge_links(base, ours, theirs, board_id, conflicts)
+        merged["threads"] = self._merge_threads(base, ours, theirs, board_id, conflicts)
+        live_item_ids = {item["id"] for item in merged["items"]}
+        live_link_ids = {link["id"] for link in merged["links"]}
+        merged["_retired_items"] = self._merged_retired(
+            base,
+            ours,
+            theirs,
+            "_retired_items",
+            live_item_ids,
+            {item["id"] for item in base.get("items", [])},
+            board_id,
+            conflicts,
+        )
+        merged["_retired_links"] = self._merged_retired(
+            base,
+            ours,
+            theirs,
+            "_retired_links",
+            live_link_ids,
+            {link["id"] for link in base.get("links", [])},
+            board_id,
+            conflicts,
+        )
+        return merged
+
+    @staticmethod
+    def _scalar_merge(
+        base_value, ours_value, theirs_value, board_id, conflicts, *, item=None, field
+    ):
+        if ours_value == theirs_value:
+            chosen = ours_value
+        elif ours_value == base_value:
+            chosen = theirs_value
+        elif theirs_value == base_value:
+            chosen = ours_value
+        else:
+            conflict = {
+                "board": board_id,
+                "field": field,
+                "ours": copy.deepcopy(ours_value),
+                "theirs": copy.deepcopy(theirs_value),
+            }
+            if item is not None:
+                conflict = {
+                    "board": board_id,
+                    "item": item,
+                    "field": field,
+                    "ours": copy.deepcopy(ours_value),
+                    "theirs": copy.deepcopy(theirs_value),
+                }
+            conflicts.append(conflict)
+            chosen = ours_value
+        return None if chosen is _MISSING else copy.deepcopy(chosen)
+
+    @staticmethod
+    def _ordered_ids(base_list, ours_list, theirs_list):
+        seen = []
+        for values in (base_list, ours_list, theirs_list):
+            for entry in values:
+                entry_id = entry["id"]
+                if entry_id not in seen:
+                    seen.append(entry_id)
+        return seen
+
+    def _merge_items(self, base, ours, theirs, board_id, conflicts):
+        base_map = {item["id"]: item for item in base.get("items", [])}
+        ours_map = {item["id"]: item for item in ours.get("items", [])}
+        theirs_map = {item["id"]: item for item in theirs.get("items", [])}
+        fields = list(DEFAULT_FIELDS)
+        merged = []
+        for item_id in self._ordered_ids(
+            base.get("items", []), ours.get("items", []), theirs.get("items", [])
+        ):
+            base_item = base_map.get(item_id)
+            ours_item = ours_map.get(item_id)
+            theirs_item = theirs_map.get(item_id)
+            if ours_item is not None and theirs_item is not None:
+                merged_item = {"id": item_id}
+                for field in fields:
+                    base_value = _MISSING if base_item is None else base_item.get(field, _MISSING)
+                    value = self._scalar_merge(
+                        base_value,
+                        ours_item.get(field, _MISSING),
+                        theirs_item.get(field, _MISSING),
+                        board_id,
+                        conflicts,
+                        item=item_id,
+                        field=field,
+                    )
+                    merged_item[field] = value
+                merged_item["versions"] = {
+                    field: max(
+                        int((ours_item.get("versions") or {}).get(field, 0)),
+                        int((theirs_item.get("versions") or {}).get(field, 0)),
+                    )
+                    for field in fields
+                }
+                merged.append(merged_item)
+            elif ours_item is not None and base_item is not None:
+                if any(ours_item.get(field) != base_item.get(field) for field in fields):
+                    conflicts.append(
+                        {
+                            "board": board_id,
+                            "item": item_id,
+                            "field": "delete-vs-edit",
+                            "ours": copy.deepcopy(ours_item),
+                            "theirs": None,
+                        }
+                    )
+            elif theirs_item is not None and base_item is not None:
+                if any(theirs_item.get(field) != base_item.get(field) for field in fields):
+                    conflicts.append(
+                        {
+                            "board": board_id,
+                            "item": item_id,
+                            "field": "delete-vs-edit",
+                            "ours": None,
+                            "theirs": copy.deepcopy(theirs_item),
+                        }
+                    )
+            elif ours_item is not None:
+                merged.append(copy.deepcopy(ours_item))
+            elif theirs_item is not None:
+                merged.append(copy.deepcopy(theirs_item))
+        return merged
+
+    def _merge_links(self, base, ours, theirs, board_id, conflicts):
+        base_map = {link["id"]: link for link in base.get("links", [])}
+        ours_map = {link["id"]: link for link in ours.get("links", [])}
+        theirs_map = {link["id"]: link for link in theirs.get("links", [])}
+        merged = []
+        for link_id in self._ordered_ids(
+            base.get("links", []), ours.get("links", []), theirs.get("links", [])
+        ):
+            base_link = base_map.get(link_id)
+            ours_link = ours_map.get(link_id)
+            theirs_link = theirs_map.get(link_id)
+            if ours_link is not None and theirs_link is not None:
+                if ours_link == theirs_link:
+                    merged.append(copy.deepcopy(ours_link))
+                elif base_link is not None and ours_link == base_link:
+                    merged.append(copy.deepcopy(theirs_link))
+                elif base_link is not None and theirs_link == base_link:
+                    merged.append(copy.deepcopy(ours_link))
+                else:
+                    conflicts.append(
+                        {
+                            "board": board_id,
+                            "item": link_id,
+                            "field": "link",
+                            "ours": copy.deepcopy(ours_link),
+                            "theirs": copy.deepcopy(theirs_link),
+                        }
+                    )
+                    merged.append(copy.deepcopy(ours_link))
+            elif ours_link is not None and base_link is not None:
+                if ours_link != base_link:
+                    conflicts.append(
+                        {
+                            "board": board_id,
+                            "item": link_id,
+                            "field": "delete-vs-edit",
+                            "ours": copy.deepcopy(ours_link),
+                            "theirs": None,
+                        }
+                    )
+            elif theirs_link is not None and base_link is not None:
+                if theirs_link != base_link:
+                    conflicts.append(
+                        {
+                            "board": board_id,
+                            "item": link_id,
+                            "field": "delete-vs-edit",
+                            "ours": None,
+                            "theirs": copy.deepcopy(theirs_link),
+                        }
+                    )
+            elif ours_link is not None:
+                merged.append(copy.deepcopy(ours_link))
+            elif theirs_link is not None:
+                merged.append(copy.deepcopy(theirs_link))
+        return merged
+
+    def _merge_threads(self, base, ours, theirs, board_id, conflicts):
+        base_map = {thread["id"]: thread for thread in base.get("threads", [])}
+        ours_map = {thread["id"]: thread for thread in ours.get("threads", [])}
+        theirs_map = {thread["id"]: thread for thread in theirs.get("threads", [])}
+        merged = []
+        for thread_id in self._ordered_ids(
+            base.get("threads", []), ours.get("threads", []), theirs.get("threads", [])
+        ):
+            base_thread = base_map.get(thread_id)
+            ours_thread = ours_map.get(thread_id)
+            theirs_thread = theirs_map.get(thread_id)
+            if ours_thread is not None and theirs_thread is not None:
+                merged_thread = {
+                    "id": thread_id,
+                    "item_id": self._scalar_merge(
+                        _MISSING if base_thread is None else base_thread.get("item_id", _MISSING),
+                        ours_thread.get("item_id", _MISSING),
+                        theirs_thread.get("item_id", _MISSING),
+                        board_id,
+                        conflicts,
+                        item=thread_id,
+                        field="item_id",
+                    ),
+                    "resolved": self._scalar_merge(
+                        _MISSING if base_thread is None else base_thread.get("resolved", _MISSING),
+                        ours_thread.get("resolved", _MISSING),
+                        theirs_thread.get("resolved", _MISSING),
+                        board_id,
+                        conflicts,
+                        item=thread_id,
+                        field="resolved",
+                    ),
+                    "comments": self._merge_comments(
+                        base_thread, ours_thread, theirs_thread, board_id, thread_id, conflicts
+                    ),
+                }
+                merged.append(merged_thread)
+            elif ours_thread is not None and base_thread is not None:
+                if ours_thread != base_thread:
+                    conflicts.append(
+                        {
+                            "board": board_id,
+                            "item": thread_id,
+                            "field": "delete-vs-edit",
+                            "ours": copy.deepcopy(ours_thread),
+                            "theirs": None,
+                        }
+                    )
+            elif theirs_thread is not None and base_thread is not None:
+                if theirs_thread != base_thread:
+                    conflicts.append(
+                        {
+                            "board": board_id,
+                            "item": thread_id,
+                            "field": "delete-vs-edit",
+                            "ours": None,
+                            "theirs": copy.deepcopy(theirs_thread),
+                        }
+                    )
+            elif ours_thread is not None:
+                merged.append(copy.deepcopy(ours_thread))
+            elif theirs_thread is not None:
+                merged.append(copy.deepcopy(theirs_thread))
+        return merged
+
+    def _merge_comments(
+        self, base_thread, ours_thread, theirs_thread, board_id, thread_id, conflicts
+    ):
+        maps = []
+        for thread in (base_thread, ours_thread, theirs_thread):
+            comments = {} if thread is None else {c["id"]: c for c in thread.get("comments", [])}
+            maps.append(comments)
+        base_map, ours_map, theirs_map = maps
+        comment_ids = []
+        for mapping in maps:
+            for comment_id in mapping:
+                if comment_id not in comment_ids:
+                    comment_ids.append(comment_id)
+        merged = []
+        for comment_id in comment_ids:
+            present = [mapping[comment_id] for mapping in maps if comment_id in mapping]
+            bodies = {comment.get("body") for comment in present}
+            if len(bodies) > 1:
+                ours_comment = ours_map.get(comment_id, base_map.get(comment_id))
+                theirs_comment = theirs_map.get(comment_id, base_map.get(comment_id))
+                conflicts.append(
+                    {
+                        "board": board_id,
+                        "item": thread_id,
+                        "field": f"comment:{comment_id}",
+                        "ours": copy.deepcopy(ours_comment),
+                        "theirs": copy.deepcopy(theirs_comment),
+                    }
+                )
+            chosen = ours_map.get(comment_id)
+            if chosen is None:
+                chosen = theirs_map.get(comment_id)
+            if chosen is None:
+                chosen = base_map.get(comment_id)
+            merged.append(copy.deepcopy(chosen))
+        merged.sort(key=lambda comment: (comment.get("created_at") or "", comment.get("id") or ""))
+        return merged
+
+    @staticmethod
+    def _merged_retired(base, ours, theirs, key, live_ids, base_entity_ids, board_id, conflicts):
+        union = []
+        for source in (ours, theirs, base):
+            for entry_id in source.get(key, []) or []:
+                if entry_id not in union:
+                    union.append(entry_id)
+        for entry_id in sorted(base_entity_ids - live_ids):
+            if entry_id not in union:
+                union.append(entry_id)
+        for entry_id in sorted(set(union) & set(live_ids)):
+            conflicts.append(
+                {
+                    "board": board_id,
+                    "item": entry_id,
+                    "field": key,
+                    "ours": copy.deepcopy(ours.get(key, [])),
+                    "theirs": copy.deepcopy(theirs.get(key, [])),
+                }
+            )
+        return [entry_id for entry_id in union if entry_id not in live_ids]
 
     def _current_branch(self, db) -> str:
         name = self.catalog.cursor(db, CURRENT_BRANCH_CURSOR)
