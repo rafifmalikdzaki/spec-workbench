@@ -218,6 +218,34 @@ test('a pointer drag dispatches one move-nodes action and redraws', () => {
   expect(fake.calls.length).toBeGreaterThan(beforeUp)
 })
 
+test('a drag starting on a card handle child forwards to the controller', () => {
+  const callbacks = makeCallbacks()
+  render(<Harness board={makeBoard([makeItem()])} callbacks={callbacks}>
+    <button type="button" className="board-card-handle" aria-label="Handle"><span>Alpha</span></button>
+  </Harness>)
+  const handle = screen.getByLabelText('Handle')
+  fireEvent.pointerDown(handle.firstChild!, { button: 0, pointerId: 1, clientX: 150, clientY: 150 })
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 182, clientY: 166 })
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 182, clientY: 166 })
+  expect(callbacks.onDispatch).toHaveBeenCalledWith([{
+    type: 'move-nodes',
+    moves: [{ id: 'n1', x: 136, y: 120 }],
+  }])
+})
+
+test('a pointer press on a non-handle overlay control starts no gesture', () => {
+  const callbacks = makeCallbacks()
+  render(<Harness board={makeBoard([makeItem()])} callbacks={callbacks}>
+    <button type="button" aria-label="Badge">Badge</button>
+  </Harness>)
+  const badge = screen.getByLabelText('Badge')
+  fireEvent.pointerDown(badge, { button: 0, pointerId: 1, clientX: 150, clientY: 150 })
+  fireEvent.pointerMove(badge, { pointerId: 1, clientX: 182, clientY: 166 })
+  fireEvent.pointerUp(badge, { pointerId: 1, clientX: 182, clientY: 166 })
+  expect(callbacks.onDispatch).not.toHaveBeenCalled()
+  expect(callbacks.onOpenItem).not.toHaveBeenCalled()
+})
+
 test('a click with no move emits selection and open-item without dispatching', () => {
   const callbacks = makeCallbacks()
   render(<Harness board={makeBoard([makeItem()])} callbacks={callbacks} />)

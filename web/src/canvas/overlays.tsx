@@ -107,7 +107,7 @@ export function NodeOverlays({
           left: item.x, top: item.y, width: item.width, height: item.height,
           pointerEvents: 'none', background: 'transparent', borderColor: 'transparent', boxShadow: 'none',
         }}>
-        <Button className="board-card-handle" style={{ pointerEvents: 'none' }}
+        <Button className="board-card-handle" style={{ pointerEvents: 'auto' }}
           onKeyDown={event => onCardKeyDown(event, item)}
           onClick={event => { if (event.detail === 0) onOpenItem(item) }}
           aria-label={'Select ' + item.title}>

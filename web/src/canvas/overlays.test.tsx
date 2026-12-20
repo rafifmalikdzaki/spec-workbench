@@ -83,6 +83,7 @@ test('overlays render body, thread count, badges, and the ref link over a pointe
   })
   const article = screen.getByRole('button', { name: 'Select Alpha' }).closest('article')!
   expect(article.style.pointerEvents).toBe('none')
+  expect(screen.getByRole('button', { name: 'Select Alpha' }).style.pointerEvents).toBe('auto')
   expect(article.style.left).toBe('104px')
   expect(article.textContent).toContain('Body text')
   expect(screen.getByLabelText('2 open threads').textContent).toBe('2')
