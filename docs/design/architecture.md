@@ -26,6 +26,11 @@ content-addressed `repro` stage checks cached in `.spec-workbench/repro.json`,
 Verify the browser's report against the CLI, including a dependency-only
 change. Check that stale source writes and stale proposals are refused.
 
+Read-only requests reuse identical repository reads and batch pinned Git blob
+reads in one request scope; write routes stay outside that scope. The cache is
+per-request via a context variable and resets after the request, while pinned
+snapshots resolve watched files with one `ls-tree` and one `cat-file` pair.
+
 The PEP 517 Python package (`pyproject.toml` + `hatch_build.py`) compiles
 `web/dist` when Node.js is available and bundles those static assets into both
 sdist (`web/dist`) and wheels (`spec_workbench/_web_dist`). At runtime,

@@ -80,3 +80,28 @@ same pinned blob within one impact, diff, or status request. The cache is
 per-request via `ContextVar` and reset in a context manager; it does not survive
 a write or cross requests. A separate test proves scopes do not leak between
 trees or working-tree edits. All 5 runs had 0 HTTP/JSON/transport errors.
+
+## Batched pinned reads: 5 runs, 0 errors
+
+Pinned snapshots now resolve all requested paths with one `git ls-tree -r -z`,
+validate sizes with one `git cat-file --batch-check`, and read contents with one
+`git cat-file --batch`. `snapshot()` gathers artifact and watched paths first
+and reads them in one `read_many()` call instead of one `ls-tree`, `cat-file -s`,
+and `show` subprocess chain per file. Missing pinned paths return `None` from
+the same lookup. Working-tree reads stay direct file reads. Fixture construction
+took 198.6 ms; rerun command and fixture are unchanged.
+
+| Endpoint | Before median ms | After median ms | After p95 ms | After bytes |
+| --- | ---: | ---: | ---: | ---: |
+| `/api/context?from=HEAD` | 586.6 | 49.2 | 50.0 | 34,759 |
+| `/api/status?from=HEAD` | 600.5 | 77.2 | 86.2 | 15,319 |
+| `/api/artifact-status` | 601.5 | 67.6 | 71.6 | 838 |
+| `/api/session` | 11.8 | 11.1 | 26.3 | 3,801 |
+| board `/changes?since=0` | 26.9 | 29.0 | 30.7 | 616,456 |
+| board `/changes?since=0&tail=160` | 4.8 | 4.7 | 5.1 | 51,102 |
+
+The limiter removed was per-file Git process startup on pinned impact and status
+reads. Tests in `tests/test_read_scope.py` assert four requested files (three
+present, one missing) take one lookup call and two batch calls inside a scope,
+and that subsequent reads in the scope add no Git calls. All 5 runs had 0
+HTTP/JSON/transport errors. Board-only routes and response bytes are unchanged.

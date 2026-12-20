@@ -138,35 +138,108 @@ class Tree:
             raise DesignError(f"Symlink paths are unsupported: {name}")
         return path
 
-    def read(self, name):
-        verify_path(name)
+    def _git_input(self, *args, input_data=b""):
+        process = subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            input=input_data,
+            capture_output=True,
+            check=False,
+        )
+        if process.returncode:
+            raise DesignError(process.stderr.decode(errors="replace").strip() or "Git failed")
+        return process.stdout
+
+    def _read_pinned_many(self, names):
+        found = self.git(
+            "ls-tree", "-r", "-z", self.ref, "--", *(f":(literal){name}" for name in names)
+        )
+        requested = set(names)
+        blobs = {}
+        for row in found.split(b"\0"):
+            if not row:
+                continue
+            header, separator, path_bytes = row.partition(b"\t")
+            if not separator:
+                continue
+            path = path_bytes.decode()
+            if path not in requested:
+                continue
+            mode, kind, oid = header.decode().split(" ", 2)
+            if mode not in {"100644", "100755"} or kind != "blob":
+                raise DesignError(f"Expected a regular file: {path}")
+            blobs[path] = oid
+        values = {name: None for name in names}
+        if not blobs:
+            return values
+        oids = list(dict.fromkeys(blobs.values()))
+        check = self._git_input(
+            "cat-file", "--batch-check", input_data="".join(f"{oid}\n" for oid in oids).encode()
+        ).decode()
+        for line in check.splitlines():
+            parts = line.split(" ")
+            if len(parts) != 3 or parts[1] != "blob":
+                raise DesignError(f"Expected a regular file object: {line}")
+            if int(parts[2]) > 10_000_000:
+                raise DesignError("File exceeds the review size limit")
+        batch = self._git_input(
+            "cat-file", "--batch", input_data="".join(f"{oid}\n" for oid in oids).encode()
+        )
+        contents = {}
+        position = 0
+        for _oid in oids:
+            newline = batch.find(b"\n", position)
+            if newline < 0:
+                raise DesignError("Invalid git cat-file batch response")
+            header = batch[position:newline].decode().split(" ")
+            if len(header) != 3 or header[1] != "blob":
+                raise DesignError("Invalid git cat-file batch header")
+            size = int(header[2])
+            start = newline + 1
+            end = start + size
+            if batch[end : end + 1] != b"\n":
+                raise DesignError("Invalid git cat-file batch payload")
+            contents[header[0]] = batch[start:end]
+            position = end + 1
+        for path, oid in blobs.items():
+            values[path] = contents.get(oid)
+        return values
+
+    def read_many(self, names):
+        unique = list(dict.fromkeys(names))
+        for name in unique:
+            verify_path(name)
+        if not unique:
+            return {}
         cache = _READ_SCOPE.get()
-        key = (str(self.root), self.ref, name)
-        if cache is not None and key in cache:
-            return cache[key]
-        if self.ref:
-            entries = self.git("ls-tree", "-z", self.ref, "--", f":(literal){name}")
-            if not entries:
-                data = None
+        values = {}
+        missing = []
+        for name in unique:
+            key = (str(self.root), self.ref, name)
+            if cache is not None and key in cache:
+                values[name] = cache[key]
             else:
-                if not entries.startswith((b"100644 blob ", b"100755 blob ")):
-                    raise DesignError(f"Expected a regular file: {name}")
-                if int(self.git("cat-file", "-s", f"{self.ref}:{name}")) > 10_000_000:
-                    raise DesignError(f"File exceeds the review size limit: {name}")
-                data = self.git("show", f"{self.ref}:{name}")
-        else:
-            path = self.path(name)
-            if not path.exists():
-                data = None
+                missing.append(name)
+        if missing:
+            if self.ref:
+                values.update(self._read_pinned_many(missing))
             else:
-                if not path.is_file() or path.stat().st_size > 10_000_000:
-                    raise DesignError(
-                        f"Expected a regular file under the review size limit: {name}"
-                    )
-                data = path.read_bytes()
-        if cache is not None:
-            cache[key] = data
-        return data
+                for name in missing:
+                    path = self.path(name)
+                    if not path.exists():
+                        values[name] = None
+                    elif not path.is_file() or path.stat().st_size > 10_000_000:
+                        raise DesignError(
+                            f"Expected a regular file under the review size limit: {name}"
+                        )
+                    else:
+                        values[name] = path.read_bytes()
+            if cache is not None:
+                for name in missing:
+                    cache[(str(self.root), self.ref, name)] = values[name]
+        return values
+
+    def read(self, name):
+        return self.read_many([name])[name]
 
 
 def matches(path, pattern):
@@ -300,9 +373,24 @@ def workspace_id(root):
 def snapshot(tree, strict=False):
     obj = manifest(tree)
     records = {}
-    for name, record in artifacts(obj).items():
+    record_paths = {record["path"] for record in artifacts(obj).values()}
+    patterns = obj.get("watch", []) + obj.get("stack", [])
+    for record in obj["processes"].values():
+        patterns += record["code"] + record.get("required_evidence", [])
+    watched_paths = [
+        path
+        for path in tree.files()
+        if path not in {MANIFEST, LOCK, DISPOSITIONS}
+        and path not in record_paths
+        and any(matches(path, pattern) for pattern in patterns)
+    ]
+    artifact_list = artifacts(obj)
+    contents = tree.read_many(
+        list(dict.fromkeys([record["path"] for record in artifact_list.values()] + watched_paths))
+    )
+    for name, record in artifact_list.items():
         path = record["path"]
-        content = tree.read(path)
+        content = contents.get(path)
         if strict and content is None:
             raise DesignError(f"Missing artifact {name}: {path}")
         if content is not None:
@@ -317,19 +405,11 @@ def snapshot(tree, strict=False):
                     if decision not in headings:
                         raise DesignError(f"{path} is missing decision heading {decision}")
         records[name] = {"path": path, "hash": sha(content) if content is not None else None}
-    patterns = obj.get("watch", []) + obj.get("stack", [])
-    for record in obj["processes"].values():
-        patterns += record["code"] + record.get("required_evidence", [])
     watched = {}
-    for path in tree.files():
-        if path in {MANIFEST, LOCK, DISPOSITIONS} or any(
-            path == record["path"] for record in records.values()
-        ):
-            continue
-        if any(matches(path, pattern) for pattern in patterns):
-            content = tree.read(path)
-            if content is not None:
-                watched[path] = sha(content)
+    for path in watched_paths:
+        content = contents.get(path)
+        if content is not None:
+            watched[path] = sha(content)
     return {"schema": 1, "manifest": sha(tree.read(MANIFEST)), "records": records, "files": watched}
 
 

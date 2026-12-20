@@ -39,6 +39,42 @@ def test_pinned_read_reuses_same_blob_inside_one_scope(tmp_path, monkeypatch):
     assert len(calls) == first * 2
 
 
+def test_read_many_batches_pinned_files_into_two_object_commands(tmp_path, monkeypatch):
+    tree = _repo(tmp_path)
+    tree.path("extra.md").write_text("second\n")
+    tree.path("third.md").write_text("third\n")
+    tree.git("add", "-A")
+    tree.git("commit", "-m", "More files")
+    pinned = design.Tree.open(tree.root, "HEAD")
+    git_calls = []
+    input_calls = []
+    original_git = design.Tree.git
+    original_input = design.Tree._git_input
+
+    def counted_git(self, *args):
+        git_calls.append(args)
+        return original_git(self, *args)
+
+    def counted_input(self, *args, **kwargs):
+        input_calls.append(args)
+        return original_input(self, *args, **kwargs)
+
+    monkeypatch.setattr(design.Tree, "git", counted_git)
+    monkeypatch.setattr(design.Tree, "_git_input", counted_input)
+    with design.read_scope():
+        values = pinned.read_many(["notes.md", "extra.md", "third.md", "missing.md"])
+        assert values == {
+            "notes.md": b"first\n",
+            "extra.md": b"second\n",
+            "third.md": b"third\n",
+            "missing.md": None,
+        }
+        assert len(git_calls) == 1
+        assert len(input_calls) == 2
+        assert pinned.read("notes.md") == b"first\n"
+        assert len(git_calls) == 1 and len(input_calls) == 2
+
+
 def test_scope_does_not_leak_working_tree_reads(tmp_path):
     tree = _repo(tmp_path)
     work = design.Tree(tree.root)
