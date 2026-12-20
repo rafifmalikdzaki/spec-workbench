@@ -11,6 +11,12 @@ optimistic concurrency, TLA+-verified pinned design reviews, MLflow/W&B/JSON run
 evidence snapshots, metadata-only agent traces, hosted team mode via Caddy, and
 a GitHub App PR gate (`spec-github`).
 
+Boards and reviews can also live in a versioned object store: immutable
+content-addressed snapshots behind a small SQLite catalog, served through the
+same workspace operations, with `spec store` snapshot, branch, merge, sync, and
+garbage-collection commands and an S3-compatible backend for shared deployments.
+The legacy SQLite store stays the default until a workspace is migrated.
+
 Everything runs from one `spec` CLI and one loopback server (`spec serve`): the
 browser workbench, the OpenTUI client, and scripted CI workflows share the same
 store semantics and report schemas.
@@ -46,7 +52,7 @@ flowchart TB
 
 | Capability Pillar | Inspired By | What Spec Workbench Provides |
 | --- | --- | --- |
-| **Collaborative Spatial Canvas & Review** | **Lucidchart** | Masterboard + Study canvases (`note`, `card`, `mermaid`, `frame`, `link`), per-field optimistic CAS (TLA+ verified), one-click topological auto-layout (`spec board layout` / **Tidy**), one-click **Import pipeline** (`spec board populate-dag`), frame camera fit, live `artifact:<id>` health badges, and multi-reviewer pinned design reviews |
+| **Collaborative Spatial Canvas & Review** | **Lucidchart** | Masterboard + Study canvases (`note`, `card`, `mermaid`, `frame`, `link`) on an in-house Canvas 2D engine with shape-bound connectors and DOM overlays, per-field optimistic CAS (TLA+ verified), one-click topological auto-layout (`spec board layout` / **Tidy**), one-click **Import pipeline** (`spec board populate-dag`), frame camera fit, live `artifact:<id>` health badges, and multi-reviewer pinned design reviews |
 | **Dependency Graph & Impact Propagation** | **DAG Engines** | Top-to-bottom layered DAG (`spec dag` in ASCII, Mermaid, DOT, and interactive SVG), critical-path calculation (by hop count or `repro.json` stage duration), subgraph slicing (`--upstream`, `--downstream`, `--only-affected` / **Affected subgraph** toggle), and cycle-safe back-edge rendering |
 | **Reproducible Pipelines & Experiment Matrix** | **DVC** | `design.yaml` manifest + `design.lock.json` SHA-256 lockfile, content-addressed incremental stage runner (`spec repro`) with component-level drift explanations (`doc changed`, `diagrams changed`, `code changed`, `upstream changed`), and multi-run experiment comparison matrices (`spec exp show` / `spec evidence table` + web **Experiment comparison** matrix) |
 | **Privacy-Preserving Agent & Run Observability** | **LangSmith** | Hierarchical span waterfall (`handoff`, `model`, `tool`, `validation`, `retry`, `result`), metadata-safe numeric span `metrics` and label-validated `attributes` (strictly blocking raw prompts/PII), trace rollup summaries, and side-by-side latency & status diffing (`spec trace list|show|diff` + web **Trace comparison**) |
@@ -83,8 +89,11 @@ marquee-select on empty canvas, duplicate with `Ctrl/Cmd+D`, snap to an 8px
 grid, pan with Space-drag or two-finger scroll, zoom with `Ctrl/Cmd` plus
 scroll, and drag the minimap to recentre. Use `Ctrl/Cmd+F` to find and centre a
 card by title or text.
-Wires route between facing card edges,
-highlight when an endpoint is selected, and preview while choosing a target.
+Connectors are drawn on the canvas and bind to card edges: drag from a port in
+Connect mode to link two cards, and wires follow their endpoints as cards move.
+The canvas is an in-house Canvas 2D engine (scene graph, renderer, hit testing,
+pointer controller under `web/src/canvas/`) with DOM overlays for rich card
+bodies, Mermaid diagrams, badges, and reference links.
 
 ![Masterboard connecting study canvases](docs/screenshots/masterboard.png)
 
@@ -236,6 +245,19 @@ flowchart LR
   supporting five entity kinds (`note`, `card`, `mermaid`, `frame`, `link`),
   per-field optimistic version checks (so disjoint concurrent edits merge
   cleanly), non-resurrectable retired IDs, and idempotent `--op-id` receipts.
+- **Versioned object store (opt-in, `.spec-workbench/store/`):** `spec store
+  migrate` writes immutable SHA-256-addressed objects (`objects/sha256/…`)
+  plus a small transactional catalog (`catalog.sqlite3`) holding refs,
+  operation receipts, branch-scoped change history, and indexes. Scene
+  snapshots are a manifest object plus one content-addressed part per board
+  key, so revision, field versions, retired IDs, links, and threads stay data.
+  When `catalog.sqlite3` exists in the store, `spec serve` and the board CLI
+  serve boards and reviews from it automatically and leave the legacy database
+  untouched as the rollback copy. The same object-store interface runs on
+  S3-compatible storage. Decisions and limits:
+  [ADR 0005](docs/adr/0005-hybrid-catalog-object-store.md),
+  [ADR 0006](docs/adr/0006-canvas-engine-and-shell.md), and the
+  [redesign contract](docs/redesign.md).
 - **Pinned design reviews:** Snapshot selected cards, wires, unresolved
   threads, artifact hashes, and checklists into a content-addressed digest,
   requiring independent reviewer checklist verification and owner-responded /
@@ -276,6 +298,14 @@ spec exp show|table|list|diff [--class ...] [--provider ...] [--metric ...] [--p
 spec agent-start | propose FILE | trace [FILE | list | show ID | diff LEFT RIGHT]
 spec board list|new|show|add|edit|connect|disconnect|rm|layout|populate-dag|comment|reply|resolve|history|export|import|push|pull ...
 spec review open|list|show|judge|block|respond|resolve|comment|approve|export|apply ...
+spec store migrate --from DB --to DIR [--dry-run]  # offline migration into a versioned store
+spec store verify --to DIR                          # re-check a migrated store's objects and digests
+spec store snapshot --to DIR -m MSG | log --to DIR [--limit N] | show DIGEST
+spec store branch create|list|switch NAME --to DIR
+spec store restore DIGEST BOARD_ID --to DIR         # repoint one board at a pinned snapshot
+spec store merge BRANCH --to DIR                    # three-way merge; conflicts abort with no writes
+spec store sync --from SOURCE --to DESTINATION      # copy missing objects/refs between local stores
+spec store gc --to DIR [--dry-run] [--grace-seconds N]
 spec config list|get|set|unset [--global]
 spec doctor                        # verify git, manifest, lock, board DB, display, editor
 spec completion bash|zsh|fish      # shell completion scripts
@@ -409,6 +439,33 @@ Sync boards between local workspaces and hosted team servers with:
 uv run spec --server https://boards.example.org board push "$BOARD"
 uv run spec --server https://boards.example.org board pull REMOTE_BOARD_ID
 ```
+
+### Versioned store: snapshots, branches, merge, sync, and garbage collection
+
+Migrate a local workspace once, then version its boards like Git history:
+
+```sh
+uv run spec store migrate --from .spec-workbench/boards.sqlite3 --to .spec-workbench/store
+uv run spec store snapshot --to .spec-workbench/store -m "Baseline cohort"
+uv run spec store log --to .spec-workbench/store
+uv run spec store branch create review-split --to .spec-workbench/store
+uv run spec store branch switch review-split --to .spec-workbench/store
+uv run spec store merge main --to .spec-workbench/store   # three-way merge back into the current branch
+uv run spec store sync --from .spec-workbench/store --to /path/to/other-store
+uv run spec store gc --to .spec-workbench/store --dry-run
+```
+
+A snapshot pins every board head with its parent and branch. Switching moves
+board refs only; navigation never deletes objects. Merge is field-level
+three-way over the snapshot parent chain (items, links, threads, titles) and
+refuses to write anything when conflicts remain. Sync copies missing objects,
+snapshot rows, and ancestor-safe refs between two local stores; cursors,
+change history, and receipts are not copied yet. Garbage collection reclaims
+crash orphans older than its grace window and never deletes referenced
+objects. Migration is offline and verified: the source database is never
+mutated, and the migrated store is checked board by board (documents, change
+history, review digests, receipts) before it can serve. Once migrated,
+`spec serve` and the board CLI use the store automatically.
 
 See [Boards and design reviews](docs/boards.md) and [Container setup](docs/containers.md)
 for Caddy configuration and backups.
@@ -552,8 +609,8 @@ sh tests/container_smoke.sh
 
 | Layer | Technology |
 | --- | --- |
-| Core & CLI | Python 3.12, stdlib `sqlite3`, `ThreadingHTTPServer`, PyYAML, Hatchling build, `uv` lock |
-| Web frontend | React 19, TypeScript, Vite 8, Vitest 5, `@ui-sdk/core` + `@ui-sdk/react`, Mermaid 12, `react-markdown`, `react-diff-view` |
+| Core & CLI | Python 3.12, stdlib `sqlite3`, `ThreadingHTTPServer`, content-addressed object store (filesystem + S3-compatible, standard-library SigV4 signing), PyYAML, Hatchling build, `uv` lock |
+| Web frontend | React 19, TypeScript, Vite 8, Vitest 5, `@ui-sdk/core` + `@ui-sdk/react`, in-house Canvas 2D engine (`web/src/canvas/`), Mermaid 12, `react-markdown`, `react-diff-view` |
 | Terminal client | Bun 1.4, OpenTUI 0.9 (`@opentui/core`, `@opentui/react`), React 19 |
 | Trackers & PR gate | Optional extras `mlflow-skinny`, `wandb`, `PyJWT[crypto]` (`spec-github`) |
 | Containers | Docker Compose, multi-stage `Dockerfile`, Caddy 2.10 reverse proxy |
@@ -565,8 +622,11 @@ sh tests/container_smoke.sh
 
 ```text
 src/spec_workbench/   CLI, loopback server, design lock, pipeline DAG, incremental repro,
-                      boards, review state machine, evidence trackers, traces, GitHub App
-web/                  React + Vite + ui-sdk web workbench and Mermaid canvas
+                      boards, pure board domain, workspace/review services, object-store
+                      catalog, migration, versioning, sync, GC, evidence trackers,
+                      traces, GitHub App
+web/                  React + Vite + ui-sdk web workbench, in-house Canvas 2D engine
+                      (`web/src/canvas/`), and Mermaid rendering
 tui/                  Bun + OpenTUI terminal dashboard
 examples/             Compact single-script study examples, Markdown specs, evidence, workflows
 projects/             Two major multi-module reference projects + standalone Git repo generator
@@ -597,14 +657,19 @@ Spec Workbench is designed for open-source and public research repositories:
    fast test suite (`just lint`, `pytest`, Vitest, and OpenTUI tests/typecheck) on
    `pre-push`.
 4. **UI design system:** The web workbench follows [web/DESIGN.md](web/DESIGN.md),
-   using `@ui-sdk/react` primitives, a single green-black chrome + cream paper
-   palette, and a single 160ms state-transition curve.
+   using `@ui-sdk/react` primitives, one warm paper, ink, and terracotta palette
+   across the reading room and the board canvas, and a single 160ms
+   state-transition curve.
 
 ## Further reading
 
 - [Examples overview](examples/README.md) and [Major multi-module reference projects](projects/README.md)
 - [Research protocol](docs/protocol.md) and [workbench design architecture](docs/design/architecture.md)
 - [Boards and design reviews](docs/boards.md)
+- [Redesign contract](docs/redesign.md) and
+  [ADR 0005](docs/adr/0005-hybrid-catalog-object-store.md) /
+  [ADR 0006](docs/adr/0006-canvas-engine-and-shell.md) for the object-store
+  storage and canvas-engine decisions
 - [Container setup](docs/containers.md) (local and team Caddy stacks)
 - [GitHub App setup](docs/github-app.md)
 - [Agent handoff workflow](examples/workflows/agent-handoff-workflow.md)
