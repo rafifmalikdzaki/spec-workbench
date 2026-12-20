@@ -276,22 +276,27 @@ class WorkspaceService:
             board = self._load_board(db, board_id)
             revision = int(board["revision"])
             resolved_branch = branch if branch is not None else self.catalog.current_branch(db)
-            columns = "revision, op_id, actor, created_at, target, object"
+            columns = "seq, revision, op_id, actor, created_at, target, object"
             if tail is not None:
+                total = db.execute(
+                    "SELECT COUNT(*) FROM changes"
+                    " WHERE board_id = ? AND branch = ? AND revision > ?",
+                    (board_id, resolved_branch, since),
+                ).fetchone()[0]
                 rows = db.execute(
                     f"""SELECT * FROM (
                           SELECT {columns} FROM changes
                           WHERE board_id = ? AND branch = ? AND revision > ?
-                          ORDER BY revision DESC LIMIT ?
-                        ) ORDER BY revision""",
+                          ORDER BY seq DESC LIMIT ?
+                        ) ORDER BY seq""",
                     (board_id, resolved_branch, since, tail),
                 ).fetchall()
-                has_more = bool(rows) and rows[0]["revision"] > since + 1
+                has_more = total > len(rows)
             elif limit is not None:
                 rows = db.execute(
                     f"""SELECT {columns} FROM changes
                         WHERE board_id = ? AND branch = ? AND revision > ?
-                        ORDER BY revision LIMIT ?""",
+                        ORDER BY seq LIMIT ?""",
                     (board_id, resolved_branch, since, limit + 1),
                 ).fetchall()
                 has_more = len(rows) > limit
@@ -299,7 +304,7 @@ class WorkspaceService:
             else:
                 rows = db.execute(
                     f"""SELECT {columns} FROM changes
-                        WHERE board_id = ? AND branch = ? AND revision > ? ORDER BY revision""",
+                        WHERE board_id = ? AND branch = ? AND revision > ? ORDER BY seq""",
                     (board_id, resolved_branch, since),
                 ).fetchall()
                 has_more = False

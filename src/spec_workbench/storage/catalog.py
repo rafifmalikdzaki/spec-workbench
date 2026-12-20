@@ -17,7 +17,7 @@ from pathlib import Path
 
 from ..identifiers import is_identifier
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DEFAULT_BRANCH = "main"
 CURRENT_BRANCH_CURSOR = "branch/current"
 
@@ -108,7 +108,54 @@ _V2 = (
     "ALTER TABLE changes_v2 RENAME TO changes",
 )
 
-_MIGRATIONS: tuple[tuple[int, Sequence[str]], ...] = ((1, _V1), (2, _V2))
+_V3_CREATE = """
+    CREATE TABLE changes_v3 (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        board_id TEXT NOT NULL,
+        branch TEXT NOT NULL DEFAULT 'main',
+        revision INTEGER NOT NULL,
+        op_id TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        target TEXT NOT NULL,
+        object TEXT NOT NULL REFERENCES objects(digest),
+        UNIQUE (board_id, op_id)
+    )
+    """
+
+_V3_FINAL = """
+    CREATE TABLE changes (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        board_id TEXT NOT NULL,
+        branch TEXT NOT NULL DEFAULT 'main',
+        revision INTEGER NOT NULL,
+        op_id TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        target TEXT NOT NULL,
+        object TEXT NOT NULL REFERENCES objects(digest),
+        UNIQUE (board_id, op_id)
+    )
+    """
+
+_MIGRATIONS: tuple[tuple[int, Sequence[str]], ...] = ((1, _V1), (2, _V2), (3, ()))
+
+
+def _apply_v3(db: sqlite3.Connection) -> None:
+    columns = {row[1] for row in db.execute("PRAGMA table_info(changes)")}
+    if not columns:
+        db.execute(_V3_FINAL)
+        return
+    branch_expr = "branch" if "branch" in columns else "'main'"
+    db.execute(_V3_CREATE)
+    db.execute(
+        "INSERT INTO changes_v3"
+        " (board_id, branch, revision, op_id, actor, created_at, target, object)"
+        f" SELECT board_id, {branch_expr}, revision, op_id, actor, created_at, target, object"
+        " FROM changes ORDER BY rowid"
+    )
+    db.execute("DROP TABLE changes")
+    db.execute("ALTER TABLE changes_v3 RENAME TO changes")
 
 
 class CatalogError(Exception):
@@ -190,6 +237,8 @@ class Catalog:
             for version, statements in _MIGRATIONS:
                 if version in applied or version < highest:
                     continue
+                if version == 3:
+                    _apply_v3(db)
                 for statement in statements:
                     db.execute(statement)
                 if baseline and version != SCHEMA_VERSION:
@@ -305,13 +354,14 @@ class Catalog:
         target: str,
         object_digest: str,
         branch: str = DEFAULT_BRANCH,
-    ) -> None:
-        db.execute(
+    ) -> int:
+        cursor = db.execute(
             "INSERT INTO changes"
             " (board_id, branch, revision, op_id, actor, created_at, target, object)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (board_id, branch, revision, op_id, actor, created_at, target, object_digest),
         )
+        return int(cursor.lastrowid)
 
     def changes(
         self,
@@ -323,8 +373,8 @@ class Catalog:
         if branch is None:
             branch = self.current_branch(db)
         return db.execute(
-            "SELECT board_id, branch, revision, op_id, actor, created_at, target, object"
-            " FROM changes WHERE board_id = ? AND branch = ? AND revision > ? ORDER BY revision",
+            "SELECT seq, board_id, branch, revision, op_id, actor, created_at, target, object"
+            " FROM changes WHERE board_id = ? AND branch = ? AND revision > ? ORDER BY seq",
             (board_id, branch, since),
         ).fetchall()
 
