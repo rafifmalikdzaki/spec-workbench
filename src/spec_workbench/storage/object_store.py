@@ -13,6 +13,7 @@ import os
 import re
 import tempfile
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -112,6 +113,24 @@ class FilesystemObjectStore:
         for path in sorted(self.objects.glob("*/*")):
             if path.is_file() and _DIGEST.fullmatch(path.name):
                 yield path.name
+
+    def delete(self, digest: str) -> bool:
+        """Remove the object file, returning True only when a file was removed."""
+        target = self.path_for(digest)
+        try:
+            target.unlink()
+        except FileNotFoundError:
+            return False
+        return True
+
+    def modified_at(self, digest: str) -> datetime | None:
+        """Return the object file mtime in UTC, or None when it is absent."""
+        target = self.path_for(digest)
+        try:
+            modified = target.stat().st_mtime
+        except FileNotFoundError:
+            return None
+        return datetime.fromtimestamp(modified, tz=UTC)
 
     @staticmethod
     def _intact(target: Path, digest: str) -> bool:

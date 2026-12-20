@@ -19,6 +19,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 
 from .object_store import (
@@ -322,6 +323,44 @@ class S3ObjectStore:
             if not next_token:
                 raise ObjectStoreError("S3 LIST was truncated without a continuation token")
             continuation = next_token
+
+    def delete(self, digest: str) -> bool:
+        """Delete the object, returning False when the server reports it absent."""
+        digest = valid_digest(digest)
+        status, _, _ = self._request("DELETE", self._object_url(self._key_for_digest(digest)))
+        if status in (200, 204):
+            return True
+        if status == 404:
+            return False
+        raise S3ObjectStoreError(
+            f"S3 DELETE object {digest} failed with status {status}", status=status
+        )
+
+    def modified_at(self, digest: str) -> datetime | None:
+        """Return the object Last-Modified time in UTC, or None when it is absent."""
+        digest = valid_digest(digest)
+        status, headers, _ = self._request("HEAD", self._object_url(self._key_for_digest(digest)))
+        if status == 404:
+            return None
+        if not 200 <= status < 300:
+            raise S3ObjectStoreError(
+                f"S3 HEAD object {digest} failed with status {status}", status=status
+            )
+        last_modified = headers.get("last-modified")
+        if not last_modified:
+            raise S3ObjectStoreError(
+                f"S3 HEAD object {digest} returned no Last-Modified header", status=status
+            )
+        try:
+            modified = parsedate_to_datetime(last_modified)
+        except (TypeError, ValueError) as exc:
+            raise S3ObjectStoreError(
+                f"S3 HEAD object {digest} returned an invalid Last-Modified header",
+                status=status,
+            ) from exc
+        if modified.tzinfo is None:
+            modified = modified.replace(tzinfo=UTC)
+        return modified.astimezone(UTC)
 
     def _put_object(self, digest: str, data: bytes, *, conditional: bool = False) -> int:
         headers = {
