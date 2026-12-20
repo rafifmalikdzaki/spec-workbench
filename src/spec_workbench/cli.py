@@ -27,7 +27,7 @@ from . import (
 from .storage.catalog import Catalog, CatalogError
 from .storage.object_store import FilesystemObjectStore, ObjectStoreError
 from .storage.scene_store import SceneError, SceneStore
-from .versioning import StoreVersioning, VersioningError
+from .versioning import MergeConflict, MergeError, StoreVersioning, VersioningError
 
 _NON_TTY_JSON_COMMANDS = {
     "board",
@@ -269,6 +269,19 @@ def parser():
     )
     store_restore.add_argument("digest", help="Workspace snapshot digest to restore from")
     store_restore.add_argument("board_id", help="Board to restore")
+    store_merge = store_sub.add_parser("merge", parents=[common])
+    store_merge.add_argument(
+        "--to",
+        "--store",
+        dest="destination",
+        required=True,
+        help="Store directory to merge into",
+    )
+    store_merge.add_argument("branch", help="Branch to merge into the current branch")
+    store_merge.add_argument("--actor", default="cli", help="Actor recorded on the merge")
+    store_merge.add_argument(
+        "-m", "--message", dest="message", default=None, help="Merge snapshot message"
+    )
 
     stage_cmd = sub.add_parser("stage", parents=[common])
     stage_cmd.add_argument("process")
@@ -1152,6 +1165,39 @@ def _run_store_restore(args):
     return {**result, "destination": str(args.destination)}
 
 
+def _run_store_merge(args):
+    service, error = _open_store_versioning(args)
+    if error is not None:
+        return {**error, "conflicts": []}
+    try:
+        result = service.merge_branch(args.branch, args.actor, args.message)
+    except MergeConflict as exc:
+        return {
+            "error": str(exc),
+            "conflicts": exc.conflicts,
+            "destination": str(args.destination),
+            "branch": args.branch,
+            "status": "conflict",
+        }
+    except MergeError as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "destination": str(args.destination),
+            "branch": args.branch,
+            "status": "error",
+        }
+    except Exception as exc:
+        return {
+            "error": str(exc),
+            "conflicts": [],
+            "destination": str(args.destination),
+            "branch": args.branch,
+            "status": "error",
+        }
+    return {**result, "destination": str(args.destination)}
+
+
 def _run_store(args):
     if args.store_command == "migrate":
         return _run_store_migrate(args)
@@ -1167,6 +1213,8 @@ def _run_store(args):
         return _run_store_branch(args)
     if args.store_command == "restore":
         return _run_store_restore(args)
+    if args.store_command == "merge":
+        return _run_store_merge(args)
     raise design.DesignError(f"Unknown store command: {args.store_command}")
 
 
