@@ -787,10 +787,11 @@ def _format_store(result, color):
         if not snapshots:
             return "No snapshots."
         return _table(
-            ["DIGEST", "CREATED", "ACTOR", "BOARDS", "MESSAGE"],
+            ["DIGEST", "BRANCH", "CREATED", "ACTOR", "BOARDS", "MESSAGE"],
             [
                 [
                     item["digest"][:12],
+                    item.get("branch") or "main",
                     item["created_at"],
                     item["actor"],
                     item["board_count"],
@@ -799,11 +800,44 @@ def _format_store(result, color):
                 for item in snapshots
             ],
         )
+    if "branches" in result:
+        branches = result.get("branches") or []
+        if not branches:
+            return "No branches."
+        return _table(
+            ["BRANCH", "HEAD", "SNAPSHOTS", "CURRENT"],
+            [
+                [
+                    item["name"],
+                    (item.get("head") or "-")[:12],
+                    item.get("snapshot_count", 0),
+                    "current" if item.get("is_current") else "-",
+                ]
+                for item in branches
+            ],
+        )
+    if "scene_digest" in result and "board_id" in result:
+        return _paint(
+            f"Restored board {result['board_id']} to {result['scene_digest']} "
+            f"from snapshot {result.get('snapshot_digest', '')}",
+            "green",
+            color,
+        )
+    if "name" in result and "head" in result and "snapshot_count" in result:
+        verb = "Switched to" if "previous_branch" in result else "Created branch"
+        head = (result.get("head") or "-")[:12]
+        return _paint(
+            f"{verb} {result['name']} · head={head} · snapshots={result['snapshot_count']}",
+            "green",
+            color,
+        )
     if "board_heads" in result:
+        parent = result.get("parent")
         lines = [
             _paint(f"Snapshot: {result['digest']}", "bold", color),
             f"Created: {result['created_at']} · Actor: {result['actor']}",
             f"Message: {result['message']}",
+            f"Branch: {result.get('branch') or 'main'} · Parent: {(parent or '-')[:12]}",
             f"Boards: {result['board_count']}",
         ]
         heads = result.get("board_heads") or []
@@ -820,8 +854,10 @@ def _format_store(result, color):
             )
         return "\n".join(lines)
     if "digest" in result and "board_count" in result:
+        parent = result.get("parent")
         return _paint(
-            f"Snapshot {result['digest']} · boards={result['board_count']}"
+            f"Snapshot {result['digest']} · branch={result.get('branch') or 'main'}"
+            f" · parent={(parent or '-')[:12]} · boards={result['board_count']}"
             f" · {result['created_at']}",
             "green",
             color,
