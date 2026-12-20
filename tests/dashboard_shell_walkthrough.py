@@ -90,6 +90,9 @@ def main():
             expect(page.locator(".board-sidebar")).to_be_visible()
             page.get_by_role("button", name=f"Open board {STUDY}", exact=True).click()
             expect(page.get_by_role("heading", name=STUDY, exact=True)).to_be_visible()
+            assert f"board={study['id']}" in page.url
+            page.reload()
+            expect(page.get_by_role("heading", name=STUDY, exact=True)).to_be_visible()
 
             page.get_by_role("button", name="Open library", exact=True).click()
             expect(page.locator(".library")).to_be_visible()
@@ -100,7 +103,19 @@ def main():
                 page.get_by_role("heading", level=1, name="Preprocessing", exact=True)
             ).to_be_visible()
             expect(page.locator('.reading-sidebar [aria-current="page"]')).to_have_count(1)
-            page.get_by_role("button", name="Library overview", exact=True).click()
+
+            page.get_by_role("radio", name="Edit", exact=True).click()
+            source = page.get_by_label("Design source")
+            source.fill("# Preprocessing\n\nDirty draft\n")
+            page.get_by_role("button", name="Open library", exact=True).click()
+            expect(page.get_by_role("alert")).to_contain_text("Save the draft or use Discard draft")
+            assert "id=preprocessing" in page.url
+            expect(source).to_have_value("# Preprocessing\n\nDirty draft\n")
+            page.get_by_role("button", name="Discard draft", exact=True).click()
+            expect(page.get_by_role("button", name="Discard draft", exact=True)).to_be_disabled()
+            expect(page.get_by_label("Design source")).to_be_visible()
+            expect(page.locator(".error")).to_have_count(0)
+            page.get_by_role("button", name="Open library", exact=True).click()
             expect(page.locator(".library")).to_be_visible()
             expect(
                 page.get_by_role("button", name="Library overview", exact=True)
@@ -108,6 +123,45 @@ def main():
             expect(
                 page.get_by_role("button", name="Open Preprocessing", exact=True)
             ).not_to_have_attribute("aria-current", "page")
+
+            page.keyboard.press("Control+k")
+            palette = page.get_by_role("dialog", name="Search workspace")
+            expect(palette).to_be_visible()
+            palette.get_by_role("combobox", name="Search workspace").fill("Preprocessing")
+            page.locator('[data-slot="command-item"]').filter(
+                has_text="Preprocessing"
+            ).first.click()
+            expect(
+                page.get_by_role("heading", level=1, name="Preprocessing", exact=True)
+            ).to_be_visible()
+
+            page.get_by_role("button", name="Search workspace", exact=True).click()
+            palette = page.get_by_role("dialog", name="Search workspace")
+            palette.get_by_role("combobox", name="Search workspace").fill(STUDY)
+            page.locator('[data-slot="command-item"]').filter(has_text=STUDY).first.click()
+            expect(page.get_by_role("heading", name=STUDY, exact=True)).to_be_visible()
+            expect(
+                page.get_by_role("button", name=f"Open board {STUDY}", exact=True)
+            ).to_have_attribute("aria-current", "page")
+
+            page.goto(origin + "/?view=design&id=architecture")
+            expect(
+                page.get_by_role("heading", level=1, name="Architecture", exact=True)
+            ).to_be_visible()
+            page.get_by_role("tab", name="Impact", exact=True).click()
+            expect(page.get_by_role("tab", name="Impact", exact=True)).to_have_attribute(
+                "aria-selected", "true"
+            )
+            assert "tab=impact" in page.url
+            page.reload()
+            expect(page.get_by_role("tab", name="Impact", exact=True)).to_have_attribute(
+                "aria-selected", "true"
+            )
+            page.get_by_role("tab", name="Design", exact=True).click()
+            assert "tab=" not in page.url
+            page.get_by_role("button", name="Open library", exact=True).click()
+            expect(page.locator(".library")).to_be_visible()
+            expect(page.locator(".library-stat")).to_have_count(4)
             assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
 
             page.set_viewport_size({"width": 1024, "height": 800})
@@ -134,7 +188,10 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
             assert not errors, errors
             browser.close()
-    print("Dashboard rail, sidebars, navigation, responsive fallback, and active state passed")
+    print(
+        "Dashboard rail, sidebars, command palette, guard, tabs, "
+        "responsive fallback, and active state passed"
+    )
 
 
 if __name__ == "__main__":

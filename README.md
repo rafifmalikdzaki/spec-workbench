@@ -69,6 +69,8 @@ badges that open the review, without locking unpinned notes. The inspector's
 **Activity** feed reports what actually changed — the kind, the item, and, for an
 edit, which fields moved. A persistent left rail switches between Boards and the
 reading room, while the workspace sidebar lists every board beside the canvas.
+Press `Ctrl/Cmd+K` to open the workspace command palette for views, boards,
+processes, and diagrams.
 
 ![Masterboard connecting study canvases](docs/screenshots/masterboard.png)
 
@@ -77,12 +79,15 @@ reading room, while the workspace sidebar lists every board beside the canvas.
 ### Reading Room: Library, Pipeline DAG, and Document Views
 
 Opening **Design & Git** (`/?view=design`) lands on the **Library**. The shared
-left rail sits beside a paper navigation sidebar, four overview KPI cards, a
-**Research protocol** card, a read-only, clickable top-to-bottom **Pipeline**
-DAG (highlighting affected and review-needed stages), a process card grid and a
-diagram grid with lazy-rendered live Mermaid thumbnails. Opening a document
-switches to `Read` / `Edit` modes (the choice is kept in the URL); `Read` hides
-the source editor and centres the document.
+left rail sits beside a paper navigation sidebar, an overview hero with pastel
+mosaic art, four clickable overview KPI cards, a **Research protocol** card, a
+read-only, clickable top-to-bottom **Pipeline** DAG (highlighting affected and
+review-needed stages), a process card grid and a diagram grid with lazy-rendered
+live Mermaid thumbnails. Opening a document switches to `Read` / `Edit` modes
+(the choice is kept in the URL);
+`Read` hides the source editor and centres the document. The active review tab
+stays in the URL, `Ctrl/Cmd+S` saves an active draft, and `Ctrl/Cmd+K` searches
+the workspace from any surface.
 
 ![Reading room Library and top-to-bottom Pipeline DAG](docs/screenshots/library-pipeline.png)
 

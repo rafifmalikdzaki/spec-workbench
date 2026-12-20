@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { confirm } from '@ui-sdk/react/alert-dialog'
 import { Button } from '@ui-sdk/react/button'
-import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from '@ui-sdk/react/drawer'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
@@ -16,6 +15,10 @@ import type { MenuData } from '@ui-sdk/core/menu'
 import { Diagram } from './App'
 import { readDraft, writeDraft } from './drafts'
 import { DesignReviews } from './DesignReviews'
+import { BoardSidebar } from './BoardSidebar'
+import { HelpDialog, NewBoard } from './BoardDialogs'
+import { Mosaic } from './Mosaic'
+import { artifactStatusChip, openRefLabel, refSummary, reviewStatusLabel } from './boardMeta'
 import { Icon } from './icons'
 import { boardPath, expectedFields, useWorkspace } from './workspace'
 import type { Board, BoardSummary, Camera, Card, CardFields, Change, Edit, Failure, Gesture, Inspector, ItemKind, Link, Operation, Option, QueueEntry, ReviewItems, Session, Thread, Tool } from './workspace'
@@ -123,56 +126,6 @@ function Picker({ label, value, options, onChange, inline = false }: { label: st
       <SelectContent>{options.map(option => <SelectItem value={option.value} key={option.value}>{option.label}</SelectItem>)}</SelectContent>
     </Select>
   </Field>
-}
-
-function NewBoard({ close, save, pending }: { close: () => void; save: (title: string, data?: unknown) => Promise<Board | undefined>; pending: boolean }) {
-  const [title, setTitle] = useState('')
-  const [importing, setImporting] = useState(false)
-  const [json, setJson] = useState('')
-  const [error, setError] = useState('')
-  return <section className="board-create" aria-label="Create or import a board">
-    {importing
-      ? <Field><FieldLabel>Board export JSON</FieldLabel><Textarea value={json} onValueChange={setJson} rows={5} /></Field>
-      : <Field><FieldLabel>Board title</FieldLabel><Input value={title} onValueChange={setTitle} maxLength={100} /></Field>}
-    <div className="board-actions">
-      <Button data-primary disabled={pending || !(importing ? json.trim() : title.trim())}
-        onClick={async () => {
-          setError('')
-          let data
-          try { if (importing) data = JSON.parse(json) } catch { setError('Enter a valid board export.'); return }
-          if (await save(title.trim(), data)) close()
-        }}>{importing ? 'Import board' : 'Create board'}</Button>
-      <Button onClick={() => setImporting(!importing)}>{importing ? 'Create a blank board' : 'Use a board export'}</Button>
-      <Button onClick={close}>Cancel</Button>
-    </div>
-    {error && <p role="alert" className="board-error">{error}</p>}
-  </section>
-}
-
-function HelpDialog() {
-  return <Dialog>
-    <DialogTrigger render={<Button />}>Help</DialogTrigger>
-    <DialogContent className="dialog help-dialog">
-      <DialogTitle>Working in Spec Workbench</DialogTitle>
-      <h3>Sketch a study</h3>
-      <p>Add a process, note, Mermaid diagram, frame, or link. Drag a card to move it and drag its bottom-right corner to resize. Use Connect to draw a dependency between two items. Select a card to edit it, discuss it, or remove it.</p>
-      <h3>Pin a design for review</h3>
-      <p>Open <strong>Design review</strong>, then <strong>New design review</strong>. Name reviewers other than yourself and the decision owner, check the items to pin, and record how the claim gets verified. Reviewers judge each check, block what needs work, and sign off on the pinned snapshot. Board edits after that need a new revision.</p>
-      <h3>Keyboard</h3>
-      <dl className="help-keys">
-        <dt><kbd>+</kbd> <kbd>-</kbd></dt><dd>Zoom in and out</dd>
-        <dt><kbd>0</kbd></dt><dd>Fit the board to the window</dd>
-        <dt><kbd>Shift</kbd> + wheel</dt><dd>Scroll the board sideways</dd>
-        <dt><kbd>Ctrl</kbd> + wheel</dt><dd>Zoom around the pointer; trackpad pinch works too</dd>
-        <dt>Arrow keys</dt><dd>Move the selected card 16px, or 48px with Shift</dd>
-        <dt><kbd>A</kbd></dt><dd>Open Add to choose an item to add</dd>
-        <dt>While Add is open</dt><dd><kbd>C</kbd> adds a process, <kbd>N</kbd> a note, <kbd>M</kbd> a Mermaid diagram, <kbd>F</kbd> a frame, <kbd>L</kbd> a link; Enter adds the highlighted one and <kbd>Esc</kbd> closes Add</dd>
-        <dt><kbd>Esc</kbd></dt><dd>Return to Select and close the details panel</dd>
-      </dl>
-      <p className="help-more"><a href="https://github.com/rafifmalikdzaki/spec-workbench/blob/main/docs/boards.md" target="_blank" rel="noreferrer">Boards and design reviews reference</a></p>
-      <DialogClose render={<Button />}>Close</DialogClose>
-    </DialogContent>
-  </Dialog>
 }
 
 function CardEditor({ item, options, onEdit, unlocked, reset, boardId }: {
@@ -396,28 +349,11 @@ function inertWhen(condition: boolean) {
   return condition ? { inert: true, 'aria-busy': true } : {}
 }
 
-const openRefLabel = (ref: string) =>
-  ref.startsWith('board:') ? 'Open board' : ref.startsWith('review:') ? 'Open pinned review' : 'Open design artifact'
-
-const reviewStatusLabel = (status: string) =>
-  status === 'open' ? 'In review' : status === 'approved' ? 'Approved' : status.replaceAll('_', ' ')
-
-function refSummary(ref: string, session: Session | undefined, linked?: BoardSummary) {
-  if (ref.startsWith('board:')) {
-    return linked ? `${linked.kind === 'master' ? 'Master board' : 'Study board'} · revision ${linked.revision}` : 'Linked study board'
-  }
-  if (ref.startsWith('review:')) return 'Pinned design review'
-  if (!ref.startsWith('artifact:') || !session?.manifest) return ''
-  const id = ref.slice('artifact:'.length)
-  if (id === 'protocol') return 'Research protocol · docs/protocol.md'
-  const process = session.manifest.processes[id] as Record<string, unknown> | undefined
-  if (process) return typeof process.path === 'string' ? process.path : id
-  const diagram = session.manifest.diagrams[id] as Record<string, unknown> | undefined
-  if (diagram) return typeof diagram.path === 'string' ? diagram.path : id
-  return id
-}
-
-export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: (id?: string) => void; active?: boolean }) {
+export function BoardWorkspace({ onOpenDesign, active = true, focusBoard }: {
+  onOpenDesign: (id?: string) => void
+  active?: boolean
+  focusBoard?: string
+}) {
   const [launch] = useState(() => new URLSearchParams(window.location.search))
   const workspace = useWorkspace(launch.get('board'), active)
   const narrow = useNarrowViewport()
@@ -443,6 +379,16 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
   const shownItems = board?.items.map(item => dragging?.id === item.id ? { ...item, ...dragging.patch } : item) ?? []
   const availableBoards = boards.filter(item => item.id !== boardId).map(item => ({ value: 'board:' + item.id, label: item.title }))
   const artifacts = session?.manifest ? ['protocol', ...Object.keys(session.manifest.processes), ...Object.keys(session.manifest.diagrams)] : []
+  useEffect(() => {
+    if (active && focusBoard) workspace.select(focusBoard)
+  }, [active, focusBoard])
+  useEffect(() => {
+    if (!active || !boardId) return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('board') === boardId) return
+    url.searchParams.set('board', boardId)
+    window.history.replaceState(window.history.state, '', url)
+  }, [active, boardId])
   const availableArtifacts = artifacts.map(id => ({ value: 'artifact:' + id, label: 'Design · ' + id }))
   const approvedReviews = board?.kind === 'master' ? boards.flatMap(item => item.approved_review
     ? [{ value: 'review:' + item.approved_review.id, label: 'Approved · ' + item.title + ' · ' + item.approved_review.title }]
@@ -787,26 +733,8 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
       boardId={board.id} initialReviewId={pinnedReview} token={session.token} actor={session.actor} active={active} />}
   </> : null
 
-  // The board list is another projection of workspace state, not a second store.
-  const boardSidebar = <aside className="board-sidebar" aria-label="Board list">
-    <div className="sidebar-kicker">Workspace</div>
-    {editing && <Button className="board-sidebar-new" aria-label="New board"
-      onClick={() => setCreating(true)}><Icon name="plus" size={14} />New board</Button>}
-    <section className="sidebar-section">
-      <div className="sidebar-heading"><span>Boards</span><small>{boards.length}</small></div>
-      <nav className="board-sidebar-nav">
-        {boards.map(item => <button type="button" key={item.id} className="sidebar-item"
-          aria-label={`Open board ${item.title}`} aria-current={item.id === boardId ? 'page' : undefined}
-          onClick={() => workspace.select(item.id)}>
-          <span className="sidebar-icon" aria-hidden="true"><Icon name={item.kind === 'master' ? 'boards' : 'folder'} size={15} /></span>
-          <span className="sidebar-item-label">{item.title}</span>
-          {item.review_status?.status === 'open' && <i className="sidebar-dot" aria-hidden="true" />}
-          <small className="board-sidebar-revision" title={`Revision ${item.revision}`}>{item.revision}</small>
-        </button>)}
-      </nav>
-    </section>
-    <div className="sidebar-foot">SQLite · {session?.board_mode === 'shared' ? 'Shared' : 'Local'} workspace</div>
-  </aside>
+  const boardSidebar = <BoardSidebar boards={boards} boardId={boardId} editing={!!editing}
+    session={session} onSelect={workspace.select} onCreate={() => setCreating(true)} />
 
   return <div className="board-app">
     <header className="board-header">
@@ -918,7 +846,10 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
                     if (event.detail === 0) openItem(item)
                   }}
                   aria-label={'Select ' + item.title}>
-                  <span className="board-card-icon" aria-hidden="true">{item.kind === 'mermaid' ? '◇' : item.kind === 'link' ? '↗' : '◦'}</span>
+                  <span className="board-card-icon" aria-hidden="true">
+                    <Icon name={item.kind === 'mermaid' ? 'diagram' : item.kind === 'link' ? 'external'
+                      : item.kind === 'note' ? 'note' : item.kind === 'frame' ? 'frame' : 'process'} size={14} />
+                  </span>
                   <strong>{item.title}</strong>
                   {comments > 0 && <small aria-label={`${comments} open threads`}>{comments}</small>}
                 </Button>
@@ -927,10 +858,7 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
                   : item.text && <CardBody text={item.text} />}
                 {!item.text && summary && <span className="board-card-meta" title={summary}>{summary}</span>}
                 {(() => {
-                  const st = item.ref?.startsWith('artifact:') ? session?.artifact_status?.[item.ref.slice(9)] : undefined
-                  const artifactChip = itemReviews.length === 0 && st
-                    ? (st.review ? 'Review needed' : st.affected ? 'Affected' : st.repro_status === 'passed' ? 'Verified' : '')
-                    : ''
+                  const artifactChip = artifactStatusChip(session, item, itemReviews.length > 0)
                   const hasBadges = !!(linked?.review_status || item.ref?.startsWith('review:') || itemReviews.length || artifactChip)
                   if (!hasBadges) return null
                   return <div className="board-card-badges">
@@ -952,7 +880,7 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
           </div>
         </div>
         {board && !board.items.length && <div className="board-empty">
-          <span className="board-empty-symbol" aria-hidden="true">✣</span>
+          <div className="board-empty-art" aria-hidden="true"><Mosaic /></div>
           <h2>{board.kind === 'master' ? 'Map your studies' : 'Sketch the workflow'}</h2>
           <p>{board.kind === 'master' ? 'Add links to study boards and sketch the dependencies between them.' :
             'Add a process, note, or Mermaid diagram. Connect them as the design takes shape.'}</p>
@@ -976,11 +904,9 @@ export function BoardWorkspace({ onOpenDesign, active = true }: { onOpenDesign: 
             const blockedReview = itemReviews.find(review => review.blocked)
             const badgeReview = blockedReview ?? itemReviews[0]
             const itemReviewLabel = blockedReview ? 'Blocked' : itemReviews.length ? 'In review' : ''
-            const st = item.ref?.startsWith('artifact:') ? session?.artifact_status?.[item.ref.slice(9)] : undefined
-            const chip = linked?.review_status ? reviewStatusLabel(linked.review_status.status)
-              : itemReviews.length === 0 && st
-                ? (st.review ? 'Review needed' : st.affected ? 'Affected' : st.repro_status === 'passed' ? 'Verified' : '')
-                : ''
+            const chip = linked?.review_status
+              ? reviewStatusLabel(linked.review_status.status)
+              : artifactStatusChip(session, item, itemReviews.length > 0)
             return <li key={item.id}>
               <button onClick={() => openItem(item)} data-selected={selected === item.id}>
                 <strong>{item.title}</strong>

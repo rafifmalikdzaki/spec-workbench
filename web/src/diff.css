@@ -1,56 +1,56 @@
 /* react-diff-view emits its own semantic classes and reads its colours from
-   --diff-* custom properties. We restate those from the paper palette and
+   --diff-* custom properties. We restate those from the warm paper palette and
    style its class hooks directly, so no part of its stylesheet is imported
    and no colour enters that DESIGN.md does not already name. */
 .diff-source {
-  /* Paper ink on the reading surface, with the two change tints taken from the
-     existing ochre/sage family rather than a fresh hue. */
-  --diff-background-color: #fbf8f0;
-  --diff-text-color: #1f2a24;
+  /* Paper ink on the reading surface, with the two change tints from the sage
+     and clay families rather than a fresh hue. */
+  --diff-background-color: #faf9f5;
+  --diff-text-color: #191919;
   --diff-font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --diff-selection-background-color: #e6ede5;
-  --diff-selection-text-color: #1f2a24;
-  --diff-gutter-insert-background-color: #e6ede5;
-  --diff-gutter-insert-text-color: #2c5148;
-  --diff-gutter-delete-background-color: #f3e8d8;
-  --diff-gutter-delete-text-color: #6a4a12;
-  --diff-gutter-selected-background-color: #e6ede5;
-  --diff-gutter-selected-text-color: #1f2a24;
-  --diff-code-insert-background-color: #eef3ec;
-  --diff-code-insert-text-color: #1f2a24;
-  --diff-code-delete-background-color: #f7f0e2;
-  --diff-code-delete-text-color: #1f2a24;
+  --diff-selection-background-color: #f3e6de;
+  --diff-selection-text-color: #191919;
+  --diff-gutter-insert-background-color: #eef3eb;
+  --diff-gutter-insert-text-color: #2f5b43;
+  --diff-gutter-delete-background-color: #f9e7df;
+  --diff-gutter-delete-text-color: #8a3f29;
+  --diff-gutter-selected-background-color: #f3e6de;
+  --diff-gutter-selected-text-color: #191919;
+  --diff-code-insert-background-color: #f4f8f2;
+  --diff-code-insert-text-color: #191919;
+  --diff-code-delete-background-color: #fbf1eb;
+  --diff-code-delete-text-color: #191919;
   /* The word-level mark is the strongest tint, still inside the same families. */
-  --diff-code-insert-edit-background-color: #cfe8da;
-  --diff-code-insert-edit-text-color: #1f2a24;
-  --diff-code-delete-edit-background-color: #e8d5b0;
-  --diff-code-delete-edit-text-color: #1f2a24;
-  --diff-code-selected-background-color: #e6ede5;
-  --diff-code-selected-text-color: #1f2a24;
-  --diff-omit-gutter-line-color: #7d8b7f;
+  --diff-code-insert-edit-background-color: #dce7d6;
+  --diff-code-insert-edit-text-color: #191919;
+  --diff-code-delete-edit-background-color: #f5d9cd;
+  --diff-code-delete-edit-text-color: #191919;
+  --diff-code-selected-background-color: #f3e6de;
+  --diff-code-selected-text-color: #191919;
+  --diff-omit-gutter-line-color: #827c70;
 
   margin: 8px 0 0;
-  border: 1px solid #d9d3c4;
+  border: 1px solid #d6d1c4;
   border-radius: 6px;
   overflow-x: auto;
-  background: #fbf8f0;
+  background: #faf9f5;
   max-height: 450px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 .diff-source .diff { font-size: 12.5px; line-height: 1.6; }
 .diff-source .diff-line { white-space: pre; }
-.diff-source .diff-gutter { color: #7d8b7f; }
+.diff-source .diff-gutter { color: #66645c; }
 .diff-source .diff-code { padding-inline: 10px 14px; }
 
 /* react-diff-view's own stylesheet is not imported, so the change tints are
    painted here from the same --diff-* values rather than by its rules. */
-.diff-source .diff-gutter-insert { background: #e6ede5; color: #2c5148; }
-.diff-source .diff-gutter-delete { background: #f3e8d8; color: #6a4a12; }
-.diff-source .diff-code-insert { background: #eef3ec; }
-.diff-source .diff-code-delete { background: #f7f0e2; }
-.diff-source .diff-code-insert .diff-code-edit { background: #cfe8da; border-radius: 2px; }
-.diff-source .diff-code-delete .diff-code-edit { background: #e8d5b0; border-radius: 2px; }
+.diff-source .diff-gutter-insert { background: #eef3eb; color: #2f5b43; }
+.diff-source .diff-gutter-delete { background: #f9e7df; color: #8a3f29; }
+.diff-source .diff-code-insert { background: #f4f8f2; }
+.diff-source .diff-code-delete { background: #fbf1eb; }
+.diff-source .diff-code-insert .diff-code-edit { background: #dce7d6; border-radius: 2px; }
+.diff-source .diff-code-delete .diff-code-edit { background: #f5d9cd; border-radius: 2px; }
 .diff-source .diff-gutter { padding: 0 8px; text-align: right; user-select: none; }
 .diff-source .diff-gutter-col { width: 7ch; }
 /* The code cell keeps pre-wrap in react-diff-view but the diff region scrolls
@@ -60,10 +60,10 @@
    that survives on a tinted row. It is keyboard-only, per DESIGN.md. */
 .diff-source .diff-line[id]:focus-visible,
 .diff-source .diff-line[id]:focus {
-  outline: 2px solid #7fb59b;
+  outline: 2px solid #9c4c34;
   outline-offset: -2px;
 }
-.diff-source .diff-hunk { border-block-start: 1px solid #eceadf; }
+.diff-source .diff-hunk { border-block-start: 1px solid #e4dfd3; }
 .diff-source .diff-hunk:first-child { border-block-start: 0; }
 
 /* The per-file heading: the path and its +N -N chips share one row. */
@@ -72,17 +72,17 @@
 .diff-file-head h4 { margin: 0; font: 600 13px/1.4 ui-monospace, monospace; }
 .diff-stat { display: inline-flex; gap: 8px; font: 600 12px/1.4 ui-monospace, monospace;
   font-variant-numeric: tabular-nums; }
-.diff-stat [data-diff="added"] { color: #2c5148; }
-.diff-stat [data-diff="removed"] { color: #8d281d; }
+.diff-stat [data-diff="added"] { color: #2f5b43; }
+.diff-stat [data-diff="removed"] { color: #9b3a2b; }
 
 /* Unchanged regions between hunks are named, not drawn; the fold control sits
    on its own row above each hunk. Both are quiet paper cells. */
 .diff-gap-cell,
 .diff-fold-cell {
   padding: 4px 12px;
-  background: #f1eee3;
-  border-block: 1px solid #eceadf;
-  color: #5f6b62;
+  background: #eae6dc;
+  border-block: 1px solid #e4dfd3;
+  color: #66645c;
   font-size: 12px;
 }
 .diff-fold-cell [data-slot="button"] { min-height: 26px; padding-block: 2px; font-size: 12px; }
@@ -90,5 +90,5 @@
 /* Change navigation sits above the diff body; it wraps rather than clips. */
 .diff-nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
 .diff-nav [data-slot="button"] { min-height: 32px; }
-.diff-position { color: #5f6b62; font-size: 13px; font-variant-numeric: tabular-nums; }
+.diff-position { color: #66645c; font-size: 13px; font-variant-numeric: tabular-nums; }
 .diff-position:empty { display: none; }

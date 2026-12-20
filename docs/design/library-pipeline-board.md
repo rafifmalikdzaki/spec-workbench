@@ -52,15 +52,18 @@ It contains, in order:
    diagrams, and review-needed dots.
 2. A content bar with the `Spec Workbench / Research library` breadcrumb and a
    link back to boards.
-3. A filter strip with one search field, two filters (status: All / Affected /
+3. An **Overview** hero with the bold `Library overview` title, orientation
+   copy, and the decorative pastel mosaic.
+4. An **Overview** row of four KPI cards for processes, diagrams, affected,
+   and review-needed. Processes and Diagrams cards jump to their grid and clear
+   filters; Affected and Review needed toggle the matching status filter.
+5. A filter strip with one search field, two filters (status: All / Affected /
    Review needed; kind: diagrams only), and a result count matching the
    visible cards.
-4. An **Overview** row of four KPI cards for processes, diagrams, affected,
-   and review-needed.
-5. The protocol card, marked "Read this first", with an arrow affordance.
-6. The **Pipeline** (see below).
-7. The **Processes** grid, headed with its filtered count.
-8. The **Diagrams** grid, headed with its filtered count.
+6. The protocol card, marked "Read this first", with an arrow affordance.
+7. The **Pipeline** (see below).
+8. The **Processes** grid, headed with its filtered count.
+9. The **Diagrams** grid, headed with its filtered count.
 
 Selecting any card opens that document in the existing document view, which
 keeps its revision controls, checkpoint control and dispositions exactly where

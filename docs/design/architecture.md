@@ -36,6 +36,12 @@ sidebars project existing state: the reading sidebar reads the manifest and
 impact report, and the board sidebar reads the workspace board list. Narrow
 viewports hide those sidebars and keep the surface navigators and item lists.
 
+The global command palette searches views, boards, processes, and diagrams
+through `mod+k`. Navigation from the rail, sidebars, and palette shares one
+leave guard so an unsaved source draft cannot be dropped. Document selection,
+reading mode, and the active review tab live in the URL; board selection is
+written to `?board=`, and `mod+s` saves an active source draft.
+
 The PEP 517 Python package (`pyproject.toml` + `hatch_build.py`) compiles
 `web/dist` when Node.js is available and bundles those static assets into both
 sdist (`web/dist`) and wheels (`spec_workbench/_web_dist`). At runtime,

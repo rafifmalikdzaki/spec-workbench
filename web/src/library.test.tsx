@@ -56,7 +56,7 @@ test('a first-time reader lands on the library and the rail is gone: every proce
   render(<App />)
   expect(await screen.findByRole('heading', { name: 'Processes' })).toBeTruthy()
   const overview = await screen.findByLabelText('Repository overview')
-  expect(overview.textContent).toBe('7 processes4 diagrams1 affected1 need review')
+  await waitFor(() => expect(overview.textContent).toBe('7 processes4 diagrams1 affected1 need review'))
   expect(overview.querySelectorAll('[data-state="attention"]')).toHaveLength(2)
   expect(document.querySelector('.rail')).toBeNull()
   const cards = document.querySelectorAll('[data-library-card]')
@@ -71,6 +71,22 @@ test('a first-time reader lands on the library and the rail is gone: every proce
   // Nothing is open yet, so no document fetched and no tab strip rendered.
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
   expect(document.querySelector('[data-library-card][data-selected]')).toBeNull()
+})
+
+test('overview cards filter the process grid and toggle back to all', async () => {
+  window.history.replaceState(null, '', '/?view=design')
+  mockRequests()
+  render(<App />)
+  await screen.findByRole('heading', { name: 'Processes' })
+  const affected = await screen.findByRole('button', { name: /1\s*affected/ })
+  fireEvent.click(affected)
+  await waitFor(() => expect(document.querySelectorAll('[data-library-card]')).toHaveLength(1))
+  expect(screen.getByRole('button', { name: '1 affected' }).getAttribute('aria-pressed')).toBe('true')
+  expect(document.querySelector('.library-result')?.textContent).toBe('1 result')
+  expect(card('preprocessing')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '1 affected' }))
+  await waitFor(() => expect(document.querySelectorAll('[data-library-card]')).toHaveLength(11))
+  expect(screen.getByRole('button', { name: '1 affected' }).getAttribute('aria-pressed')).toBe('false')
 })
 
 test('search filters over name, owner, path, and decision ids without a request, and clears with the empty state', async () => {

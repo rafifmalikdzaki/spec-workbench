@@ -2,58 +2,87 @@
 
 Two surfaces, one product. The board is a workspace you manipulate; the
 reading room is a document you read. Keep that distinction in structure,
-never in colour family.
+never in colour family: both use warm paper, near-black ink, and terracotta.
+
+## Visual direction
+
+The reading room borrows the calm of Anthropic's editorial surfaces: warm oat
+paper, near-black ink, a terracotta/clay accent, a serif voice for headings
+and prose, and generous whitespace. The shell borrows Baseten's dashboard
+structure: a bold sans display title, bento KPI cards, black pill actions,
+and a pastel geometric mosaic.
+
+The mosaic is one deterministic SVG component (`web/src/Mosaic.tsx`) with six
+tile colours. It repeats as the four-tile rail mark, the Library hero art, and
+the empty-board state. It is decorative (`aria-hidden`) and never carries
+meaning; state always comes from text, icons, or the accent token.
 
 ## Palette
 
-One neutral family, green-black. Chrome and canvas differ in lightness, not
-hue. Accent (sage green) marks selection, focus, and current state only. It is
-never a fill on more than one control at a time and never a glow.
+One warm neutral family. Chrome and canvas differ in lightness, not hue.
+Terracotta marks selection, focus, and attention only. It is never a fill on
+more than one control at a time and never a glow. Pastel mosaic tiles are the
+only place colour appears without carrying state.
 
 | Role | Token / selector | Value |
 |---|---|---|
-| Board chrome | `.board-app --workbench-chrome` | `#14211d` |
-| Board canvas | `.board-app --workbench-bg` | `#1a2620` |
-| Board edge | `.board-app --workbench-edge` | `#31443c` |
-| Board text | `.board-app --workbench-text` | `#e9efe9` |
-| Board muted | `.board-app --workbench-muted` | `#9aada3` |
-| Accent | `.board-app --workbench-accent` | `#7fb59b` |
-| Accent strong (primary fill) | `.board-app --workbench-accent-strong` | `#cfe8da` |
-| Paper | `.board-app --workbench-paper` | `#f4f1e8` |
-| Paper edge | `.board-app --workbench-paper-edge` | `#d9d3c4` |
-| Paper ink | `.board-app --workbench-paper-ink` | `#1f2a24` |
-| Reading canvas | `:root` background | `#f4f1e8` |
-| Reading surface | `.layout --ui-background` | `#fbf8f0` |
-| Reading rail | `.rail` background | `#14211d` |
+| Board chrome | `.board-app --workbench-chrome` | `#111110` |
+| Board canvas | `.board-app --workbench-bg` | `#171614` |
+| Board edge (structural) | `.board-app --workbench-edge` | `#34312c` |
+| Board text | `.board-app --workbench-text` | `#f0eee6` |
+| Board muted | `.board-app --workbench-muted` | `#a8a296` |
+| Board accent | `.board-app --workbench-accent` | `#d98b6f` |
+| Board accent strong (primary fill) | `.board-app --workbench-accent-strong` | `#f0eee6` |
+| Board paper | `.board-app --workbench-paper` | `#faf9f5` |
+| Board paper edge | `.board-app --workbench-paper-edge` | `#d5d0c3` |
+| Board paper ink | `.board-app --workbench-paper-ink` | `#191919` |
+| Board control edge | `.board-app --workbench-control` | `#7c7467` |
+| Reading canvas | `:root --paper-page` | `#f0eee6` |
+| Reading surface | `:root --paper-surface` | `#faf9f5` |
+| Reading ink | `:root --paper-ink` | `#191919` |
+| Reading rule (control edge) | `:root --paper-rule` | `#827c70` |
+| Reading caption | `:root --paper-caption` | `#66645c` |
+| Clay strong (accent text, focus) | `:root --clay-strong` / `--accent` | `#9c4c34` |
+| Clay highlight (dark-surface fill) | `:root --clay` | `#cc785c` |
+| Mosaic tiles | `Mosaic.tsx` / `--mosaic-*` | `#f5f1e7`, `#dce7d6`, `#e7dff0`, `#d9e5f2`, `#f6e1d6`, `#f0e5c8` |
+| Shared rail | `.app-rail` background | `#111110` |
 
-Cards are paper. The board is a dark desk with paper laid on it, and the
+Cards are paper. The board is a dark warm desk with paper laid on it, and the
 reading room is that same paper full page. That is the bridge: one paper tone,
-one chrome tone, one accent.
+one chrome tone, one accent family.
+
+## Typography
+
+- `--font-serif` is `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+  serif`. Use it for document prose (`h1`–`h3`), Library section headings, and
+  the Pipeline heading. Document headings stay below the page `h1`.
+- System sans (`system-ui, sans-serif`) is for controls, the board, the Library
+  hero display, KPI numerals, and card titles. The hero display uses heavy
+  weight and tight tracking for the Baseten dashboard energy.
+- `--font-mono` (`ui-monospace, SFMono-Regular, Consolas, "Liberation Mono",
+  monospace`) is for kickers, eyebrows, field labels, counts, paths, and
+  shortcut legends; uppercase labels carry `.1em`–`.13em` tracking.
 
 ## Rules
 
 - `@layer ui-sdk` stays at the top of `style.css`. Never inline shared state colours.
 - The shared shell is a 68px dark rail on the left for surface switches (`aria-current="page"`), then a 218px contextual sidebar. The reading sidebar is paper and lists overview, protocol, processes, and diagrams from the manifest/report; the board sidebar is dark chrome and lists workspaces from `Workspace.boards`. Neither owns data. Hide contextual sidebars at 1100px and the rail at 900px, where each surface's existing navigator takes over.
 - Icons come from the local `web/src/icons.tsx` set (24px grid, 1.8 stroke, `currentColor`, always `aria-hidden`). Do not add an icon dependency or mix Unicode glyphs into primary navigation.
-- Overview KPIs are paper cards with a 30px number, a caption, and one icon tile; attention uses the existing ochre tint. Keep them as projections of the same report, not new state.
+- The Library opens with a hero card (kicker, bold sans title, one-line orientation copy, mosaic art) and four clickable bento KPI cards. KPI cards are projections of the report, not new state: Processes and Diagrams reset filters and scroll to their section; Affected and Need review toggle the matching status filter and expose `aria-pressed`. Attention cards use the clay tint.
+- Reading surfaces use the semantic tokens in `style.css` (`--paper-page`, `--paper-surface`, `--paper-edge`, `--paper-line`, `--paper-wash`, `--paper-ink`, `--paper-input`, `--accent`, `--accent-soft`, `--accent-contrast`). Form and control edges use `--paper-rule` (3.57:1 on the page, 3.93:1 on a surface); the board uses `--workbench-control` `#7c7467` for interactive chrome edges (3.92:1 on canvas, 4.09:1 on chrome).
+- The command palette (`mod+k`) is a paper dialog outside the board surface, with explicit light tokens, a 42rem width, and a footer shortcut legend. It searches views, boards, processes, and diagrams. `App` syncs document ids with the shell through `onSurfaceSync`; board selection writes `?board=`, document tabs use `?tab=`, and the leave guard blocks route changes while a source draft is unsaved. `mod+s` saves an active source draft.
 - `style.css` pins `color-scheme: light` on `.layout` and maps `--ui-*` there.
   `web.css` sets `color-scheme: light dark` on `:root`, so without the pin OS dark
   mode resolves `light-dark()` to dark tokens on cream. Keep the pin.
 - `board.css` sets `color-scheme: dark` on `.board-app`. Do not add a light theme
   to the board; contrast changes happen through tokens, not through a second scheme.
+- `diff.css` restates every `--diff-*` colour from the paper palette: sage tints for additions, clay tints for deletions, clay focus ring. Do not add a second hue family there.
 - Components come from `@ui-sdk/react` entries. Do not add a second component
   library or copy styled components into the app.
-- Type: system sans for all UI. Georgia only for document prose and the page h1
-  in the reading room. Document headings stay below the page h1.
-- Radius: 6px. Shadows: one soft pair (`0 1px 2px`, `0 6px 16px -10px`). No glow,
-  no hard offset.
-- Focus: 2px solid accent, 2px offset. Keyboard-only (`:focus-visible`).
-- Motion: 160ms `cubic-bezier(.23, 1, .32, 1)` on transform and opacity. No
-  entrance animation for keyboard-initiated actions. Honour `prefers-reduced-motion`.
-- Hover and press: gate hover lifts (`translateY(-1px)`) behind
-  `@media (hover: hover) and (pointer: fine)` so touch devices never hold a
-  sticky hover transform. Give pressable buttons subtle `:active:not([disabled])`
-  feedback (`scale(0.98)`).
+- Radius: 10–12px on bento cards, panels, and the hero; 6–8px on controls, inputs, and icon tiles; 999px on top-level pill actions (Library board link, protocol arrow, status chips). Shadows stay soft and warm-tinted; no glow, no hard offset.
+- Focus: 2px solid accent, 2px offset. Keyboard-only (`:focus-visible`). On the dark board the ring is `#d98b6f`.
+- Motion: 160ms `cubic-bezier(.23, 1, .32, 1)` on transform, background-color, border-color, and opacity. No entrance animation for keyboard-initiated actions. Honour `prefers-reduced-motion`.
+- Hover and press: gate hover lifts (`translateY(-1px)` or `-2px`) behind `@media (hover: hover) and (pointer: fine)` so touch devices never hold a sticky hover transform. Give pressable buttons subtle `:active:not([disabled])` feedback (`scale(0.98)` or `0.995`).
 - Inspector containment: `.board-inspector` and `.design-reviews` use
   `grid-template-columns: minmax(0, 1fr)` with `min-width: 0` and wrapping
   action labels so long checklist prompts never expand the 370px drawer past its
@@ -66,12 +95,17 @@ one chrome tone, one accent.
 - Body text 4.5:1, large text 3:1, control edges and the floating tool and zoom
   clusters 3:1 against the canvas.
 - Any new colour pair ships only after a computed probe in both light and dark OS
-  emulation. jsdom cannot see colour.
+  emulation. jsdom cannot see colour. Key measured pairs: `--paper-caption` on
+  page 5.10:1, `--clay-strong` on surface 5.70:1, `--paper-rule` on page 3.57:1,
+  board muted on canvas 7.12:1, board control on chrome 4.09:1.
 
 ## Banned by the critique
 
+- Green-black chrome or sage-green accent tokens from the previous palette
+  (`#14211d`, `#1a2620`, `#7fb59b`, `#cfe8da`).
 - Neon mint fills (`#a1ebda`) on pressed controls.
-- Blue-slate surfaces (`#121a27`, `#d5e0f1`) or blue-grey wires (`#93adc9`).
+- Blue-slate surfaces (`#121a27`, `#d5e0f1`) or blue-grey wires (`#93adc9`). The
+  mosaic's pastel blue (`#d9e5f2`) is a tile fill only, never a surface or wire.
 - Frosted or translucent cards over the canvas.
 - Blueprint dot grid above 1px at full opacity.
 - `text-transform: capitalize` on rail items, which mangles identifiers

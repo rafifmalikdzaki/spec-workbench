@@ -1,10 +1,10 @@
 {
   "dispositions": {
-    "analysis": "No analysis semantics changed; board history verified by uv run python skills/board-history/verify_history.py. Acceptance: just test.",
-    "architecture": "Shared workbench rail and contextual board/reading sidebars derive from existing URL, workspace, manifest, and report state; KPI overview cards, local SVG icons, responsive fallback, and refreshed screenshots change presentation only. Acceptance: just test, just build, just verify-ui, Chromium walkthroughs.",
-    "metrics": "No metric computation changed; KPI cards read the existing impact report. Acceptance: just test, just build.",
-    "modeling": "No modeling inputs or results changed. Acceptance: just test."
+    "analysis": "No analysis semantics changed; the library, board shell, and document view only change presentation and navigation. Acceptance: just test, just build, just verify-ui.",
+    "architecture": "Workbench navigation adds a mod+k command palette, URL-persisted document tabs and board selection, a shared unsaved-draft leave guard, extracted sidebar and dialog helpers, clickable KPI filters, and the warm editorial visual system with the reusable mosaic. Repository and board data semantics are unchanged. Acceptance: just lint, just test, just build, just verify-ui, desktop smoke.",
+    "metrics": "No metric computation changed; KPI cards still project the existing impact report. Acceptance: just test, just build.",
+    "modeling": "No modeling inputs or results changed; the reading-room restyling and navigation changes leave the manifest and impact report untouched. Acceptance: just test, just build."
   },
-  "impact": "47c92b46d98cd0983a07b202ba458ab268257a1b3e29fcfe0449429715c6c68f",
+  "impact": "78a2fca8c10d69c1ba1e5d3e2eeee8159f7292018fe1141bb1750e014d53ea33",
   "schema": 1
 }

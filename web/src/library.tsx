@@ -4,6 +4,7 @@ import { Input } from '@ui-sdk/react/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { title } from './labels'
 import { Icon } from './icons'
+import { Mosaic } from './Mosaic'
 import { Diagram } from './App'
 import { Pipeline } from './Pipeline'
 import './library.css'
@@ -231,6 +232,12 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
   const total = shownProcesses.length + shownDiagrams.length
   const filtered = !!search || status !== 'all' || kind !== 'all'
   const reset = () => { setQuery(''); setStatus('all'); setKind('all') }
+  const showSection = (id: string) => {
+    setQuery('')
+    setStatus('all')
+    setKind('all')
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 0)
+  }
   const diagramKinds = kinds(manifest)
   const affectedCount = processes.filter(([id]) => affected(id) > 0).length
   const reviewCount = processes.filter(([id]) => needsReview(id)).length
@@ -244,34 +251,61 @@ export function Library({ manifest, previews, report, selected, onOpen, onOpenBo
       </div>
       {onOpenBoard && <Button className="library-board" onClick={onOpenBoard}>Back to boards</Button>}
     </header>
-    <div className="library-filters">
-      <div className="library-search-wrap">
-        <span className="library-search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
-        <Input className="library-search" type="search" aria-label="Search the library" placeholder="Search processes and diagrams"
-          value={query} onValueChange={value => setQuery(value)} />
-      </div>
-      <Filter label="Status" value={status} onChange={value => setStatus(value as typeof status)}
-        options={[{ value: 'all', label: 'All' }, { value: 'affected', label: 'Affected' }, { value: 'review', label: 'Review needed' }]} />
-      <Filter label="Diagram kind" value={kind} onChange={setKind}
-        options={[{ value: 'all', label: 'All kinds' }, ...diagramKinds.map(value => ({ value, label: capital(value) + ' diagrams' }))]} />
-      <output className="library-result" aria-live="polite">{total} {total === 1 ? 'result' : 'results'}</output>
-    </div>
     <main className="library-main">
       {manifest && <section className="library-overview-section">
-        <h2 className="library-overview-title">Overview</h2>
+        <div className="library-hero">
+          <div className="library-hero-copy">
+            <span className="library-hero-kicker">Research workspace</span>
+            <h1 className="library-overview-title">Library overview</h1>
+            <p>Read the protocol, trace the process map, and see what needs attention before opening a document.</p>
+          </div>
+          <div className="library-hero-mosaic" aria-hidden="true"><Mosaic /></div>
+        </div>
         <div className="library-overview" aria-label="Repository overview">
-          <span className="library-stat"><span className="library-stat-icon" aria-hidden="true"><Icon name="protocol" size={16} /></span><b>{processes.length}</b> processes</span>
-          <span className="library-stat"><span className="library-stat-icon" aria-hidden="true"><Icon name="diagram" size={16} /></span><b>{diagrams.length}</b> diagrams</span>
-          <span className="library-stat" data-state={affectedCount ? 'attention' : undefined}><span className="library-stat-icon" aria-hidden="true"><Icon name="impact" size={16} /></span><b>{affectedCount}</b> affected</span>
-          <span className="library-stat" data-state={reviewCount ? 'attention' : undefined}><span className="library-stat-icon" aria-hidden="true"><Icon name="review" size={16} /></span><b>{reviewCount}</b> need review</span>
+          <button type="button" className="library-stat" onClick={() => showSection('library-processes')}
+            title="Show all processes" aria-label={`${processes.length} processes`}>
+            <span className="library-stat-icon" aria-hidden="true"><Icon name="protocol" size={16} /></span>
+            <b>{processes.length}</b> processes
+          </button>
+          <button type="button" className="library-stat" onClick={() => showSection('library-diagrams')}
+            title="Show all diagrams" aria-label={`${diagrams.length} diagrams`}>
+            <span className="library-stat-icon" aria-hidden="true"><Icon name="diagram" size={16} /></span>
+            <b>{diagrams.length}</b> diagrams
+          </button>
+          <button type="button" className="library-stat" data-state={affectedCount ? 'attention' : undefined}
+            aria-pressed={status === 'affected'} title="Filter processes to affected"
+            aria-label={`${affectedCount} affected`}
+            onClick={() => setStatus(current => current === 'affected' ? 'all' : 'affected')}>
+            <span className="library-stat-icon" aria-hidden="true"><Icon name="impact" size={16} /></span>
+            <b>{affectedCount}</b> affected
+          </button>
+          <button type="button" className="library-stat" data-state={reviewCount ? 'attention' : undefined}
+            aria-pressed={status === 'review'} title="Filter processes needing review"
+            aria-label={`${reviewCount} need review`}
+            onClick={() => setStatus(current => current === 'review' ? 'all' : 'review')}>
+            <span className="library-stat-icon" aria-hidden="true"><Icon name="review" size={16} /></span>
+            <b>{reviewCount}</b> need review
+          </button>
         </div>
       </section>}
+      <div className="library-filters">
+        <div className="library-search-wrap">
+          <span className="library-search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
+          <Input className="library-search" type="search" aria-label="Search the library" placeholder="Search processes and diagrams"
+            value={query} onValueChange={value => setQuery(value)} />
+        </div>
+        <Filter label="Status" value={status} onChange={value => setStatus(value as typeof status)}
+          options={[{ value: 'all', label: 'All' }, { value: 'affected', label: 'Affected' }, { value: 'review', label: 'Review needed' }]} />
+        <Filter label="Diagram kind" value={kind} onChange={setKind}
+          options={[{ value: 'all', label: 'All kinds' }, ...diagramKinds.map(value => ({ value, label: capital(value) + ' diagrams' }))]} />
+        <output className="library-result" aria-live="polite">{total} {total === 1 ? 'result' : 'results'}</output>
+      </div>
       <button type="button" className="library-protocol" onClick={() => onOpen('protocol')} aria-label="Research protocol"
         data-selected={selected === 'protocol' || undefined}>
         <span className="library-eyebrow">Read this first</span>
         <strong>Research protocol</strong>
         <span className="library-protocol-desc">How a study is designed, reviewed, and approved in this repository.</span>
-        <span className="library-protocol-arrow" aria-hidden="true">→</span>
+        <span className="library-protocol-arrow" aria-hidden="true"><Icon name="arrowRight" size={16} /></span>
       </button>
       {/* Read-only flow of the same manifest, between the protocol and the
           grid. It draws every process whatever the filters show below it: it

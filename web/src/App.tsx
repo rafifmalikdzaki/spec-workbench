@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import { Button } from '@ui-sdk/react/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from '@ui-sdk/react/dialog'
@@ -12,6 +12,7 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { readDraft, writeDraft } from './drafts'
 import { title } from './labels'
 import { Icon, type IconName } from './icons'
+import { LibraryNavigation } from './LibraryNavigation'
 import { HistoryPanel } from './HistoryPanel'
 import type { DiffStats } from './DiffView'
 import { Library, clearPreviews, diagramHashes, type Manifest } from './library'
@@ -173,7 +174,7 @@ export function Diagram({ source, nodes = [] }: { source: string; nodes?: string
           flowchart: { htmlLabels: false } })
         const markup = source.startsWith('flowchart') && highlighted
           ? source + '\nclass ' + highlighted.split(' ').join(',') + ' impacted\n' +
-            'classDef impacted fill:#fdebc5,stroke:#8a4a0c,stroke-width:2px'
+            'classDef impacted fill:#f6e1d8,stroke:#9c4c34,stroke-width:2px'
           : source
         await mermaid.parse(markup, { suppressErrors: false })
         const rendered = await mermaid.render('draft-' + ++diagramId, markup)
@@ -207,50 +208,18 @@ function Choice({ label, value, choices, change }: {
   </Field>
 }
 
-// The reading sidebar is a projection of the same manifest and report as the
-// Library. Navigation goes through open(), so unsaved-source guards stay central.
-function LibraryNavigation({ manifest, selected, report, open }: {
-  manifest?: Manifest
-  selected?: string
-  report?: Report
-  open: (id?: string) => void
-}) {
-  const processes = Object.keys(manifest?.processes ?? {})
-  const diagrams = Object.keys(manifest?.diagrams ?? {})
-  const needsReview = (id: string) => (report?.processes[id]?.length ?? 0) > 0 && !report?.dispositions[id]
-  return <aside className="reading-sidebar" aria-label="Library navigation">
-    <div className="sidebar-kicker">Research library</div>
-    <nav className="sidebar-section" aria-label="Reading views">
-      <button type="button" className="sidebar-item" aria-label="Library overview"
-        aria-current={!selected ? 'page' : undefined} onClick={() => open(undefined)}>
-        <span className="sidebar-icon" aria-hidden="true"><Icon name="library" size={15} /></span><span>Overview</span>
-      </button>
-      <button type="button" className="sidebar-item" aria-label="Open research protocol"
-        aria-current={selected === 'protocol' ? 'page' : undefined} onClick={() => open('protocol')}>
-        <span className="sidebar-icon" aria-hidden="true"><Icon name="protocol" size={15} /></span><span>Research protocol</span>
-      </button>
-    </nav>
-    <section className="sidebar-section">
-      <div className="sidebar-heading"><span>Processes</span><small>{processes.length}</small></div>
-      {processes.map(id => <button type="button" key={id} className="sidebar-item"
-        aria-label={`Open ${title(id)}`} aria-current={selected === id ? 'page' : undefined}
-        onClick={() => open(id)}>
-        <span className="sidebar-icon" aria-hidden="true"><Icon name="process" size={13} /></span>
-        <span className="sidebar-item-label">{title(id)}</span>
-        {needsReview(id) && <i className="sidebar-dot" aria-hidden="true" />}
-      </button>)}
-    </section>
-    <section className="sidebar-section">
-      <div className="sidebar-heading"><span>Diagrams</span><small>{diagrams.length}</small></div>
-      {diagrams.map(id => <button type="button" key={id} className="sidebar-item"
-        aria-label={`Open ${title(id)}`} aria-current={selected === id ? 'page' : undefined}
-        onClick={() => open(id)}>
-        <span className="sidebar-icon" aria-hidden="true"><Icon name="diagram" size={14} /></span>
-        <span className="sidebar-item-label">{title(id)}</span>
-      </button>)}
-    </section>
-    {!manifest && <p className="sidebar-loading">Reading the design manifest…</p>}
-  </aside>
+const TABS = ['design', 'impact', 'history', 'stack', 'evidence', 'traces'] as const
+type Tab = typeof TABS[number]
+function initialTab(): Tab {
+  const param = new URLSearchParams(window.location.search).get('tab')
+  if (param && (TABS as readonly string[]).includes(param)) return param as Tab
+  return /^#L\d+$/.test(window.location.hash) ? 'history' : 'design'
+}
+function rememberTab(tab: Tab) {
+  const url = new URL(window.location.href)
+  if (tab === 'design') url.searchParams.delete('tab')
+  else url.searchParams.set('tab', tab)
+  window.history.replaceState(window.history.state, '', url)
 }
 
 // The server refuses any other shape (design.VERSION), so the dialog refuses it first.
@@ -302,12 +271,15 @@ function ReviewDialog({ head, revisions, submit }: {
   </Dialog>
 }
 
-export function App({ initialId, onOpenBoard }: {
+export function App({ initialId, onOpenBoard, leaveGuard, onSurfaceSync }: {
   initialId?: string
   onOpenBoard?: () => void
+  leaveGuard?: { current: (() => boolean) | null }
+  onSurfaceSync?: (id: string | undefined) => void
 } = {}) {
   const [session, setSession] = useState<Session>()
-  const [id, setId] = useState<string | undefined>(initialId ?? openId)
+  const [id, setId] = useState<string | undefined>(() => initialId === undefined ? openId() : initialId || undefined)
+  const propId = initialId
   const [base, setBase] = useState('HEAD')
   const [at, setAt] = useState('Working tree')
   const [record, setRecord] = useState<RecordSource>()
@@ -315,7 +287,7 @@ export function App({ initialId, onOpenBoard }: {
   const [report, setReport] = useState<Report>()
   // A #L12 link names a line in the History tab's diff, so the hash opens that
   // tab; without it the reading room still lands on the document.
-  const [tab, setTab] = useState(() => /^#L\d+$/.test(window.location.hash) ? 'history' : 'design')
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [diff, setDiff] = useState('')
   const [diffStats, setDiffStats] = useState<DiffStats>()
   const [blame, setBlame] = useState('')
@@ -330,6 +302,14 @@ export function App({ initialId, onOpenBoard }: {
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [mode, setMode] = useState<ReadingMode>(readingMode)
+  useEffect(() => {
+    if (propId === undefined) return
+    const next = propId || undefined
+    if (next === id) return
+    setId(next)
+    setTab('design')
+    setAt('Working tree')
+  }, [propId])
   // A new manifest can point a diagram at different nodes; the cached SVG then
   // belongs to the old metadata, so the whole preview cache is dropped instead
   // of proving key by key which entries survived.
@@ -343,6 +323,15 @@ export function App({ initialId, onOpenBoard }: {
     if (!record || historical) return
     writeDraft(sourceKey, unsaved ? draft : undefined)
   }, [draft, record, id, historical, unsaved])
+  useLayoutEffect(() => {
+    if (!leaveGuard) return
+    leaveGuard.current = () => {
+      if (!unsaved) return true
+      setError('Save the draft or use Discard draft before switching sources.')
+      return false
+    }
+    return () => { leaveGuard.current = null }
+  }, [leaveGuard, unsaved])
 
   const [saving, setSaving] = useState(false)
   useEffect(() => {
@@ -446,7 +435,15 @@ export function App({ initialId, onOpenBoard }: {
       setSaving(false)
     }
   }
-  function selectTab(next: string) { setTab(next); setError('') }
+  function isTab(value: string): value is Tab {
+    return (TABS as readonly string[]).includes(value)
+  }
+  function selectTab(next: string) {
+    if (!isTab(next)) return
+    setTab(next)
+    rememberTab(next)
+    setError('')
+  }
   function chooseMode(next: string | null) {
     if (next !== 'read' && next !== 'edit') return
     setMode(next); rememberReadingMode(next); setError('')
@@ -459,8 +456,25 @@ export function App({ initialId, onOpenBoard }: {
   const [lastOpened, setLastOpened] = useState<string>()
   function open(next: string | undefined) {
     if (next) setLastOpened(next)
-    changeSource(() => { setId(next); setTab('design'); setAt('Working tree'); rememberOpenId(next) })
+    changeSource(() => {
+      setId(next)
+      setTab('design')
+      setAt('Working tree')
+      rememberOpenId(next)
+      rememberTab('design')
+      onSurfaceSync?.(next)
+    })
   }
+  useEffect(() => {
+    if (mode !== 'edit' || historical || !record || !session) return
+    const listener = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      if (unsaved && !saving) void save().catch(() => {})
+    }
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [mode, historical, record, session, unsaved, saving, draft, id, base, at])
   const previews = diagramHashes(session?.manifest)
   // The pipeline's export confirm is a `confirm()` overlay, and the overlay host
   // that renders it is mounted once, here, for the whole reading room.
@@ -532,6 +546,7 @@ export function App({ initialId, onOpenBoard }: {
               </Field>
               {!historical && <div className="actions">
                 <Button disabled={!unsaved || saving} data-agent-confirm="Save the registered design source"
+                  aria-keyshortcuts="Control+S Meta+S" title="Save source (Ctrl/Cmd+S)"
                   onClick={() => void save().catch(() => {})}>{saving ? 'Saving…' : 'Save source'}</Button>
                 <Button disabled={!unsaved} onClick={() => {
                   setDraft(record.source); writeDraft(sourceKey, undefined); setRefresh(value => value + 1)

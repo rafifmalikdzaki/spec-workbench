@@ -13,26 +13,26 @@
 .pipeline-summary {
   margin: 0;
   padding: 2px 8px;
-  border: 1px solid #e2dccf;
+  border: 1px solid #e0dbd0;
   border-radius: 999px;
-  background: #f8f4ea;
-  color: #5f6b62;
+  background: #f6f2e9;
+  color: #66645c;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 .pipeline-actions { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pipeline-export { align-self: center; }
 .pipeline-error { margin: 0 0 10px; color: #8a2b1a; font-size: 13px; }
-.pipeline-notice { margin: 0 0 10px; color: #3d4a42; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pipeline-notice { margin: 0 0 10px; color: #3f3c36; font-size: 13px; font-variant-numeric: tabular-nums; }
 /* The canvas is positioned children over one SVG of edges; the SVG is sized in
    pixels by the component from the measured panel, so a wrapped row and its
    edges agree at every width. */
 .pipeline-panel {
   padding: 18px 20px;
-  background: #fbf8f0;
-  border: 1px solid #d9d3c4;
+  background: #faf9f5;
+  border: 1px solid #d6d1c4;
   border-radius: 6px;
-  box-shadow: 0 1px 2px #1f2a2414, 0 8px 22px -16px #1f2a2450;
+  box-shadow: 0 1px 2px #19191914, 0 8px 22px -16px #19191950;
   overflow: hidden;
 }
 .pipeline-canvas { position: relative; }
@@ -55,12 +55,12 @@
   height: 36px;
   padding: 0 14px;
   font: 550 13px/1.2 system-ui, sans-serif;
-  color: #1f2a24;
+  color: #191919;
   text-align: center;
-  background: #fffdf8;
-  border: 1px solid #d9d3c4;
+  background: #fffdf9;
+  border: 1px solid #d6d1c4;
   border-radius: 6px;
-  box-shadow: 0 1px 2px #1f2a2417, 0 4px 10px -8px #1f2a2440;
+  box-shadow: 0 1px 2px #19191917, 0 4px 10px -8px #19191940;
   cursor: pointer;
   transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out),
     box-shadow var(--motion-fast) var(--ease-out);
@@ -69,17 +69,17 @@
   .pipeline-node:hover {
     transform: translateY(-1px);
     border-color: var(--paper-rule);
-    box-shadow: 0 2px 4px #1f2a241c, 0 8px 16px -10px #1f2a2450;
+    box-shadow: 0 2px 4px #1919191c, 0 8px 16px -10px #19191950;
   }
 }
 .pipeline-node:active { transform: scale(0.98); }
-.pipeline-node:focus-visible { outline: 2px solid #2c5148; outline-offset: 2px; }
+.pipeline-node:focus-visible { outline: 2px solid #9c4c34; outline-offset: 2px; }
 /* Affected is ochre, on the edge and the text; review needed adds the badge.
    No other hue enters the diagram. The box takes 32px of padding off the name
    width in pipeline.ts, so it pads 14: the border adds the other 2, leaving 16
    for the label and the badge together, exactly as the width was computed. */
-.pipeline-node[data-affected] { border-color: var(--paper-review); background: #fdf6ea; }
-.pipeline-node[data-selected] { border: 2px solid #2c5148; }
+.pipeline-node[data-affected] { border-color: var(--paper-review); background: #fbf1eb; }
+.pipeline-node[data-selected] { border: 2px solid #9c4c34; }
 .pipeline-label {
   min-width: 0;
   overflow: hidden;
@@ -112,7 +112,7 @@
   border: 1px solid var(--paper-review);
   border-radius: 999px;
 }
-.pipeline-empty { margin: 0; color: #5f6b62; font-size: 13px; }
+.pipeline-empty { margin: 0; color: #66645c; font-size: 13px; }
 @media (pointer: coarse), (max-width: 750px) {
   .pipeline-panel { padding: 14px 12px; }
   .pipeline-node { min-height: 44px; }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
@@ -74,6 +74,39 @@ test('restores an unsaved source draft after a reload', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
   await waitFor(() => expect(again.value).toBe('# Protocol'))
   expect(window.sessionStorage.getItem('source-draft:protocol')).toBeNull()
+})
+
+test('the active tab is written to the URL and restored on reload', async () => {
+  window.history.replaceState(null, '', '/?view=design&id=protocol')
+  mockRequests()
+  const first = render(<App />)
+  await screen.findByRole('heading', { level: 2, name: 'Protocol' })
+  fireEvent.click(screen.getByRole('tab', { name: 'Impact' }))
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('impact'))
+  first.unmount()
+  render(<App />)
+  expect((await screen.findByRole('tab', { name: 'Impact' })).getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(screen.getByRole('tab', { name: 'Design' }))
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBeNull())
+})
+
+test('Ctrl+S saves an active draft and the leave guard blocks navigation while dirty', async () => {
+  startInEditMode()
+  const request = mockRequests()
+  const guard = { current: null as (() => boolean) | null }
+  render(<App leaveGuard={guard} />)
+  const editor = await screen.findByLabelText<HTMLTextAreaElement>('Design source')
+  expect(guard.current?.()).toBe(true)
+  fireEvent.input(editor, { target: { value: '# Draft saved by shortcut' } })
+  let allowed = true
+  act(() => { allowed = guard.current?.() ?? true })
+  expect(allowed).toBe(false)
+  expect(screen.getByRole('alert').textContent).toContain('Save the draft')
+  fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+  await waitFor(() => expect(request.mock.calls.some(([url, options]) => url === '/api/source'
+    && options?.method === 'POST')).toBe(true))
+  expect((await screen.findByRole('status')).textContent).toContain('Source saved.')
+  await waitFor(() => expect(guard.current?.()).toBe(true))
 })
 
 test('shows a stale save error and keeps the draft', async () => {

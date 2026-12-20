@@ -4,6 +4,7 @@ export type IconName =
   | 'boards' | 'library' | 'protocol' | 'process' | 'diagram' | 'external'
   | 'activity' | 'review' | 'export' | 'design' | 'impact' | 'history'
   | 'stack' | 'evidence' | 'traces' | 'plus' | 'search' | 'folder'
+  | 'note' | 'frame' | 'spark' | 'arrowRight'
 
 const paths: Record<IconName, ReactNode> = {
   boards: <>
@@ -60,6 +61,18 @@ const paths: Record<IconName, ReactNode> = {
     <path d="m20 20-3.5-3.5" />
   </>,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  note: <>
+    <path d="M4 4h16v12l-4 4H4z" />
+    <path d="M16 20v-4h4M8 9h8M8 13h5" />
+  </>,
+  frame: <>
+    <path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4" />
+  </>,
+  spark: <>
+    <path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+    <path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />
+  </>,
+  arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
 }
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
