@@ -18,6 +18,14 @@ Public return shapes match ``BoardStore`` output with underscore-private keys
 stripped. Field versions, board revisions, retired ids, and receipt replay
 behave exactly as the SQLite store behaves, including for boards and changes
 that arrived through migration.
+
+Scene revisions are branch-local history lengths. A revision counts the
+changes recorded for its board on its own branch, so the same numeric
+revision can exist once per branch, and ADR 0001's revision-equals-change-count
+invariant reads per branch rather than once per board globally. Operation
+receipts stay global per board, so an operation id replays without landing
+twice whichever branch recorded it. Scene revisions are never renumbered when
+a branch switch or a restore rewinds a board ref.
 """
 
 import json
@@ -210,6 +218,7 @@ class WorkspaceService:
             timestamp,
             target,
             change_digest,
+            branch=self.catalog.current_branch(db),
         )
         return board
 
@@ -250,9 +259,13 @@ class WorkspaceService:
             change["fields"] = sorted(operation["patch"])
         return change
 
-    def history(self, board_id: str, since: int = 0, tail=None, limit=None) -> dict:
+    def history(
+        self, board_id: str, since: int = 0, tail=None, limit=None, branch: str | None = None
+    ) -> dict:
         board_id = identifier(board_id, "board ID")
         since = min(revision_value(since, "history revision"), (1 << 63) - 1)
+        if branch is not None:
+            branch = identifier(branch, "branch")
         if tail is not None and limit is not None:
             raise BoardInvalid("Choose tail or limit, not both")
         if tail is not None and (type(tail) is not int or not 1 <= tail <= 500):
@@ -262,35 +275,36 @@ class WorkspaceService:
         with self.catalog.read() as db:
             board = self._load_board(db, board_id)
             revision = int(board["revision"])
+            resolved_branch = branch if branch is not None else self.catalog.current_branch(db)
             columns = "revision, op_id, actor, created_at, target, object"
             if tail is not None:
                 rows = db.execute(
                     f"""SELECT * FROM (
                           SELECT {columns} FROM changes
-                          WHERE board_id = ? AND revision > ?
+                          WHERE board_id = ? AND branch = ? AND revision > ?
                           ORDER BY revision DESC LIMIT ?
                         ) ORDER BY revision""",
-                    (board_id, since, tail),
+                    (board_id, resolved_branch, since, tail),
                 ).fetchall()
                 has_more = bool(rows) and rows[0]["revision"] > since + 1
             elif limit is not None:
                 rows = db.execute(
                     f"""SELECT {columns} FROM changes
-                        WHERE board_id = ? AND revision > ?
+                        WHERE board_id = ? AND branch = ? AND revision > ?
                         ORDER BY revision LIMIT ?""",
-                    (board_id, since, limit + 1),
+                    (board_id, resolved_branch, since, limit + 1),
                 ).fetchall()
                 has_more = len(rows) > limit
                 rows = rows[:limit]
             else:
                 rows = db.execute(
                     f"""SELECT {columns} FROM changes
-                        WHERE board_id = ? AND revision > ? ORDER BY revision""",
-                    (board_id, since),
+                        WHERE board_id = ? AND branch = ? AND revision > ? ORDER BY revision""",
+                    (board_id, resolved_branch, since),
                 ).fetchall()
                 has_more = False
             changes = [self._public_change(dict(row)) for row in rows]
         return {"changes": changes, "revision": revision, "has_more": has_more}
 
-    def changes(self, board_id: str, since: int) -> list[dict]:
-        return self.history(board_id, since)["changes"]
+    def changes(self, board_id: str, since: int, branch: str | None = None) -> list[dict]:
+        return self.history(board_id, since, branch=branch)["changes"]
