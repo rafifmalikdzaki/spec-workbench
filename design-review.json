@@ -1,10 +1,10 @@
 {
   "dispositions": {
-    "analysis": "No analysis semantics changed; the board changes presentation, navigation, and interaction only. Acceptance: just test, just build, just verify-ui.",
-    "architecture": "Refreshes the board surface around a full-bleed canvas with floating island chrome, paper cards with ports and edge routing, a spatial-index engine for marquee selection and large-board culling, grid snapping, multi-select/group drag and keyboard movement, duplicate and find, minimap projection, camera persistence, and responsive list mode. Board operations, storage schema, and review rules are unchanged. Acceptance: just lint, just test, just build, just verify-ui, desktop smoke.",
-    "metrics": "No metric computation changed; the board still reads existing artifact status and review state. Acceptance: just test, just build.",
-    "modeling": "No modeling inputs or outputs changed; board interaction and visual changes leave the manifest, impact report, and examples untouched. Acceptance: just test, just build."
+    "analysis": "No analysis semantics changed; the migration is offline and no board or review behaviour moved. Acceptance: uv run pytest -q.",
+    "architecture": "Adds an unwired storage kernel under src/spec_workbench/storage plus an offline migration; board and review behaviour still runs on the legacy SQLite tables, so the record's statements hold.",
+    "metrics": "No metric computation changed; board and review reads still run on the legacy SQLite tables. Acceptance: uv run pytest -q.",
+    "modeling": "No modeling input or output changed; the new storage kernel is unwired and the manifest, impact report, and examples are untouched. Acceptance: uv run pytest -q."
   },
-  "impact": "2f0385cea7938a554c72a6c81b7cfd4dfbf10b563b38cc4d6dd6fc5ca8c48a1a",
+  "impact": "6ef79570f175a1ac4d2a180e09d8c7a556daa7386ed57e3502b410e8e65e890c",
   "schema": 1
 }
