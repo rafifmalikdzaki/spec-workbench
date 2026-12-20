@@ -10,8 +10,18 @@ from .object_store import (
     ObjectStoreError,
     digest_bytes,
 )
+from .scene_store import (
+    SCENE_SCHEMA,
+    SceneCorrupted,
+    SceneError,
+    SceneInvalid,
+    SceneMissing,
+    SceneStore,
+    plan_scene,
+)
 
 __all__ = [
+    "SCENE_SCHEMA",
     "SCHEMA_VERSION",
     "Catalog",
     "CatalogError",
@@ -22,5 +32,11 @@ __all__ = [
     "ObjectNotFound",
     "ObjectStore",
     "ObjectStoreError",
+    "SceneCorrupted",
+    "SceneError",
+    "SceneInvalid",
+    "SceneMissing",
+    "SceneStore",
     "digest_bytes",
+    "plan_scene",
 ]
