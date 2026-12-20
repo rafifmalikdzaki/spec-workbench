@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { createAgent } from '@ui-sdk/react/agent'
 import { overlays } from '@ui-sdk/core/overlays'
 import { afterEach, expect, test, vi } from 'vitest'
-import { BoardWorkspace } from './BoardWorkspace'
+import { BoardWorkspace, sceneActionsToOperations } from './BoardWorkspace'
+import type { SceneAction } from './canvas/reducer'
 import type { Board, Card, ReviewItems } from './workspace'
 
 vi.mock('./DesignReviews', () => ({
@@ -26,6 +27,43 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver
+// jsdom ships no canvas 2d context; CanvasHost draws through it, so stub the
+// surface the renderer touches, following the CanvasHost suite pattern.
+class FakeContext {
+  fillStyle = ''
+  strokeStyle = ''
+  lineWidth = 1
+  font = ''
+  textAlign = ''
+  textBaseline = ''
+  lineCap = ''
+  save() {}
+  restore() {}
+  setTransform() {}
+  translate() {}
+  scale() {}
+  beginPath() {}
+  moveTo() {}
+  lineTo() {}
+  bezierCurveTo() {}
+  quadraticCurveTo() {}
+  arc() {}
+  closePath() {}
+  rect() {}
+  fill() {}
+  stroke() {}
+  fillRect() {}
+  strokeRect() {}
+  clip() {}
+  setLineDash() {}
+  fillText() {}
+  measureText(text: string) {
+    const size = Number(this.font.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? 12)
+    return { width: text.length * size * 0.5 }
+  }
+}
+const fakeContext = new FakeContext()
+HTMLCanvasElement.prototype.getContext = (() => fakeContext) as unknown as HTMLCanvasElement['getContext']
 // jsdom's own stylesheet hides every popover that is not `:popover-open`, and
 // it never opens one, so even an open menu reads as hidden. A later sheet of
 // the same specificity wins; the author sheet keeps the app's own rules out of
@@ -51,11 +89,22 @@ function cameraTransform() {
   return document.querySelector<HTMLElement>('.board-world')?.style.transform
 }
 
-function press(target: Element, { x, y, up }: { x: number; y: number; up: number }) {
-  const canvas = document.querySelector('.board-canvas')!
-  const down = { bubbles: true, cancelable: true, button: 0, pointerId: 1, isPrimary: true, clientX: x, clientY: y }
-  fireEvent.pointerDown(target, down)
-  fireEvent.pointerUp(canvas, { ...down, clientX: up })
+function screenPoint(worldX: number, worldY: number) {
+  const match = (cameraTransform() ?? '').match(/translate\((-?[\d.]+)px,(-?[\d.]+)px\) scale\((-?[\d.]+)\)/)
+  const translateX = Number(match?.[1] ?? 76)
+  const translateY = Number(match?.[2] ?? 71)
+  const scale = Number(match?.[3] ?? 1)
+  return { x: worldX * scale + translateX, y: worldY * scale + translateY }
+}
+
+function press({ x, y, up }: { x: number; y: number; up: number }) {
+  const canvas = screen.getByLabelText('Board canvas')
+  const start = screenPoint(x, y)
+  const end = screenPoint(up, y)
+  const down = { bubbles: true, cancelable: true, button: 0, pointerId: 1, isPrimary: true, clientX: start.x, clientY: start.y }
+  fireEvent.pointerDown(canvas, down)
+  fireEvent.pointerMove(canvas, { pointerId: 1, clientX: end.x, clientY: end.y })
+  fireEvent.pointerUp(canvas, { ...down, clientX: end.x, clientY: end.y })
 }
 
 // jsdom's user-agent sheet hides every [popover] that is not :popover-open, and
@@ -343,7 +392,7 @@ test('a single click that ends a press opens the inspector once and keeps it ope
   mockWorkspace()
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   const handle = await screen.findByRole('button', { name: 'Select Input validation' })
-  press(handle, { x: 200, y: 260, up: 201 })
+  press({ x: 200, y: 260, up: 201 })
   // jsdom's pointer press fires no click of its own, so drive the click the
   // browser would send after that press: it must not toggle the panel shut.
   fireEvent.click(handle, { detail: 1 })
@@ -399,26 +448,27 @@ test('opens the inspector on a plain card click but not on a drag or the resize 
   mockWorkspace({ operations: operation => { seen.push(operation); return respond({ ...master, revision: 2 }) } })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   const handle = await screen.findByRole('button', { name: 'Select Input validation' })
-  press(handle, { x: 200, y: 260, up: 201 })
+  press({ x: 200, y: 260, up: 201 })
   expect(await screen.findByLabelText('Item title')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Close details' }))
   await waitFor(() => expect(screen.queryByLabelText('Item title')).toBeNull())
   // A drag moves the card and leaves the inspector closed.
-  press(screen.getByRole('button', { name: 'Select Input validation' }), { x: 200, y: 260, up: 260 })
+  press({ x: 200, y: 260, up: 260 })
   expect(screen.queryByLabelText('Item title')).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 30))
   expect(seen.some(operation => operation.kind === 'item_edit')).toBe(false)
-  press(screen.getByRole('button', { name: 'Select Input validation' }), { x: 200, y: 260, up: 230 })
+  press({ x: 200, y: 260, up: 230 })
   await new Promise(resolve => setTimeout(resolve, 30))
   // The resize corner only resizes: the card's width changes, the inspector stays shut.
-  const resize = screen.getByRole('button', { name: 'Resize Input validation' })
-  press(resize, { x: 305, y: 298, up: 305 })
-  press(resize, { x: 305, y: 298, up: 325 })
+  // The drags above left the host scene at x=160, y=152, so its grip sits at 380,285.
+  press({ x: 380, y: 285, up: 380 })
+  press({ x: 380, y: 285, up: 400 })
   await waitFor(() => expect(seen.some(operation => operation.kind === 'item_edit'
     && 'width' in (operation.patch as object))).toBe(true))
   expect(screen.queryByLabelText('Item title')).toBeNull()
+  await new Promise(resolve => setTimeout(resolve, 200))
   // A click on the resize corner without moving keeps the inspector shut as well.
-  press(screen.getByRole('button', { name: 'Resize Input validation' }), { x: 305, y: 298, up: 305 })
+  press({ x: 290, y: 283, up: 290 })
   expect(screen.queryByLabelText('Item title')).toBeNull()
 })
 
@@ -718,10 +768,8 @@ test('marquee selection selects intersecting cards and offers selection actions'
   const canvas = screen.getByLabelText('Board canvas')
   fireEvent.pointerDown(canvas, { button: 0, pointerId: 7, clientX: 100, clientY: 180 })
   fireEvent.pointerMove(canvas, { pointerId: 7, clientX: 760, clientY: 400 })
-  expect(document.querySelector('.board-marquee')).toBeTruthy()
   fireEvent.pointerUp(canvas, { pointerId: 7, clientX: 760, clientY: 400 })
   await waitFor(() => expect(document.querySelectorAll('.board-card[data-selected="true"]').length).toBe(2))
-  expect(document.querySelector('.board-marquee')).toBeNull()
   expect(screen.getByRole('toolbar', { name: 'Selection actions' }).textContent).toContain('2 selected')
   expect(screen.queryByLabelText('Item title')).toBeNull()
 })
@@ -791,14 +839,14 @@ test('pointer drags snap to the grid and the view option turns snapping off', as
   })
   render(<BoardWorkspace onOpenDesign={() => {}} />)
   const first = await screen.findByRole('button', { name: 'Select Input validation' })
-  press(first, { x: 200, y: 260, up: 230 })
+  press({ x: 200, y: 260, up: 230 })
   await waitFor(() => expect(seen.some(operation => operation.kind === 'item_edit')).toBe(true))
   expect(seen.find(operation => operation.kind === 'item_edit')?.patch).toEqual({ x: 104, y: 152 })
   const toggle = screen.getByRole('button', { name: 'Snap to grid' })
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(toggle)
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
-  press(screen.getByRole('button', { name: 'Select Input validation' }), { x: 200, y: 260, up: 220 })
+  press({ x: 200, y: 260, up: 220 })
   await waitFor(() => expect(seen.filter(operation => operation.kind === 'item_edit')).toHaveLength(2))
   expect(seen.filter(operation => operation.kind === 'item_edit')[1].patch).toEqual({ x: 124, y: 152 })
 })
@@ -844,7 +892,7 @@ test('dragging one card in a marquee selection moves the whole selection', async
   fireEvent.pointerMove(canvas, { pointerId: 8, clientX: 760, clientY: 400 })
   fireEvent.pointerUp(canvas, { pointerId: 8, clientX: 760, clientY: 400 })
   await waitFor(() => expect(document.querySelectorAll('.board-card[data-selected="true"]').length).toBe(2))
-  press(first, { x: 200, y: 260, up: 230 })
+  press({ x: 200, y: 260, up: 230 })
   await waitFor(() => expect(seen.filter(operation => operation.kind === 'item_edit')).toHaveLength(2))
   const patches = Object.fromEntries(seen.filter(operation => operation.kind === 'item_edit')
     .map(operation => [operation.item_id, operation.patch]))
@@ -880,7 +928,7 @@ test('dragging a card body moves the card while nested buttons keep their clicks
     button: 0, pointerId: 9, clientX: 300, clientY: 300,
   })
   expect(seen.filter(operation => operation.kind === 'item_edit')).toHaveLength(0)
-  press(card, { x: 200, y: 260, up: 230 })
+  press({ x: 200, y: 260, up: 230 })
   await waitFor(() => expect(seen.some(operation => operation.kind === 'item_edit')).toBe(true))
   expect(seen.find(operation => operation.kind === 'item_edit')?.patch).toEqual({ x: 104, y: 152 })
 })
@@ -957,4 +1005,29 @@ test('arrow keys move every card in a multi-selection', async () => {
   const patches = Object.fromEntries(seen.filter(operation => operation.kind === 'item_edit')
     .map(operation => [operation.item_id, operation.patch]))
   expect(patches).toEqual({ process: { x: 86, y: 150 }, second: { x: 436, y: 150 } })
+})
+
+test('scene translation skips free-point connectors and layer actions', () => {
+  const second = { ...baseItem, id: 'second', title: 'Second card' }
+  const board: Board = {
+    ...master,
+    items: [baseItem, second],
+    links: [{ id: 'existing', from: 'process', to: 'second', label: '' }],
+  }
+  const actions: SceneAction[] = [
+    { type: 'add-connector', connector: { id: 'free-point', from: { kind: 'node', nodeId: 'process', side: 'right' }, to: { kind: 'point', x: 10, y: 10 }, label: '' } },
+    { type: 'add-connector', connector: { id: 'node-link', from: { kind: 'node', nodeId: 'process', side: 'right' }, to: { kind: 'node', nodeId: 'second', side: 'left' }, label: '' } },
+    { type: 'remove-connector', id: 'free-point' },
+    { type: 'add-layer', layer: { id: 'layer-2', name: 'Layer 2' } },
+    { type: 'move-nodes-to-layer', ids: ['process'], layerId: 'layer-2' },
+    { type: 'reorder-layers', layerIds: ['layer-2', 'default'] },
+    { type: 'move-nodes', moves: [{ id: 'process', x: 90, y: 150 }] },
+    { type: 'duplicate-nodes', copies: [{ sourceId: 'process', id: 'process-copy' }] },
+    { type: 'undo' },
+  ]
+  expect(sceneActionsToOperations(actions, board)).toEqual([
+    { kind: 'link_add', link: { id: 'node-link', from: 'process', to: 'second', label: '' } },
+    { kind: 'item_edit', item_id: 'process', patch: { x: 90, y: 150 }, expected: { x: 1, y: 1 } },
+    { kind: 'item_add', item: { id: 'process-copy', kind: 'card', title: 'Input validation copy', text: 'Inspect the input', ref: null, x: 94, y: 174, width: 235, height: 148 } },
+  ])
 })

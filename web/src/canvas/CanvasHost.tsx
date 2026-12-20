@@ -23,6 +23,9 @@ export type CanvasHostProps = {
   snapToGrid: boolean
   onDispatch: (actions: SceneAction[]) => void
   onSelectionChange: (ids: string[]) => void
+  selectedIds?: string[]
+  onToolChange?: (tool: Tool) => void
+  onSnapChange?: (snapToGrid: boolean) => void
   onOpenItem: (id: string) => void
   onDuplicateRequest: (ids: string[]) => void
   onUndoRequest: () => void
@@ -172,13 +175,23 @@ export function CanvasHost(props: CanvasHostProps) {
     if (!sameIds(nextSelection, extrasRef.current.selection)) {
       extrasRef.current.selection = nextSelection
       setSelectionState(nextSelection)
-      callbacksRef.current.onSelectionChange([...nextSelection])
+      if (callbacksRef.current.selectedIds === undefined) {
+        callbacksRef.current.onSelectionChange([...nextSelection])
+      }
     }
   }, [])
 
   useEffect(() => {
     adoptBoard(board)
   }, [board, adoptBoard])
+
+  const controlledSelection = props.selectedIds
+  useEffect(() => {
+    if (controlledSelection === undefined) return
+    if (sameIds(controlledSelection, extrasRef.current.selection)) return
+    extrasRef.current.selection = [...controlledSelection]
+    setSelectionState([...controlledSelection])
+  }, [controlledSelection])
 
   const runStep = useCallback((event: ControllerEvent) => {
     const callbacks = callbacksRef.current
@@ -237,6 +250,8 @@ export function CanvasHost(props: CanvasHostProps) {
       callbacks.onDispatch(dispatchActions)
     }
     if (!sameCamera(next.camera, base.camera)) callbacks.onCameraChange(next.camera)
+    if (next.tool !== base.tool) callbacks.onToolChange?.(next.tool)
+    if (next.snapToGrid !== base.snapToGrid) callbacks.onSnapChange?.(next.snapToGrid)
 
     if (hadGesture && next.gesture === null && pendingBoardRef.current) {
       const pending = pendingBoardRef.current
