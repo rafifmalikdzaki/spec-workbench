@@ -15,7 +15,11 @@ from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+from ..identifiers import is_identifier
+
+SCHEMA_VERSION = 2
+DEFAULT_BRANCH = "main"
+CURRENT_BRANCH_CURSOR = "branch/current"
 
 _V1 = (
     """
@@ -81,7 +85,30 @@ _V1 = (
     """,
 )
 
-_MIGRATIONS: tuple[tuple[int, Sequence[str]], ...] = ((1, _V1),)
+_V2 = (
+    """
+    CREATE TABLE changes_v2 (
+        board_id TEXT NOT NULL,
+        branch TEXT NOT NULL DEFAULT 'main',
+        revision INTEGER NOT NULL,
+        op_id TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        target TEXT NOT NULL,
+        object TEXT NOT NULL REFERENCES objects(digest),
+        PRIMARY KEY (board_id, branch, revision),
+        UNIQUE (board_id, op_id)
+    )
+    """,
+    """
+    INSERT INTO changes_v2 (board_id, branch, revision, op_id, actor, created_at, target, object)
+    SELECT board_id, 'main', revision, op_id, actor, created_at, target, object FROM changes
+    """,
+    "DROP TABLE changes",
+    "ALTER TABLE changes_v2 RENAME TO changes",
+)
+
+_MIGRATIONS: tuple[tuple[int, Sequence[str]], ...] = ((1, _V1), (2, _V2))
 
 
 class CatalogError(Exception):
@@ -158,11 +185,15 @@ class Catalog:
                     f"Catalog at {self.path} uses schema {max(applied)}, this code knows "
                     f"{SCHEMA_VERSION}"
                 )
+            baseline = not applied
+            highest = max(applied, default=0)
             for version, statements in _MIGRATIONS:
-                if version in applied:
+                if version in applied or version < highest:
                     continue
                 for statement in statements:
                     db.execute(statement)
+                if baseline and version != SCHEMA_VERSION:
+                    continue
                 db.execute(
                     "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (version, _now()),
@@ -273,18 +304,28 @@ class Catalog:
         created_at: str,
         target: str,
         object_digest: str,
+        branch: str = DEFAULT_BRANCH,
     ) -> None:
         db.execute(
-            "INSERT INTO changes (board_id, revision, op_id, actor, created_at, target, object)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (board_id, revision, op_id, actor, created_at, target, object_digest),
+            "INSERT INTO changes"
+            " (board_id, branch, revision, op_id, actor, created_at, target, object)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (board_id, branch, revision, op_id, actor, created_at, target, object_digest),
         )
 
-    def changes(self, db: sqlite3.Connection, board_id: str, since: int = 0) -> list[sqlite3.Row]:
+    def changes(
+        self,
+        db: sqlite3.Connection,
+        board_id: str,
+        since: int = 0,
+        branch: str | None = None,
+    ) -> list[sqlite3.Row]:
+        if branch is None:
+            branch = self.current_branch(db)
         return db.execute(
-            "SELECT board_id, revision, op_id, actor, created_at, target, object FROM changes"
-            " WHERE board_id = ? AND revision > ? ORDER BY revision",
-            (board_id, since),
+            "SELECT board_id, branch, revision, op_id, actor, created_at, target, object"
+            " FROM changes WHERE board_id = ? AND branch = ? AND revision > ? ORDER BY revision",
+            (board_id, branch, since),
         ).fetchall()
 
     def set_cursor(self, db: sqlite3.Connection, name: str, cursor: str) -> None:
@@ -298,6 +339,19 @@ class Catalog:
     def cursor(self, db: sqlite3.Connection, name: str) -> str | None:
         row = db.execute("SELECT cursor FROM sync_cursors WHERE name = ?", (name,)).fetchone()
         return None if row is None else row["cursor"]
+
+    def current_branch(self, db: sqlite3.Connection) -> str:
+        name = self.cursor(db, CURRENT_BRANCH_CURSOR)
+        if (
+            isinstance(name, str)
+            and bool(name)
+            and not name.startswith(".")
+            and "/" not in name
+            and "\\" not in name
+            and is_identifier(name)
+        ):
+            return name
+        return DEFAULT_BRANCH
 
     def unreferenced_objects(self, db: sqlite3.Connection) -> list[str]:
         """Digests a collector may drop: registered, but no snapshot, part or change names them."""
